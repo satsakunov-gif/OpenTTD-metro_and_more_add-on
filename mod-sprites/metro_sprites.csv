@@ -102,3 +102,6 @@ metro,icon_track_ew,single,icon,20,20,Метро: путь поперёк экр
 metro,icon_track_y,single,icon,20,20,Метро: путь по Y
 metro,icon_auto,single,icon,20,20,Метро: автопуть
 metro,icon_signals,single,icon,20,20,Метро: сигналы
+metro,platform,numbered48,building,64,48,"Платформа под землёй: направление (X, Y) × 24 + уровень × 6 + часть (задняя со стеной, то же в середине, задняя без стены, то же в середине, передняя, то же в середине)"
+metro,entrance_escalators,single,building,64,48,Павильон станции с эскалаторами: стеклянный навес 1×1
+metro,entrance_megahub,single,building,64,48,Павильон мегаузла: стеклянный зал с куполом 1×1

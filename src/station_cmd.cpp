@@ -10,6 +10,7 @@
 #include "stdafx.h"
 #include "metro_malls.h"
 #include "metro_stations.h"
+#include "metro_level_tools.h"
 #include "metro_underground.h"
 #include "metro_elevated.h"
 #include "metro_station_names.h"
@@ -3794,6 +3795,8 @@ static void DrawTile_Station(TileInfo *ti, DrawTileProcParams params)
 		total_offset = 0;
 	}
 
+	if (IsRailStation(ti->tile) && MetroDrawPlatform(ti, GetRailStationAxis(ti->tile))) return; // Metro mod: own look under the ground.
+
 	DrawRailTileSeq(ti, t, TransparencyOption::Buildings, total_offset, relocation, palette);
 	DrawBridgeMiddle(ti);
 }
@@ -3844,6 +3847,8 @@ void StationPickerDrawSprite(int x, int y, StationType st, RailType railtype, Ro
 			}
 		}
 	}
+
+	if (st == StationType::Rail && MetroIsBuildingUnderground() && MetroDrawPlatformInGUI(x, y, image % 2 == 0 ? Axis::X : Axis::Y)) return; // Metro mod.
 
 	/* Default waypoint has no railtype specific sprites */
 	DrawRailTileSeqInGUI(x, y, t, (st == StationType::RailWaypoint || st == StationType::RoadWaypoint) ? 0 : total_offset, 0, pal);

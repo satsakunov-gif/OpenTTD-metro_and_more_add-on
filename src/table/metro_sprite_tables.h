@@ -150,6 +150,9 @@ static const MetroSpriteSpec _metro_sprite_specs[] = {
 	{ "metro", "icon_signals", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
 	{ "electricity", "pylon", MetroSpriteKind::Numbered, MetroSpriteAnchor::Deck, 3 },
 	{ "electricity", "wire", MetroSpriteKind::Numbered, MetroSpriteAnchor::Deck, 42 },
+	{ "metro", "platform", MetroSpriteKind::Numbered, MetroSpriteAnchor::Building, 48 },
+	{ "metro", "entrance_escalators", MetroSpriteKind::Single, MetroSpriteAnchor::Building },
+	{ "metro", "entrance_megahub", MetroSpriteKind::Single, MetroSpriteAnchor::Building },
 };
 static_assert(std::size(_metro_sprite_specs) == to_underlying(MetroSpriteId::End));
 

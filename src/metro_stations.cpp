@@ -275,6 +275,7 @@ CommandCost CmdMetroUpgradeStation(DoCommandFlags flags, TileIndex tile)
 	CommandCost cost(ExpensesType::Construction, pi.price * next.cost_factor);
 	if (flags.Test(DoCommandFlag::Execute)) {
 		_metro_station_levels[st->index.base()] = level + 1;
+		MarkWholeScreenDirty(); // New look of the platforms and the pavilions.
 		SetWindowDirty(WindowClass::StationView, st->index);
 	}
 	return cost;
@@ -357,6 +358,61 @@ void MetroStationsDrawTile(const TileInfo *ti)
 	}
 	int8_t x = it->second.kind == MetroEntranceKind::Sidewalk ? 1 : 12;
 	AddSortableSpriteToDraw(SPR_TRANSMITTER, GetCompanyPalette(static_cast<Owner>(it->second.owner)), ti->x, ti->y, ti->z, {{x, 1, 0}, {2, 2, 70}, {}});
+}
+
+/** Parts of a platform in #MetroSpriteId::Platform; each has a second image for the middle of the station (stairs, name board). */
+enum MetroPlatformPart : uint {
+	METRO_PLATFORM_REAR_WALL = 0, ///< Behind the track, with the wall of the station.
+	METRO_PLATFORM_REAR = 2,      ///< Behind the track, another track of the station follows.
+	METRO_PLATFORM_FRONT = 4,     ///< In front of the track.
+};
+
+/** Own sprite of a platform of an underground station. */
+static SpriteID PlatformSprite(Axis axis, uint8_t level, uint part, bool middle)
+{
+	return MetroSprite(MetroSpriteId::Platform, 0, to_underlying(axis) * 24 + std::min<uint>(level, METRO_STATION_LEVEL_MEGAHUB) * 6 + part + (middle ? 1 : 0));
+}
+
+/**
+ * Draw the platforms of an underground station in the look of its level; the track is drawn already.
+ * @return Whether they are drawn; otherwise the tile is of the surface or the sprites are missing.
+ */
+bool MetroDrawPlatform(const TileInfo *ti, Axis axis)
+{
+	if (!_metro_overlay_drawing || !MetroHasSprite(MetroSpriteId::Platform)) return false;
+	const StationID station = GetStationIndex(ti->tile);
+	const TrackBits bits = AxisToTrackBits(axis);
+	auto is_platform = [&](TileIndex t) {
+		if (!IsValidTile(t) || MetroOverlayStationIndex(t) != station) return false;
+		const MetroUndergroundTile *ut = GetMetroUndergroundTile(t, _metro_underground_view_layer);
+		return ut != nullptr && ut->tracks == bits;
+	};
+	/* The stairs or the name board: in the middle, on long platforms every fourth tile. */
+	const TileIndexDiff along = TileOffsByAxis(axis), across = TileOffsByAxis(OtherAxis(axis));
+	uint before = 0, after = 0;
+	for (TileIndex t = ti->tile; is_platform(t = TileAdd(t, -along));) before++;
+	for (TileIndex t = ti->tile; is_platform(t = TileAdd(t, along));) after++;
+	const bool middle = before % 4 == std::min<uint>((before + after + 1) / 2, 2);
+
+	const uint8_t level = GetMetroStationLevel(station);
+	const bool wall = !is_platform(TileAdd(ti->tile, -across));
+	const bool x = axis == Axis::X;
+	const PaletteID pal = Company::IsValidID(GetTileOwner(ti->tile)) ? GetCompanyPalette(GetTileOwner(ti->tile)) : PALETTE_TO_GREY; // Boards in the company colour.
+	AddSortableSpriteToDraw(PlatformSprite(axis, level, wall ? METRO_PLATFORM_REAR_WALL : METRO_PLATFORM_REAR, middle), pal, *ti,
+			x ? SpriteBounds{{0, 0, 0}, {TILE_SIZE, 5, 15}, {}} : SpriteBounds{{0, 0, 0}, {5, TILE_SIZE, 15}, {}});
+	AddSortableSpriteToDraw(PlatformSprite(axis, level, METRO_PLATFORM_FRONT, middle), pal, *ti,
+			x ? SpriteBounds{{0, 11, 0}, {TILE_SIZE, 5, 2}, {0, -11, 0}} : SpriteBounds{{11, 0, 0}, {5, TILE_SIZE, 2}, {-11, 0, 0}});
+	return true;
+}
+
+/** Draw the platforms of a new underground station in a button of the station window. */
+bool MetroDrawPlatformInGUI(int x, int y, Axis axis)
+{
+	if (!MetroHasSprite(MetroSpriteId::Platform)) return false;
+	const PaletteID pal = Company::IsValidID(_local_company) ? GetCompanyPalette(_local_company) : PALETTE_TO_GREY;
+	DrawSprite(PlatformSprite(axis, 0, METRO_PLATFORM_REAR_WALL, true), pal, x, y);
+	DrawSprite(PlatformSprite(axis, 0, METRO_PLATFORM_FRONT, true), pal, x, y);
+	return true;
 }
 
 /** Whether the station has platforms under the ground. */

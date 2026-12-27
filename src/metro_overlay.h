@@ -74,5 +74,6 @@ StationID MetroOverlayStationIndex(TileIndex tile);
 void MetroOverlayAfterLoadStationRects();
 void MetroOverlayAfterLoadTrains();
 void MetroOverlayDrawTile(struct TileInfo *ti);
+extern bool _metro_overlay_drawing; ///< A tile of the underground is being drawn (its data is swapped into the map).
 
 #endif /* METRO_OVERLAY_H */

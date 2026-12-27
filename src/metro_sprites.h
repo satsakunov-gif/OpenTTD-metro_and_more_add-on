@@ -56,6 +56,8 @@ enum class MetroSpriteId : uint16_t {
 	IconMetroTrackNS, IconMetroTrackX, IconMetroTrackEW, IconMetroTrackY, IconMetroAuto, IconMetroSignals, ///< More buttons of the underground levels.
 	Pylon,            ///< Pylon of a power line along X, along Y, both.
 	Wire,             ///< Wires over half a tile along X, then along Y, by their rise (-10..10 pixels).
+	Platform,         ///< Platforms of the underground stations: axis * 24 + level * 6 + part (#MetroDrawPlatform).
+	EntranceEscalators, EntranceMegahub, ///< Pavilions of the stations with escalators and of the megahubs.
 	End,
 };
 

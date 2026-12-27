@@ -269,6 +269,8 @@ void MetroOverlayAfterLoadTrains()
 	}
 }
 
+bool _metro_overlay_drawing = false;
+
 /** Draw the real underground tile (rails, signals, depot) in the underground view. */
 void MetroOverlayDrawTile(TileInfo *ti)
 {
@@ -283,7 +285,9 @@ void MetroOverlayDrawTile(TileInfo *ti)
 	/* The buildings of the surface are transparent in this view, the depots of the metro are not. */
 	const TransparencyOptions transparency = _metro_view_transparency;
 	_metro_view_transparency.Reset(TransparencyOption::Buildings);
+	_metro_overlay_drawing = true;
 	_tile_type_procs[GetTileType(ti->tile)]->draw_tile_proc(&uti, DrawTileProcParams{INT_MIN, false});
+	_metro_overlay_drawing = false;
 	_metro_view_transparency = transparency;
 	if (rail) SetRailGroundType(ti->tile, ground);
 	SwapTile(ti->tile, it->second);

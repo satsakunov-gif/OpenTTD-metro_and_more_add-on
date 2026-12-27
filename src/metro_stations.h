@@ -18,6 +18,7 @@
 #include "economy_type.h"
 #include "station_type.h"
 #include "tile_type.h"
+#include "direction_type.h"
 
 #include <functional>
 #include <map>
@@ -53,6 +54,8 @@ StationID MetroFindEntranceJoinStation(const TileArea &platforms, Owner owner);
 void MetroStationsOnStationDeleted(StationID station);
 std::vector<TileIndex> MetroListPlayerEntrances();
 void MetroStationsDrawTile(const TileInfo *ti);
+bool MetroDrawPlatform(const TileInfo *ti, Axis axis);
+bool MetroDrawPlatformInGUI(int x, int y, Axis axis);
 void MetroStationsRecomputeNear(TileIndex tile);
 void MetroStationsConsoleList();
 bool MetroStationIsUnderground(const Station *st);

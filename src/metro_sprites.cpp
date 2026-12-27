@@ -419,8 +419,14 @@ SpriteID MetroSpritesObjectImage(TileIndex tile)
 		case OBJECT_METRO_WIND_PLANT: id = MetroSpriteId::WindTurbine; break;
 		case OBJECT_METRO_VENT_SHAFT: id = MetroSpriteId::VentShaft; break;
 		case OBJECT_METRO_ENTRANCE:
-			/* Interchange and megahub stations get the big pavilion. */
-			id = MetroHasSprite(MetroSpriteId::EntranceBig) && MetroEntranceStationLevel(tile) >= METRO_STATION_LEVEL_INTERCHANGE ? MetroSpriteId::EntranceBig : MetroSpriteId::Entrance;
+			/* Every level of the station has a pavilion of its own. */
+			switch (MetroEntranceStationLevel(tile)) {
+				case METRO_STATION_LEVEL_ESCALATORS: id = MetroSpriteId::EntranceEscalators; break;
+				case METRO_STATION_LEVEL_INTERCHANGE: id = MetroSpriteId::EntranceBig; break;
+				case METRO_STATION_LEVEL_MEGAHUB: id = MetroSpriteId::EntranceMegahub; break;
+				default: id = MetroSpriteId::Entrance; break;
+			}
+			if (!MetroHasSprite(id)) id = MetroSpriteId::Entrance;
 			break;
 		case OBJECT_METRO_LANDMARK:
 			if (o->view >= 3) return 0;
