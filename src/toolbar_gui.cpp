@@ -2557,7 +2557,7 @@ static constexpr std::tuple<WidgetID, WidgetType, SpriteID> _toolbar_button_spri
 	{WID_TN_HELP,         WWT_IMGBTN,     SPR_IMG_QUERY},
 	{WID_TN_SWITCH_BAR,   WWT_IMGBTN,     SPR_IMG_SWITCH_TOOLBAR},
 	{WID_TN_METRO_GRID,   WWT_PUSHIMGBTN, SPR_IMG_AUTOELRAIL}, // Metro mod: power grid.
-	{WID_TN_METRO_ELEVATED, WWT_PUSHIMGBTN, SPR_IMG_BRIDGE},     // Metro mod: elevated monorail.
+	{WID_TN_METRO_ELEVATED, WWT_PUSHIMGBTN, SPR_IMG_AUTOMONO},   // Metro mod: elevated monorail; 20x20 like the others, the largest one sizes all toolbar buttons.
 	{WID_TN_METRO_SUBWAY, WWT_PUSHIMGBTN, SPR_IMG_TUNNEL_RAIL}, // Metro mod: metro.
 };
 
