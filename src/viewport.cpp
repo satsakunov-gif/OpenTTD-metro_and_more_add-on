@@ -1982,12 +1982,13 @@ static void ViewportAddLandscape()
 				bool no_ground_tiles = min_visible_height > 0;
 				_tile_type_procs[tile_type]->draw_tile_proc(&_cur_ti, { min_visible_height, no_ground_tiles });
 				if (_cur_ti.tile != INVALID_TILE && min_visible_height <= 0) {
-					DrawTileSelection(&_cur_ti);
+					if (!_metro_underground_view) DrawTileSelection(&_cur_ti);
 					DrawTileZoning(&_cur_ti);
 					MetroCityDrawTile(&_cur_ti);
 					MetroPowerDrawTile(&_cur_ti);
 					MetroTrafficDrawTile(&_cur_ti);
 					MetroUndergroundDrawTile(&_cur_ti);
+					if (_metro_underground_view) DrawTileSelection(&_cur_ti); // Metro mod: over the earth of the layer.
 					MetroStationsDrawTile(&_cur_ti);
 				}
 			}
@@ -5797,7 +5798,9 @@ void UpdateTileSelection()
 						break;
 					}
 					/* HT_LINE */
-					switch (_thd.place_mode & HT_DIR_MASK) {
+					if (_thd.place_mode & HT_FIXED_PIECE) { // Metro mod: the chosen corner piece.
+						new_drawstyle = HT_LINE | (_thd.place_mode & HT_DIR_MASK);
+					} else switch (_thd.place_mode & HT_DIR_MASK) {
 						case HT_DIR_X: new_drawstyle = HT_LINE | HT_DIR_X; break;
 						case HT_DIR_Y: new_drawstyle = HT_LINE | HT_DIR_Y; break;
 
@@ -6699,6 +6702,10 @@ calc_heightdiff_single_direction:;
 			 * instead of HT_LINE | style case HT_POINT is handled specially
 			 * new_style := (_thd.next_drawstyle & HT_RECT) ? HT_LINE | style : _thd.next_drawstyle; */
 			ShowLengthMeasurement(HT_LINE | style, TileVirtXY(sx, sy), TileVirtXY(x, y));
+			/* Metro mod: a line tool shows the rails to be built instead of whole tiles. */
+			if ((_thd.next_drawstyle & HT_DRAG_MASK) == HT_LINE && TileVirtXY(sx, sy) != TileVirtXY(x, y)) {
+				_thd.next_drawstyle = (_thd.next_drawstyle & ~HT_DIR_MASK) | style;
+			}
 			break;
 
 		case VPM_A_B_LINE: { // drag an A to B line
@@ -6851,6 +6858,8 @@ EventState VpHandlePlaceSizingDrag()
 		_thd.place_mode = HT_RECT | others;
 	} else if (_thd.select_method & VPM_RAILDIRS) {
 		_thd.place_mode = (_thd.select_method & ~VPM_RAILDIRS ? _thd.next_drawstyle : HT_RAIL) | others;
+	} else if ((_thd.next_drawstyle & HT_DRAG_MASK) == HT_LINE) { // Metro mod: line tools along X or Y.
+		_thd.place_mode = _thd.next_drawstyle | others;
 	} else {
 		_thd.place_mode = HT_POINT | others;
 	}

@@ -596,10 +596,29 @@ struct BuildRailToolbarWindow : Window {
 			this->metro_tools.reset();
 		}
 		this->GetWidget<NWidgetStacked>(WID_RAT_METRO_SEL)->SetDisplayedPlane(this->metro_tools != nullptr ? 0 : SZSP_NONE);
+		/* The buttons of the ground are of no use on other levels; without them the window fits a screen with a large interface. */
+		for (WidgetID wid : {WID_RAT_METRO_TRACK_SEL, WID_RAT_METRO_BUILD_SEL}) this->GetWidget<NWidgetStacked>(wid)->SetDisplayedPlane(this->metro_tools == nullptr ? 0 : SZSP_NONE);
 		if (reinit) {
 			this->OnInvalidateData();
 			this->ReInit();
+			if (this->left + this->width > _screen.width) {
+				this->SetDirty();
+				this->left = std::max(0, _screen.width - this->width);
+				this->SetDirty();
+			}
 		}
+	}
+
+	/** Metro mod: width of the longest row of the tools, not more than the screen. */
+	uint MetroListWidth() const
+	{
+		uint width = 0;
+		for (int row = 0; row < this->metro_tools->RowCount(); row++) {
+			bool available;
+			width = std::max(width, GetStringBoundingBox(this->metro_tools->GetRowText(row, available)).width);
+		}
+		width += MetroToolIconColumnWidth() + WidgetDimensions::scaled.hsep_normal + WidgetDimensions::scaled.framerect.Horizontal();
+		return std::min<uint>(width, _screen.width - ScaleGUITrad(10));
 	}
 
 	/** Metro mod: switch to a level (+1, 0, -1..-3). */
@@ -640,9 +659,13 @@ struct BuildRailToolbarWindow : Window {
 	{
 		switch (widget) {
 			case WID_RAT_METRO_LIST:
-				if (this->metro_tools != nullptr) size.height = this->metro_tools->RowCount() * MetroToolRowHeight() + padding.height;
+				if (this->metro_tools != nullptr) {
+					size.height = this->metro_tools->RowCount() * MetroToolRowHeight() + padding.height;
+					size.width = std::max<uint>(size.width, this->MetroListWidth() + padding.width);
+				}
 				break;
 			case WID_RAT_METRO_INFO:
+				if (this->metro_tools != nullptr) size.width = std::max<uint>(size.width, this->MetroListWidth() + padding.width);
 				if (this->metro_tools != nullptr) size.height = std::max<uint>(size.height, GetStringHeight(this->metro_tools->Hint(), size.width - padding.width) + padding.height);
 				break;
 			case WID_RAT_METRO_LEVEL: {
@@ -1273,6 +1296,8 @@ static constexpr std::initializer_list<NWidgetPart> _nested_build_rail_widgets =
 		NWidget(WWT_STICKYBOX, Colours::DarkGreen),
 	EndContainer(),
 	NWidget(NWID_HORIZONTAL),
+		NWidget(NWID_SELECTION, Colours::Invalid, WID_RAT_METRO_TRACK_SEL),
+		NWidget(NWID_HORIZONTAL),
 		NWidget(WWT_IMGBTN, Colours::DarkGreen, WID_RAT_BUILD_NS),
 						SetFill(0, 1), SetToolbarMinimalSize(1), SetSpriteTip(SPR_IMG_RAIL_NS, STR_RAIL_TOOLBAR_TOOLTIP_BUILD_RAILROAD_TRACK),
 		NWidget(WWT_IMGBTN, Colours::DarkGreen, WID_RAT_BUILD_X),
@@ -1289,9 +1314,13 @@ static constexpr std::initializer_list<NWidgetPart> _nested_build_rail_widgets =
 		EndContainer(),
 
 		NWidget(WWT_PANEL, Colours::DarkGreen), SetToolbarSpacerMinimalSize(), EndContainer(),
+		EndContainer(),
+		EndContainer(),
 
 		NWidget(WWT_IMGBTN, Colours::DarkGreen, WID_RAT_DEMOLISH),
-						SetFill(0, 1), SetToolbarMinimalSize(1), SetSpriteTip(SPR_IMG_DYNAMITE, STR_TOOLTIP_DEMOLISH_BUILDINGS_ETC),
+						SetFill(1, 1), SetToolbarMinimalSize(1), SetSpriteTip(SPR_IMG_DYNAMITE, STR_TOOLTIP_DEMOLISH_BUILDINGS_ETC),
+		NWidget(NWID_SELECTION, Colours::Invalid, WID_RAT_METRO_BUILD_SEL),
+		NWidget(NWID_HORIZONTAL),
 		NWidget(WWT_IMGBTN, Colours::DarkGreen, WID_RAT_BUILD_DEPOT),
 						SetFill(0, 1), SetToolbarMinimalSize(1), SetSpriteTip(SPR_IMG_DEPOT_RAIL, STR_RAIL_TOOLBAR_TOOLTIP_BUILD_TRAIN_DEPOT_FOR_BUILDING),
 		NWidget(WWT_IMGBTN, Colours::DarkGreen, WID_RAT_BUILD_WAYPOINT),
@@ -1308,10 +1337,14 @@ static constexpr std::initializer_list<NWidgetPart> _nested_build_rail_widgets =
 						SetFill(0, 1), SetToolbarMinimalSize(1), SetSpriteTip(SPR_IMG_REMOVE, STR_RAIL_TOOLBAR_TOOLTIP_TOGGLE_BUILD_REMOVE_FOR),
 		NWidget(WWT_IMGBTN, Colours::DarkGreen, WID_RAT_CONVERT_RAIL),
 						SetFill(0, 1), SetToolbarMinimalSize(1), SetSpriteTip(SPR_IMG_CONVERT_RAIL, STR_NULL),
+		EndContainer(),
+		EndContainer(),
+	EndContainer(),
+	NWidget(NWID_HORIZONTAL),
 		NWidget(WWT_PUSHTXTBTN, Colours::DarkGreen, WID_RAT_METRO_POWER),
-						SetFill(0, 1), SetToolbarMinimalSize(1), SetStringTip(STR_METRO_POWER_RAIL_BUTTON, STR_METRO_POWER_RAIL_BUTTON_TOOLTIP),
+						SetFill(1, 1), SetStringTip(STR_METRO_POWER_RAIL_BUTTON, STR_METRO_POWER_RAIL_BUTTON_TOOLTIP),
 		NWidget(WWT_DROPDOWN, Colours::DarkGreen, WID_RAT_METRO_LEVEL),
-						SetFill(0, 1), SetToolTip(STR_METRO_LEVEL_BUTTON_TOOLTIP),
+						SetFill(1, 1), SetToolTip(STR_METRO_LEVEL_BUTTON_TOOLTIP),
 	EndContainer(),
 	NWidget(NWID_SELECTION, Colours::Invalid, WID_RAT_METRO_SEL),
 		NWidget(NWID_VERTICAL),

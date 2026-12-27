@@ -34,6 +34,8 @@ enum RailToolbarWidgets : WidgetID {
 	WID_RAT_METRO_POWER,    ///< Metro mod: open the power grid construction window.
 	WID_RAT_METRO_LEVEL,    ///< Metro mod: level of construction (+1 elevated, 0 ground, -1..-3 underground).
 	WID_RAT_METRO_SEL,      ///< Metro mod: shows the tools of the level (hidden on the ground).
+	WID_RAT_METRO_TRACK_SEL, ///< Metro mod: track buttons of the ground (hidden on other levels).
+	WID_RAT_METRO_BUILD_SEL, ///< Metro mod: other construction buttons of the ground (hidden on other levels).
 	WID_RAT_METRO_LIST,     ///< Metro mod: tools of the level, one per row with an icon.
 	WID_RAT_METRO_INFO,     ///< Metro mod: hint for the tools of the level.
 };

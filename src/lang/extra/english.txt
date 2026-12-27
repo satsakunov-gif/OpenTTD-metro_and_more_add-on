@@ -2845,7 +2845,7 @@ STR_METRO_UNDERGROUND_TOOLBAR_LIST_TOOLTIP                      :{BLACK}Click th
 STR_METRO_UNDERGROUND_TOOLBAR_HINT                              :{BLACK}Layer -1 (from 1960): only under open land, roads and small houses. Layer -2: under any buildings, not under water. Layer -3: everywhere, rivers too. Layers cross freely; track of one layer meets on a tile as a switch; an incline (2-3 tiles) leads to the next deeper layer. Ctrl+U: surface / underground, Ctrl+Shift+U: next layer. Entrance: a one-tile pavilion on free land.
 STR_METRO_UNDERGROUND_ROW_LAYER                                 :Layer: {STRING} (click to switch)
 STR_METRO_UNDERGROUND_ROW_LAYER_CLOSED                          :Layer: {STRING} - opens in {NUM} (click to switch)
-STR_METRO_UNDERGROUND_ROW_LINE                                  :Straight track, drag along X or Y ({CURRENCY_LONG} per piece)
+STR_METRO_UNDERGROUND_ROW_LINE                                  :Track, drag in any direction ({CURRENCY_LONG} per piece)
 STR_METRO_UNDERGROUND_ROW_CORNER                                :Corner piece: {STRING} (click again to turn)
 STR_METRO_UNDERGROUND_ROW_REMOVE                                :Remove track along a line
 STR_METRO_UNDERGROUND_ROW_ENTRANCE                              :Entrance pavilion ({CURRENCY_LONG})

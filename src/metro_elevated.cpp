@@ -649,6 +649,12 @@ uint MetroToolRowHeight()
 	return std::max<uint>(GetCharacterHeight(FontSize::Normal), GetSpriteSize(SPR_IMG_RAIL_NE).height) + ScaleGUITrad(2);
 }
 
+/** Width of the column with the icons of a tool list. */
+int MetroToolIconColumnWidth()
+{
+	return std::max(GetSpriteSize(SPR_IMG_RAIL_NE).width, GetSpriteSize(SPR_IMG_BRIDGE).width) + ScaleGUITrad(4);
+}
+
 /**
  * Draw a row of a tool list: highlight if selected, the icon in a column at the start, then the text.
  * @param row rectangle of the row (inside the frame)
@@ -657,7 +663,7 @@ void DrawMetroToolRow(const Rect &row, SpriteID sprite, std::string_view text, b
 {
 	if (selected) GfxFillRect(row.left, row.top, row.right, row.bottom, PixelColour{GetColourGradient(colour, Shade::Lighter)});
 	bool rtl = _current_text_dir == TD_RTL;
-	int column = std::max(GetSpriteSize(SPR_IMG_RAIL_NE).width, GetSpriteSize(SPR_IMG_BRIDGE).width) + ScaleGUITrad(4);
+	int column = MetroToolIconColumnWidth();
 	Dimension d = GetSpriteSize(sprite);
 	int x = rtl ? row.right - column + (column - static_cast<int>(d.width)) / 2 : row.left + (column - static_cast<int>(d.width)) / 2;
 	DrawSprite(sprite, available ? PAL_NONE : PALETTE_TO_GREY, x, CentreBounds(row.top, row.bottom + 1, d.height));
@@ -719,7 +725,9 @@ struct MetroElevatedTools : MetroLevelTools {
 			return false;
 		}
 		CursorID cursor = row == MER_LOWER ? SPR_CURSOR_DEMOLISH_FIRST : (row == MER_SPAN ? SPR_CURSOR_BRIDGE : SPR_CURSOR_NS_TRACK);
-		SetObjectToPlaceWnd(cursor, PAL_NONE, HT_RECT, w);
+		/* Lines show the rails to be built, areas show tiles. */
+		bool line = row == MER_BUILD || row == MER_LINE || row == MER_SPAN;
+		SetObjectToPlaceWnd(cursor, PAL_NONE, line ? HT_LINE | HT_DIR_X : HT_RECT, w);
 		this->selected = row;
 		return true;
 	}

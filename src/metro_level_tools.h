@@ -48,6 +48,7 @@ struct MetroLevelTools {
 
 /* A list of tools: one row per tool, an icon left of the text (metro, elevated and power grid lists). */
 uint MetroToolRowHeight();
+int MetroToolIconColumnWidth();
 void DrawMetroToolRow(const Rect &row, SpriteID sprite, std::string_view text, bool available, bool selected, Colours colour);
 
 std::unique_ptr<MetroLevelTools> MetroMakeElevatedTools(RailType railtype);

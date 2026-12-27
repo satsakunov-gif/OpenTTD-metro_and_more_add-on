@@ -258,7 +258,8 @@ struct MainWindow : Window
 		ResizeWindow(this, _screen.width, _screen.height);
 
 		NWidgetViewport *nvp = this->GetWidget<NWidgetViewport>(WID_M_VIEWPORT);
-		nvp->InitializeViewport(this, TileXY(32, 32).base(), ScaleZoomGUI(ZoomLevel::Viewport));
+		/* Metro mod: with a large interface the map would start zoomed in fully; one step out shows more of it. */
+		nvp->InitializeViewport(this, TileXY(32, 32).base(), std::max(ScaleZoomGUI(ZoomLevel::Viewport), ZoomLevel::In2x));
 
 		this->viewport->map_type = (ViewportMapType) _settings_client.gui.default_viewport_map_mode;
 		this->viewport->overlay = new LinkGraphOverlay(this, WID_M_VIEWPORT, CargoTypes{}, CompanyMask{}, 2);

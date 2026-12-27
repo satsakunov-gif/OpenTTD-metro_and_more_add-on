@@ -321,28 +321,65 @@ Money MetroGetUndergroundPiecePrice(uint layer)
 }
 
 /**
- * Build or remove underground track on a layer: one piece on one tile, or a straight line along X or Y.
+ * Pieces of a line of track between two tiles, the same ones that the selection of the autorail tool shows.
+ * @param start start tile
+ * @param end end tile
+ * @param track the piece on the start tile
+ * @return the pieces, or nothing if the tiles are not on such a line
+ */
+static std::vector<std::pair<TileIndex, TrackBits>> GetLinePieces(TileIndex start, TileIndex end, Track track)
+{
+	int dx = static_cast<int>(TileX(end)) - static_cast<int>(TileX(start));
+	int dy = static_cast<int>(TileY(end)) - static_cast<int>(TileY(start));
+	int step_x = dx < 0 ? -1 : 1;
+	int step_y = dy < 0 ? -1 : 1;
+	std::vector<std::pair<TileIndex, TrackBits>> pieces;
+	auto add = [&](int x, int y, Track piece) {
+		if (x * step_x < 0 || x * step_x > dx * step_x || y * step_y < 0 || y * step_y > dy * step_y) return;
+		pieces.emplace_back(TileXY(TileX(start) + x, TileY(start) + y), TrackToTrackBits(piece));
+	};
+	if (track == TRACK_X || track == TRACK_Y) {
+		if ((track == TRACK_X ? dy : dx) != 0) return {};
+		int length = std::max(abs(dx), abs(dy));
+		for (int i = 0; i <= length; i++) add(track == TRACK_X ? i * step_x : 0, track == TRACK_Y ? i * step_y : 0, track);
+		return pieces;
+	}
+	/* Diagonals: x and y change in turns; the second piece of each pair lies one tile aside along y. */
+	bool horizontal = track == TRACK_UPPER || track == TRACK_LOWER;
+	if (abs(abs(dx) - abs(dy)) > 1) return {};
+	if (dx != 0 && dy != 0 && (step_x == step_y) == horizontal) return {};
+	int aside = track == TRACK_UPPER || track == TRACK_LEFT ? -1 : 1;
+	for (int i = 0; i <= abs(dx); i++) {
+		int x = i * step_x;
+		int y = horizontal ? -x : x;
+		add(x, y, track);
+		add(x, y + aside, TrackToOppositeTrack(track));
+	}
+	/* The end tile must be on the line. */
+	if (std::ranges::find(pieces, end, &std::pair<TileIndex, TrackBits>::first) == pieces.end()) return {};
+	return pieces;
+}
+
+/**
+ * Build or remove underground track on a layer: one piece on one tile, or a line along X, Y or a diagonal.
  * @param flags type of operation
  * @param tile end tile
  * @param start start tile
  * @param layer 1..3 for -1..-3
- * @param track the piece (for a line: TRACK_X or TRACK_Y along it)
+ * @param track the piece on the start tile (a diagonal goes on with the opposite piece, as with surface track)
  * @param remove remove instead of build
  */
 CommandCost CmdMetroBuildUndergroundTrack(DoCommandFlags flags, TileIndex tile, TileIndex start, uint8_t layer, Track track, bool remove)
 {
 	if (start >= Map::Size() || layer < 1 || layer > METRO_LAYER_COUNT || !IsValidTrack(track) || !Company::IsValidID(_current_company)) return CMD_ERROR;
 	if (!remove && !IsMetroLayerAvailable(layer)) return CommandCostWithParam(STR_METRO_UNDERGROUND_ERR_LAYER_CLOSED, GetMetroLayerYear(layer));
-	if (start != tile) {
-		if (track != TRACK_X && track != TRACK_Y) return CMD_ERROR;
-		if ((track == TRACK_X && TileY(start) != TileY(tile)) || (track == TRACK_Y && TileX(start) != TileX(tile))) return CommandCost(STR_METRO_UNDERGROUND_ERR_STRAIGHT);
-	}
+	std::vector<std::pair<TileIndex, TrackBits>> pieces = GetLinePieces(start, tile, track);
+	if (pieces.empty()) return CommandCost(STR_METRO_UNDERGROUND_ERR_STRAIGHT);
 
-	TrackBits bit = TrackToTrackBits(track);
 	CommandCost cost(ExpensesType::Construction);
 	CommandCost last_error(remove ? STR_METRO_UNDERGROUND_ERR_NO_TRACK : STR_ERROR_ALREADY_BUILT);
 	bool done = false;
-	for (TileIndex t : TileArea(start, tile)) {
+	for (auto [t, bit] : pieces) {
 		uint64_t key = MetroUndergroundKey(t, layer);
 		auto it = _metro_underground.find(key);
 		if (remove) {
@@ -900,6 +937,12 @@ struct MetroUndergroundTools : MetroLevelTools {
 
 	uint8_t Layer() const { return _metro_underground_view_layer; }
 
+	/** Selection of the corner tool: the piece itself (the lower bits of the style are the track). */
+	static HighLightStyle CornerHighlight(uint8_t corner)
+	{
+		return HT_LINE | HT_FIXED_PIECE | static_cast<HighLightStyle>(_metro_corner_tracks[corner]);
+	}
+
 	int RowCount() const override { return MUR_COUNT; }
 	StringID Hint() const override { return STR_METRO_UNDERGROUND_TOOLBAR_HINT; }
 
@@ -962,15 +1005,23 @@ struct MetroUndergroundTools : MetroLevelTools {
 			return true;
 		}
 		if (row == MUR_CORNER && this->selected == MUR_CORNER) {
-			this->corner = (this->corner + 1) % std::size(_metro_corner_tracks);
+			uint8_t next = (this->corner + 1) % std::size(_metro_corner_tracks);
+			SetObjectToPlaceWnd(SPR_CURSOR_NS_TRACK, PAL_NONE, CornerHighlight(next), w); // Raises the tool first.
+			this->corner = next;
+			this->selected = MUR_CORNER;
 			return true;
 		}
 		if (this->selected == row) {
 			ResetObjectToPlace();
 			return false;
 		}
-		CursorID cursor = row == MUR_REMOVE ? SPR_CURSOR_DEMOLISH_FIRST : ((row == MUR_ENTRANCE || row == MUR_EXTRA_ENTRANCE) ? SPR_CURSOR_TRANSMITTER : (row == MUR_UPGRADE ? SPR_CURSOR_QUERY : SPR_CURSOR_NS_TRACK));
-		SetObjectToPlaceWnd(cursor, PAL_NONE, HT_RECT, w);
+		CursorID cursor = row == MUR_REMOVE ? SPR_CURSOR_DEMOLISH_FIRST : ((row == MUR_ENTRANCE || row == MUR_EXTRA_ENTRANCE) ? SPR_CURSOR_TRANSMITTER : (row == MUR_UPGRADE ? SPR_CURSOR_QUERY : (row == MUR_LINE ? SPR_CURSOR_AUTORAIL : SPR_CURSOR_NS_TRACK)));
+		/* Track shows the rails to be built, other tools the whole tile. */
+		HighLightStyle style = HT_RECT;
+		if (row == MUR_LINE || row == MUR_REMOVE) style = HT_RAIL;
+		if (row == MUR_INCLINE) style = HT_LINE | HT_DIR_X;
+		if (row == MUR_CORNER) style = CornerHighlight(this->corner);
+		SetObjectToPlaceWnd(cursor, PAL_NONE, style, w);
 		this->selected = row;
 		return true;
 	}
@@ -978,8 +1029,8 @@ struct MetroUndergroundTools : MetroLevelTools {
 	void PlaceObject(TileIndex tile) override
 	{
 		switch (this->selected) {
-			case MUR_LINE: VpStartPlaceSizing(tile, VPM_X_OR_Y, DDSP_METRO_UNDERGROUND_LINE); break;
-			case MUR_REMOVE: VpStartPlaceSizing(tile, VPM_X_OR_Y, DDSP_METRO_UNDERGROUND_REMOVE); break;
+			case MUR_LINE: VpStartPlaceSizing(tile, VPM_RAILDIRS, DDSP_METRO_UNDERGROUND_LINE); break;
+			case MUR_REMOVE: VpStartPlaceSizing(tile, VPM_RAILDIRS, DDSP_METRO_UNDERGROUND_REMOVE); break;
 			case MUR_INCLINE: VpStartPlaceSizing(tile, VPM_X_OR_Y, DDSP_METRO_UNDERGROUND_INCLINE); break;
 			case MUR_STATION: VpStartPlaceSizing(tile, VPM_X_OR_Y, DDSP_METRO_UNDERGROUND_STATION); break;
 			case MUR_CORNER:
@@ -1016,8 +1067,12 @@ struct MetroUndergroundTools : MetroLevelTools {
 			case DDSP_METRO_UNDERGROUND_LINE:
 			case DDSP_METRO_UNDERGROUND_REMOVE: {
 				bool remove = select_proc == DDSP_METRO_UNDERGROUND_REMOVE;
-				Track track = TileY(start_tile) == TileY(end_tile) && start_tile != end_tile ? TRACK_X : TRACK_Y;
-				if (start_tile == end_tile) track = TRACK_X;
+				Track track = static_cast<Track>(_thd.drawstyle & HT_DIR_MASK); // As the autorail tool does.
+				if (remove && start_tile == end_tile) {
+					/* A click removes what is there, even when the cursor points at another piece. */
+					auto it = _metro_underground.find(MetroUndergroundKey(end_tile, this->Layer()));
+					if (it != _metro_underground.end() && it->second.tracks != 0 && !HasBit(it->second.tracks, track)) track = static_cast<Track>(FindFirstBit(it->second.tracks));
+				}
 				Command<Commands::MetroBuildUndergroundTrack>::Post(remove ? STR_METRO_UNDERGROUND_ERR_CANT_REMOVE : STR_METRO_UNDERGROUND_ERR_CANT_BUILD, end_tile, start_tile, this->Layer(), track, remove);
 				return true;
 			}
@@ -1476,6 +1531,7 @@ bool ConMetroUnderground(std::span<std::string_view> argv)
 		if (!a.has_value() || !b.has_value()) return false;
 		uint8_t layer = static_cast<uint8_t>(ParseInteger<uint>(argv[6]).value_or(0));
 		Track track = TileY(*a) == TileY(*b) && *a != *b ? TRACK_X : TRACK_Y;
+		if (argv.size() > 7) track = static_cast<Track>(ParseInteger<uint>(argv[7]).value_or(0)); // 0-5: x, y, upper, lower, left, right.
 		ConsoleCommand<Commands::MetroBuildUndergroundTrack>(*b, *a, layer, track, cmd == "remove");
 		return true;
 	}

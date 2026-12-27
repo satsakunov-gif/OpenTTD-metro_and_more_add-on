@@ -2526,7 +2526,7 @@ STR_METRO_UNDERGROUND_TOOLBAR_LIST_TOOLTIP                      :{BLACK}Щёлк
 STR_METRO_UNDERGROUND_TOOLBAR_HINT                              :{BLACK}Слой −1 (с 1960): только под пустой землёй, дорогами и маленькими домами. Слой −2: под любыми зданиями, но не под водой. Слой −3: везде, и под реками. Слои пересекаются свободно; на одном слое пути сходятся на тайле стрелкой; наклон (2–3 тайла) ведёт на слой глубже. Ctrl+U — поверхность / подземка, Ctrl+Shift+U — следующий слой. Вход: павильон на 1 тайл на свободной земле.
 STR_METRO_UNDERGROUND_ROW_LAYER                                 :Слой: {STRING} (щёлкните, чтобы сменить)
 STR_METRO_UNDERGROUND_ROW_LAYER_CLOSED                          :Слой: {STRING} — откроется в {NUM} (щёлкните, чтобы сменить)
-STR_METRO_UNDERGROUND_ROW_LINE                                  :Прямой путь, протянуть по X или Y ({CURRENCY_LONG} за кусок)
+STR_METRO_UNDERGROUND_ROW_LINE                                  :Путь, протянуть в любую сторону ({CURRENCY_LONG} за кусок)
 STR_METRO_UNDERGROUND_ROW_CORNER                                :Поворот: {STRING} (щёлкните ещё раз, чтобы повернуть)
 STR_METRO_UNDERGROUND_ROW_REMOVE                                :Убрать путь по линии
 STR_METRO_UNDERGROUND_ROW_ENTRANCE                              :Павильон входа ({CURRENCY_LONG})

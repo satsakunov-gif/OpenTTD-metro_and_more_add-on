@@ -2556,9 +2556,9 @@ static constexpr std::tuple<WidgetID, WidgetType, SpriteID> _toolbar_button_spri
 	{WID_TN_MESSAGES,     WWT_IMGBTN,     SPR_IMG_MESSAGES},
 	{WID_TN_HELP,         WWT_IMGBTN,     SPR_IMG_QUERY},
 	{WID_TN_SWITCH_BAR,   WWT_IMGBTN,     SPR_IMG_SWITCH_TOOLBAR},
-	{WID_TN_METRO_GRID,   WWT_IMGBTN,     SPR_IMG_AUTOELRAIL}, // Metro mod: power grid.
-	{WID_TN_METRO_ELEVATED, WWT_IMGBTN,   SPR_IMG_BRIDGE},     // Metro mod: elevated monorail.
-	{WID_TN_METRO_SUBWAY, WWT_IMGBTN,     SPR_IMG_TUNNEL_RAIL}, // Metro mod: metro.
+	{WID_TN_METRO_GRID,   WWT_PUSHIMGBTN, SPR_IMG_AUTOELRAIL}, // Metro mod: power grid.
+	{WID_TN_METRO_ELEVATED, WWT_PUSHIMGBTN, SPR_IMG_BRIDGE},     // Metro mod: elevated monorail.
+	{WID_TN_METRO_SUBWAY, WWT_PUSHIMGBTN, SPR_IMG_TUNNEL_RAIL}, // Metro mod: metro.
 };
 
 /**
