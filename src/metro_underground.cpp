@@ -392,7 +392,7 @@ Money MetroGetUndergroundPiecePrice(uint layer)
  * @param track the piece on the start tile
  * @return the pieces, or nothing if the tiles are not on such a line
  */
-static std::vector<std::pair<TileIndex, TrackBits>> GetLinePieces(TileIndex start, TileIndex end, Track track)
+std::vector<std::pair<TileIndex, TrackBits>> MetroGetLinePieces(TileIndex start, TileIndex end, Track track)
 {
 	int dx = static_cast<int>(TileX(end)) - static_cast<int>(TileX(start));
 	int dy = static_cast<int>(TileY(end)) - static_cast<int>(TileY(start));
@@ -438,7 +438,7 @@ CommandCost CmdMetroBuildUndergroundTrack(DoCommandFlags flags, TileIndex tile, 
 {
 	if (start >= Map::Size() || layer < 1 || layer > METRO_LAYER_COUNT || !IsValidTrack(track) || !Company::IsValidID(_current_company)) return CMD_ERROR;
 	if (!remove && !IsMetroLayerAvailable(layer)) return CommandCostWithParam(STR_METRO_UNDERGROUND_ERR_LAYER_CLOSED, GetMetroLayerYear(layer));
-	std::vector<std::pair<TileIndex, TrackBits>> pieces = GetLinePieces(start, tile, track);
+	std::vector<std::pair<TileIndex, TrackBits>> pieces = MetroGetLinePieces(start, tile, track);
 	if (pieces.empty()) return CommandCost(STR_METRO_UNDERGROUND_ERR_STRAIGHT);
 
 	CommandCost cost(ExpensesType::Construction);

@@ -47,6 +47,7 @@
 #include "metro_overlay.h"
 #include "metro_sprites.h"
 #include "metro_underground_cmd.h"
+#include "metro_elevated_cmd.h"
 #include "tracerestrict.h"
 #include "programmable_signals.h"
 #include "newgrf_newsignals.h"
@@ -72,6 +73,7 @@ static RailType _cur_railtype;               ///< Rail type of the current build
 static constexpr bool METRO_SHOW_POLYRAIL = false; ///< Metro mod: the polyline rail tool is removed from the toolbar.
 static bool _metro_help_open = false; ///< Metro mod: the descriptions of the tools are unfolded.
 static int _metro_build_level = METRO_BUILD_LEVEL_GROUND; ///< Metro mod: level of the rail toolbar (+1, 0, or below 0 for the underground layer of the view).
+static uint8_t _metro_elevated_level = 2; ///< Metro mod: height chosen for the elevated monorail.
 static bool _remove_button_clicked;          ///< Flag whether 'remove' toggle-button is currently enabled
 static DiagDirection _build_depot_direction; ///< Currently selected depot direction
 static bool _convert_signal_button;          ///< convert signal button in the signal GUI pressed
@@ -105,6 +107,12 @@ static StationPickerSelection _station_gui; ///< Settings of the station picker.
 bool MetroIsBuildingUnderground()
 {
 	return _metro_build_level < 0 && FindWindowById(WindowClass::BuildToolbar, TransportType::Rail) != nullptr;
+}
+
+/** Metro mod: height at which the elevated monorail is built. */
+uint8_t MetroElevatedToolLevel()
+{
+	return _metro_elevated_level;
 }
 
 /** Metro mod: rail type that the toolbar builds and its pickers show: of the ground or of the layer of the metro. */
@@ -228,6 +236,50 @@ void CcMetroDepot(const CommandCost &result, TileIndex tile, uint8_t layer, Diag
 	}
 }
 
+/** Metro mod: an elevated depot is built; join it to the track in front, as on the ground. */
+void CcMetroElevatedDepot(const CommandCost &result, TileIndex tile, uint8_t level, RailType railtype, DiagDirection dir)
+{
+	if (result.Failed()) return;
+
+	if (_settings_client.sound.confirm) SndPlayTileFx(SND_20_CONSTRUCTION_RAIL, tile);
+	if (!_settings_client.gui.persistent_buildingtools) ResetObjectToPlace();
+
+	tile += TileOffsByDiagDir(dir);
+	if (!IsPlainRailTile(tile) || IsMetroRamp(tile) || GetMetroElevation(tile) != level || HasSignals(tile)) return;
+	const TrackBits present = GetTrackBits(tile);
+	const TileIndex across = tile + TileOffsByDiagDir(dir);
+	for (int i = 0; i < 3; i++) {
+		const Track track = _place_depot_extra_track[i][dir];
+		if (HasTrack(tile, track) || (present & DiagdirReachesTracks(_place_depot_extra_dir[i][dir])) == TRACK_BIT_NONE) continue;
+		if (i == 1 && IsValidTile(across) && IsRailDepotTile(across)) continue;
+		Command<Commands::MetroBuildElevatedTrack>::Post(tile, tile, level, railtype, track, false);
+	}
+}
+
+/** Metro mod: build elevated platforms, or let the player choose the station to join. */
+static void PlaceMetroElevatedStation(TileArea ta, uint8_t numtracks, uint8_t platlength)
+{
+	StationPickerSelection params = _station_gui;
+	RailType rt = _cur_railtype;
+	uint8_t level = _metro_elevated_level;
+	bool adjacent = _ctrl_pressed;
+	auto proc = [=](bool test, StationID to_join) -> bool {
+		if (test) return Command<Commands::MetroBuildElevatedStation>::Do(CommandFlagsToDCFlags(GetCommandFlags<Commands::MetroBuildElevatedStation>()), ta.tile, level, rt, params.axis, numtracks, platlength, params.sel_class, params.sel_type, StationID::Invalid(), adjacent).Succeeded();
+		return Command<Commands::MetroBuildElevatedStation>::Post(STR_ERROR_CAN_T_BUILD_RAILROAD_STATION, CommandCallback::Station, ta.tile, level, rt, params.axis, numtracks, platlength, params.sel_class, params.sel_type, to_join, adjacent);
+	};
+	ShowSelectStationIfNeeded(ta, proc);
+}
+
+/** Metro mod: the tiles that the ramp in the chosen direction takes. */
+static void MetroUpdateRampSelection()
+{
+	const bool along_x = DiagDirToAxis(_build_depot_direction) == Axis::X;
+	/* The cursor is at the raised end, beside the line; the ramp goes down from there. */
+	const int length = _metro_elevated_level - 1;
+	MetroSetSelectionSize(along_x ? _metro_elevated_level : 1, along_x ? 1 : _metro_elevated_level,
+			_build_depot_direction == DiagDirection::SW ? length : 0, _build_depot_direction == DiagDirection::SE ? length : 0);
+}
+
 /** Metro mod: build platforms on the layer shown, or let the player choose the station to join. */
 static void PlaceMetroStation(TileArea ta, uint8_t numtracks, uint8_t platlength)
 {
@@ -291,6 +343,10 @@ static void PlaceRail_Station(TileIndex tile)
 
 		if (_metro_build_level < 0) {
 			PlaceMetroStation(TileArea(tile, w, h), _settings_client.gui.station_numtracks, _settings_client.gui.station_platlength);
+			return;
+		}
+		if (_metro_build_level == METRO_BUILD_LEVEL_ELEVATED) {
+			PlaceMetroElevatedStation(TileArea(tile, w, h), _settings_client.gui.station_numtracks, _settings_client.gui.station_platlength);
 			return;
 		}
 
@@ -544,6 +600,14 @@ static void HandleAutodirPlacement()
 		return;
 	}
 
+	if (_metro_build_level == METRO_BUILD_LEVEL_ELEVATED) {
+		if (_thd.drawstyle & HT_RAIL) start_tile = end_tile;
+		if (_remove_button_clicked && start_tile == end_tile && IsPlainRailTile(end_tile) && !HasTrack(end_tile, track)) track = FindFirstTrack(GetTrackBits(end_tile));
+		Command<Commands::MetroBuildElevatedTrack>::Post(_remove_button_clicked ? STR_ERROR_CAN_T_REMOVE_RAILROAD_TRACK : STR_METRO_ELEVATED_ERR_CANT_BUILD,
+				CommandCallback::PlaySound_CONSTRUCTION_RAIL, end_tile, start_tile, _metro_elevated_level, _cur_railtype, track, _remove_button_clicked);
+		return;
+	}
+
 	RailTrackCommandContainer cmd = (_thd.drawstyle & HT_RAIL) ?
 			RailTrackCommandContainer(GenericPlaceRailCmd(end_tile, track)) : // one tile case
 			RailTrackCommandContainer(DoRailroadTrackCmd(start_tile, end_tile, track)); // multitile selection
@@ -641,19 +705,29 @@ struct BuildRailToolbarWindow : Window {
 		if (_settings_client.gui.link_terraform_toolbar) CloseWindowById(WindowClass::ScenarioGenerateLandscape, 0, false);
 		CloseWindowById(WindowClass::JoinStation, 0);
 		if (_metro_build_level < 0 && _metro_underground_view) MetroToggleUndergroundView(); // Metro mod: back to the surface.
+		_metro_build_level = METRO_BUILD_LEVEL_GROUND; // Metro mod: the next toolbar starts on the ground.
+		MetroSetSelectionLift(0);
 		this->Window::Close();
-	}
-
-	/** Metro mod: the level shown: +1, 0, or -layer of the underground view. */
-	int MetroLevel() const
-	{
-		return _metro_build_level < 0 ? -static_cast<int>(_metro_underground_view_layer) : _metro_build_level;
 	}
 
 	/** Metro mod: widget of the i-th of #tool_buttons. */
 	WidgetID ToolButton(size_t i) const
 	{
-		return (_metro_build_level < 0 ? WID_RAT_METRO_EXTRA_FIRST : WID_RAT_METRO_TOOL_FIRST) + static_cast<WidgetID>(i);
+		return WID_RAT_METRO_EXTRA_FIRST + static_cast<WidgetID>(i);
+	}
+
+	/** Metro mod: the depth or the height that a button of the second line stands for. */
+	static uint MetroLevelOfWidget(WidgetID widget)
+	{
+		return widget - WID_RAT_METRO_LEVEL_FIRST + (_metro_build_level < 0 ? 1 : 2);
+	}
+
+	/** Metro mod: tiles are picked and the selection is shown at the height at which the tool builds. */
+	void UpdateMetroLift()
+	{
+		const bool on_ground = this->last_user_action == WID_RAT_BUILD_TUNNEL || this->last_user_action == WID_RAT_CONVERT_RAIL; // Ramp, raise.
+		const bool lifted = _metro_build_level == METRO_BUILD_LEVEL_ELEVATED && _thd.GetCallbackWnd() == this && !on_ground;
+		MetroSetSelectionLift(lifted ? _metro_elevated_level * static_cast<int>(TILE_HEIGHT) : 0);
 	}
 
 	/** Metro mod: the tool of the level that a button stands for, or -1. */
@@ -689,26 +763,24 @@ struct BuildRailToolbarWindow : Window {
 		} else {
 			this->metro_tools.reset();
 		}
-		this->GetWidget<NWidgetStacked>(WID_RAT_METRO_SEL)->SetDisplayedPlane(this->metro_tools != nullptr && _metro_help_open ? 0 : SZSP_NONE);
-		this->GetWidget<NWidgetStacked>(WID_RAT_METRO_HELP_SEL)->SetDisplayedPlane(this->metro_tools != nullptr ? 0 : SZSP_NONE);
-		/* The metro has the same buttons as the ground, its extra tools stand in the second line; the elevated level has buttons of its own. */
-		const bool underground = _metro_build_level < 0;
+		const bool shown = this->metro_tools != nullptr;
+		this->GetWidget<NWidgetStacked>(WID_RAT_METRO_SEL)->SetDisplayedPlane(shown && _metro_help_open ? 0 : SZSP_NONE);
+		this->GetWidget<NWidgetStacked>(WID_RAT_METRO_ROW_SEL)->SetDisplayedPlane(shown ? 0 : SZSP_NONE);
+		/* The buttons are those of the ground; the depth or the height and the other tools stand in the second line. */
+		this->GetWidget<NWidgetStacked>(WID_RAT_METRO_LEVEL_SEL)->SetDisplayedPlane(_metro_build_level < 0 ? 0 : SZSP_NONE);
 		this->tool_buttons.clear();
-		if (this->metro_tools != nullptr) {
+		if (shown) {
 			for (int row = 0; row < this->metro_tools->RowCount(); row++) {
 				if (this->metro_tools->RowWidget(row) == INVALID_WIDGET) this->tool_buttons.push_back(row);
 			}
 		}
-		const int own = underground ? 0 : static_cast<int>(this->tool_buttons.size());
-		assert(own <= MetroLevelTools::MAX_BUTTONS);
+		assert(this->tool_buttons.size() <= MetroLevelTools::MAX_BUTTONS);
 		for (int i = 0; i < MetroLevelTools::MAX_BUTTONS; i++) {
-			this->GetWidget<NWidgetStacked>(WID_RAT_METRO_TOOL_SEL_FIRST + i)->SetDisplayedPlane(i < own ? 0 : SZSP_NONE);
+			this->GetWidget<NWidgetStacked>(WID_RAT_METRO_EXTRA_SEL_FIRST + i)->SetDisplayedPlane(i < static_cast<int>(this->tool_buttons.size()) ? 0 : SZSP_NONE);
 		}
 		for (size_t i = 0; i < this->tool_buttons.size(); i++) {
 			this->GetWidget<NWidgetCore>(this->ToolButton(i))->SetSprite(this->metro_tools->GetRowSprite(this->tool_buttons[i]));
 		}
-		this->GetWidget<NWidgetStacked>(WID_RAT_METRO_EXTRA_SEL)->SetDisplayedPlane(underground ? 0 : SZSP_NONE);
-		for (WidgetID wid : {WID_RAT_METRO_TRACK_SEL, WID_RAT_METRO_BUILD_SEL}) this->GetWidget<NWidgetStacked>(wid)->SetDisplayedPlane(own == 0 ? 0 : SZSP_NONE);
 		if (reinit) {
 			this->OnInvalidateData();
 			this->ReInit();
@@ -746,24 +818,21 @@ struct BuildRailToolbarWindow : Window {
 		this->ApplyMetroLevel(true);
 	}
 
-	void ShowMetroLevelDropDown()
+	/** Metro mod: a click on a button of the depth or the height. */
+	void ClickMetroLevel(WidgetID widget)
 	{
-		DropDownList list;
-		bool elevated = IsMetroElevatedAvailable(this->railtype);
-		list.push_back(MakeDropDownListStringItem(elevated ? STR_METRO_LEVEL_ELEVATED : STR_METRO_LEVEL_ELEVATED_NONE, METRO_BUILD_LEVEL_ELEVATED + 3, !elevated));
-		list.push_back(MakeDropDownListStringItem(STR_METRO_LEVEL_GROUND, METRO_BUILD_LEVEL_GROUND + 3));
-		for (uint layer = 1; layer <= METRO_UNDERGROUND_LAYERS; layer++) {
-			bool open = IsMetroLayerAvailable(layer);
-			std::string text = open ? GetString(STR_METRO_LEVEL_UNDERGROUND, layer, GetMetroLayerName(layer))
-					: GetString(STR_METRO_LEVEL_UNDERGROUND_CLOSED, layer, GetMetroLayerName(layer), GetMetroLayerYear(layer));
-			list.push_back(MakeDropDownListStringItem(std::move(text), 3 - static_cast<int>(layer), !open));
+		const uint level = MetroLevelOfWidget(widget);
+		SndClickBeep();
+		if (_metro_build_level < 0) {
+			this->SetMetroLevel(-static_cast<int>(level));
+			return;
 		}
-		ShowDropDownList(this, std::move(list), this->MetroLevel() + 3, WID_RAT_METRO_LEVEL);
-	}
-
-	void OnDropdownSelect(WidgetID widget, int index, int) override
-	{
-		if (widget == WID_RAT_METRO_LEVEL) this->SetMetroLevel(index - 3);
+		_metro_elevated_level = level;
+		if (_thd.GetCallbackWnd() == this) {
+			if (this->last_user_action == WID_RAT_BUILD_TUNNEL) MetroUpdateRampSelection();
+			this->UpdateMetroLift();
+		}
+		this->ReInit();
 	}
 
 	void UpdateWidgetSize(WidgetID widget, Dimension &size, const Dimension &padding, [[maybe_unused]] Dimension &fill, [[maybe_unused]] Dimension &resize) override
@@ -779,12 +848,6 @@ struct BuildRailToolbarWindow : Window {
 				if (this->metro_tools != nullptr) size.width = std::max<uint>(size.width, this->MetroListWidth() + padding.width);
 				if (this->metro_tools != nullptr) size.height = std::max<uint>(size.height, GetStringHeight(this->metro_tools->Hint(), size.width - padding.width) + padding.height);
 				break;
-			case WID_RAT_METRO_LEVEL: {
-				Dimension d = GetStringBoundingBox(GetString(STR_METRO_LEVEL_BUTTON, STR_METRO_LEVEL_SHORT_UNDERGROUND, 3));
-				d.width += padding.width + NWidgetLeaf::GetDropdownBoxDimension().width;
-				size = maxdim(size, d);
-				break;
-			}
 		}
 	}
 
@@ -824,11 +887,10 @@ struct BuildRailToolbarWindow : Window {
 
 		bool can_build = CanBuildVehicleInfrastructure(VehicleType::Train);
 		for (const WidgetID widget : can_build_widgets) {
-			bool available = _metro_build_level <= METRO_BUILD_LEVEL_GROUND; // Metro mod: the elevated level has tools of its own.
+			bool available = true;
 			if (int row = this->GetMetroToolOfWidget(widget); row >= 0) this->metro_tools->GetRowText(row, available);
 			this->SetWidgetDisabledState(widget, !can_build || !available);
 		}
-		this->SetWidgetDisabledState(WID_RAT_METRO_LEVEL, !can_build);
 		if (!can_build) {
 			CloseWindowById(WindowClass::BuildSignal, TransportType::Rail);
 			CloseWindowById(WindowClass::BuildStation, TransportType::Rail);
@@ -841,6 +903,11 @@ struct BuildRailToolbarWindow : Window {
 	bool OnTooltip([[maybe_unused]] Point pt, WidgetID widget, TooltipCloseCondition close_cond) override
 	{
 		bool can_build = CanBuildVehicleInfrastructure(VehicleType::Train);
+		if (_metro_build_level < 0 && widget >= WID_RAT_METRO_LEVEL_FIRST && widget <= WID_RAT_METRO_LEVEL_LAST) { // Metro mod.
+			const uint layer = MetroLevelOfWidget(widget);
+			GuiShowTooltips(this, GetEncodedString(IsMetroLayerAvailable(layer) ? STR_METRO_LEVEL_UNDERGROUND : STR_METRO_LEVEL_UNDERGROUND_CLOSED, layer, GetMetroLayerName(layer), GetMetroLayerYear(layer)), close_cond);
+			return true;
+		}
 		if (int row = this->GetMetroToolOfWidget(widget); row >= 0 && can_build) {
 			this->ShowMetroToolTooltip(row, close_cond);
 			return true;
@@ -890,6 +957,11 @@ struct BuildRailToolbarWindow : Window {
 		this->GetWidget<NWidgetCore>(WID_RAT_BUILD_DEPOT)->SetSprite(rti->gui_sprites.build_depot);
 		this->GetWidget<NWidgetCore>(WID_RAT_CONVERT_RAIL)->SetSprite(rti->gui_sprites.convert_rail);
 		this->GetWidget<NWidgetCore>(WID_RAT_BUILD_TUNNEL)->SetSprite(rti->gui_sprites.build_tunnel);
+		if (_metro_build_level == METRO_BUILD_LEVEL_ELEVATED) { // Metro mod.
+			this->GetWidget<NWidgetCore>(WID_RAT_BUILD_BRIDGE)->SetSprite(MetroSprite(MetroSpriteId::IconElevSpan, SPR_IMG_BRIDGE));
+			this->GetWidget<NWidgetCore>(WID_RAT_BUILD_TUNNEL)->SetSprite(MetroSprite(MetroSpriteId::IconElevRamp, SPR_IMG_TERRAFORM_UP));
+			this->GetWidget<NWidgetCore>(WID_RAT_CONVERT_RAIL)->SetSprite(MetroSprite(MetroSpriteId::IconElevRaise, SPR_IMG_TERRAFORM_UP));
+		}
 	}
 
 	/**
@@ -943,18 +1015,15 @@ struct BuildRailToolbarWindow : Window {
 	std::string GetWidgetString(WidgetID widget, StringID stringid) const override
 	{
 		if (widget == WID_RAT_CAPTION && _metro_build_level < 0) return GetString(STR_METRO_TOOLBAR_CAPTION); // Metro mod.
+		if (widget == WID_RAT_CAPTION && _metro_build_level > 0) return GetString(STR_METRO_ELEVATED_TOOLBAR_CAPTION);
+		if (widget == WID_RAT_METRO_LEVEL_LABEL) return GetString(_metro_build_level < 0 ? STR_METRO_LEVEL_DEPTH : STR_METRO_LEVEL_HEIGHT);
+		if (widget >= WID_RAT_METRO_LEVEL_FIRST && widget <= WID_RAT_METRO_LEVEL_LAST) return GetString(_metro_build_level < 0 ? STR_METRO_LEVEL_DEPTH_BUTTON : STR_METRO_LEVEL_HEIGHT_BUTTON, MetroLevelOfWidget(widget));
 		if (widget == WID_RAT_CAPTION) {
 			const RailTypeInfo *rti = GetRailTypeInfo(this->railtype);
 			if (rti->max_speed > 0) {
 				return GetString(STR_TOOLBAR_RAILTYPE_VELOCITY, rti->strings.toolbar_caption, PackVelocity(rti->max_speed, VehicleType::Train));
 			}
 			return GetString(rti->strings.toolbar_caption);
-		}
-		if (widget == WID_RAT_METRO_LEVEL) {
-			int level = this->MetroLevel();
-			if (level > 0) return GetString(STR_METRO_LEVEL_BUTTON, STR_METRO_LEVEL_SHORT_ELEVATED, level);
-			if (level < 0) return GetString(STR_METRO_LEVEL_BUTTON, STR_METRO_LEVEL_SHORT_UNDERGROUND, -level);
-			return GetString(STR_METRO_LEVEL_BUTTON, STR_METRO_LEVEL_SHORT_GROUND, 0);
 		}
 
 		return this->Window::GetWidgetString(widget, stringid);
@@ -969,8 +1038,7 @@ struct BuildRailToolbarWindow : Window {
 			return;
 		}
 		if (this->metro_tools->Click(this, row)) this->last_user_action = WID_RAT_METRO_LIST;
-		/* What was switched is told at once. */
-		if (!_metro_help_open && this->metro_tools->RowNumber(row) >= 0) this->ShowMetroToolTooltip(row, TooltipCloseCondition::Hover);
+		this->UpdateMetroLift();
 		this->SetDirty();
 	}
 
@@ -990,25 +1058,17 @@ struct BuildRailToolbarWindow : Window {
 				this->SetWidgetLoweredState(this->ToolButton(i), this->metro_tools->IsRowActive(this->tool_buttons[i]));
 			}
 			this->SetWidgetLoweredState(WID_RAT_METRO_HELP, _metro_help_open);
+			for (WidgetID wid = WID_RAT_METRO_LEVEL_FIRST; wid <= WID_RAT_METRO_LEVEL_LAST; wid++) {
+				const uint level = MetroLevelOfWidget(wid);
+				this->SetWidgetLoweredState(wid, level == (_metro_build_level < 0 ? _metro_underground_view_layer : _metro_elevated_level));
+				this->SetWidgetDisabledState(wid, _metro_build_level < 0 && !IsMetroLayerAvailable(level));
+			}
 		}
 		this->DrawWidgets();
 	}
 
-	/** Metro mod: the chosen height over the icon of a tool. */
-	void DrawMetroToolMark(const Rect &r, int row) const
-	{
-		int number = this->metro_tools->RowNumber(row);
-		if (number >= 0) {
-			DrawString(r.left, r.right - ScaleGUITrad(3), r.bottom - GetCharacterHeight(FontSize::Normal) - ScaleGUITrad(1), GetString(STR_JUST_INT, number), TextColour::White, AlignmentH::ForceRight);
-		}
-	}
-
 	void DrawWidget(const Rect &r, WidgetID widget) const override
 	{
-		if (this->metro_tools != nullptr && widget >= WID_RAT_METRO_TOOL_FIRST && widget <= WID_RAT_METRO_TOOL_LAST) {
-			this->DrawMetroToolMark(r, this->GetMetroToolOfWidget(widget));
-			return;
-		}
 		if (widget == WID_RAT_POLYRAIL) {
 			Dimension d = GetSpriteSize(SPR_BLOT);
 			DrawSprite(SPR_BLOT, PALETTE_TO_GREY, (r.left + r.right - d.width) / 2, (r.top + r.bottom - d.height) / 2);
@@ -1043,6 +1103,7 @@ struct BuildRailToolbarWindow : Window {
 				default: break;
 			}
 		}
+		if (_metro_build_level == METRO_BUILD_LEVEL_ELEVATED && (widget == WID_RAT_BUILD_TUNNEL || widget == WID_RAT_CONVERT_RAIL)) return SPR_CURSOR_RAISELAND_FIRST; // Metro mod.
 		switch (widget) {
 			case WID_RAT_BUILD_NS: return GetRailTypeInfo(_cur_railtype)->cursor.rail_ns;
 			case WID_RAT_BUILD_X: return GetRailTypeInfo(_cur_railtype)->cursor.rail_swne;
@@ -1076,6 +1137,10 @@ struct BuildRailToolbarWindow : Window {
 			if (widget == WID_RAT_BUILD_BRIDGE) return HT_LINE | HT_DIR_X;
 			if (widget == WID_RAT_BUILD_TUNNEL || widget == WID_RAT_CONVERT_RAIL) return HT_RECT;
 		}
+		if (_metro_build_level == METRO_BUILD_LEVEL_ELEVATED) {
+			if (widget == WID_RAT_BUILD_BRIDGE) return HT_LINE | HT_DIR_X;
+			if (widget == WID_RAT_BUILD_TUNNEL || widget == WID_RAT_CONVERT_RAIL) return HT_RECT;
+		}
 		switch (widget) {
 			case WID_RAT_BUILD_NS: return HT_LINE | HT_DIR_VL;
 			case WID_RAT_BUILD_X: return HT_LINE | HT_DIR_X;
@@ -1099,12 +1164,8 @@ struct BuildRailToolbarWindow : Window {
 	{
 		if (widget < WID_RAT_BUILD_NS) return;
 
-		if (widget == WID_RAT_METRO_POWER) {
-			ShowMetroPowerToolbar();
-			return;
-		}
-		if (widget == WID_RAT_METRO_LEVEL) {
-			this->ShowMetroLevelDropDown();
+		if (widget >= WID_RAT_METRO_LEVEL_FIRST && widget <= WID_RAT_METRO_LEVEL_LAST) {
+			if (!this->IsWidgetDisabled(widget)) this->ClickMetroLevel(widget);
 			return;
 		}
 		if (widget == WID_RAT_METRO_LIST) {
@@ -1113,7 +1174,7 @@ struct BuildRailToolbarWindow : Window {
 			this->ClickMetroTool(row);
 			return;
 		}
-		if ((widget >= WID_RAT_METRO_TOOL_FIRST && widget <= WID_RAT_METRO_TOOL_LAST) || (widget >= WID_RAT_METRO_EXTRA_FIRST && widget <= WID_RAT_METRO_EXTRA_LAST)) {
+		if (widget >= WID_RAT_METRO_EXTRA_FIRST && widget <= WID_RAT_METRO_EXTRA_LAST) {
 			this->ClickMetroTool(this->GetMetroToolOfWidget(widget));
 			return;
 		}
@@ -1174,6 +1235,7 @@ struct BuildRailToolbarWindow : Window {
 
 		this->last_user_action = widget;
 		bool started = HandlePlacePushButton(this, widget, this->GetCursorForWidget(widget), this->GetHighLightStyleForWidget(widget));
+		this->UpdateMetroLift();
 
 		switch (widget) {
 			case WID_RAT_BUILD_DEPOT:
@@ -1189,7 +1251,9 @@ struct BuildRailToolbarWindow : Window {
 				break;
 
 			case WID_RAT_BUILD_TUNNEL:
-				if (started && _metro_build_level < 0) ShowBuildTrainDepotPicker(this); // Metro mod: the side of the transformer.
+				/* Metro mod: the side of the transformer, or where the ramp rises. */
+				if (started && _metro_build_level != METRO_BUILD_LEVEL_GROUND) ShowBuildTrainDepotPicker(this);
+				if (started && _metro_build_level == METRO_BUILD_LEVEL_ELEVATED) MetroUpdateRampSelection();
 				break;
 
 			case WID_RAT_BUILD_STATION:
@@ -1206,7 +1270,7 @@ struct BuildRailToolbarWindow : Window {
 			}
 
 			case WID_RAT_CONVERT_RAIL: {
-				if (_metro_build_level < 0) break; // Metro mod: upgrade of a station.
+				if (_metro_build_level != METRO_BUILD_LEVEL_GROUND) break; // Metro mod: upgrade of a station, raise track.
 				if (started && _ctrl_pressed) _thd.square_palette = SPR_ZONING_INNER_HIGHLIGHT_GREEN;
 				break;
 			}
@@ -1232,7 +1296,7 @@ struct BuildRailToolbarWindow : Window {
 				return this->Window::OnHotkey(hotkey);
 
 			case WID_RAT_CONVERT_RAIL: {
-				if (_metro_build_level < 0) return this->Window::OnHotkey(hotkey); // Metro mod.
+				if (_metro_build_level != METRO_BUILD_LEVEL_GROUND) return this->Window::OnHotkey(hotkey); // Metro mod.
 				HandlePlacePushButton(this, WID_RAT_CONVERT_RAIL, GetRailTypeInfo(_cur_railtype)->cursor.convert, HT_RECT | HT_DIAGONAL);
 				this->last_user_action = WID_RAT_CONVERT_RAIL;
 				this->UpdateRemoveWidgetStatus(WID_RAT_CONVERT_RAIL);
@@ -1240,7 +1304,7 @@ struct BuildRailToolbarWindow : Window {
 			}
 
 			case WID_RAT_CONVERT_RAIL_TRACK: {
-				if (_metro_build_level < 0) return EventState::Handled; // Metro mod.
+				if (_metro_build_level != METRO_BUILD_LEVEL_GROUND) return EventState::Handled; // Metro mod.
 				bool active = HandlePlacePushButton(this, WID_RAT_CONVERT_RAIL, GetRailTypeInfo(_cur_railtype)->cursor.convert, HT_RAIL);
 				if (active) _thd.square_palette = SPR_ZONING_INNER_HIGHLIGHT_GREEN;
 				this->last_user_action = WID_RAT_CONVERT_RAIL;
@@ -1281,6 +1345,37 @@ struct BuildRailToolbarWindow : Window {
 		}
 	}
 
+	/**
+	 * Metro mod: the buttons that build other things on the elevated level; the rest is placed as on the ground.
+	 * @return True if the click is dealt with.
+	 */
+	bool PlaceMetroElevatedObject(TileIndex tile)
+	{
+		switch (this->last_user_action) {
+			case WID_RAT_BUILD_DEPOT:
+				Command<Commands::MetroBuildElevatedDepot>::Post(STR_ERROR_CAN_T_BUILD_TRAIN_DEPOT, CommandCallback::MetroElevatedDepot, tile, _metro_elevated_level, _cur_railtype, _build_depot_direction);
+				return true;
+			case WID_RAT_BUILD_BRIDGE:
+				VpStartPlaceSizing(tile, VPM_X_OR_Y, DDSP_METRO_ELEVATED_SPAN);
+				return true;
+			case WID_RAT_CONVERT_RAIL:
+				VpStartPlaceSizing(tile, VPM_X_AND_Y, DDSP_METRO_ELEVATED_RAISE);
+				return true;
+			case WID_RAT_BUILD_TUNNEL: {
+				/* The cursor is at the raised end of the ramp; the command wants the lowest tile. */
+				const DiagDirection up = _build_depot_direction;
+				const TileIndexDiffC down = TileIndexDiffCByDiagDir(ReverseDiagDir(up));
+				const int length = _metro_elevated_level - 1;
+				tile = TileAddWrap(tile, down.x * length, down.y * length);
+				if (tile == INVALID_TILE) return true;
+				Command<Commands::MetroBuildElevatedRamp>::Post(STR_METRO_ELEVATED_ERR_CANT_RAMP, CommandCallback::PlaySound_CONSTRUCTION_RAIL, tile, _metro_elevated_level, _cur_railtype, up);
+				return true;
+			}
+			default:
+				return false;
+		}
+	}
+
 	void OnPlaceObject([[maybe_unused]] Point pt, TileIndex tile) override
 	{
 		if (this->last_user_action == WID_RAT_METRO_LIST) {
@@ -1288,6 +1383,7 @@ struct BuildRailToolbarWindow : Window {
 			return;
 		}
 		if (_metro_build_level < 0 && this->PlaceMetroObject(tile)) return;
+		if (_metro_build_level == METRO_BUILD_LEVEL_ELEVATED && this->PlaceMetroElevatedObject(tile)) return;
 		switch (this->last_user_action) {
 			case WID_RAT_BUILD_NS:
 				VpStartPlaceSizing(tile, VPM_FIX_VERTICAL | VPM_RAILDIRS, DDSP_PLACE_RAIL);
@@ -1452,6 +1548,7 @@ struct BuildRailToolbarWindow : Window {
 			this->metro_tools->selected = -1;
 			this->SetDirty();
 		}
+		MetroSetSelectionLift(0);
 
 		CloseWindowById(WindowClass::BuildSignal, TransportType::Rail);
 		CloseWindowById(WindowClass::BuildStation, TransportType::Rail);
@@ -1513,7 +1610,8 @@ struct BuildRailToolbarWindow : Window {
 	{
 		if (_game_mode != GameMode::Normal) return EventState::NotHandled;
 		extern RailType _last_built_railtype;
-		Window *w = ShowBuildRailToolbar(_last_built_railtype);
+		Window *w = FindWindowById(WindowClass::BuildToolbar, TransportType::Rail); // Metro mod: an open toolbar keeps its level.
+		if (w == nullptr) w = ShowBuildRailToolbar(_last_built_railtype);
 		if (w == nullptr) return EventState::NotHandled;
 		return w->OnHotkey(hotkey);
 	}
@@ -1543,30 +1641,17 @@ struct BuildRailToolbarWindow : Window {
 	}, RailToolbarGlobalHotkeys};
 };
 
-/** Metro mod: buttons of the tools of the elevated and underground levels, in the place of the track buttons. */
-static std::unique_ptr<NWidgetBase> MakeMetroToolButtons()
-{
-	auto hor = std::make_unique<NWidgetHorizontal>();
-	for (int i = 0; i < MetroLevelTools::MAX_BUTTONS; i++) {
-		auto leaf = std::make_unique<NWidgetLeaf>(WWT_IMGBTN, Colours::DarkGreen, WID_RAT_METRO_TOOL_FIRST + i, WidgetData{.sprite = SPR_IMG_AUTORAIL}, STR_NULL);
-		leaf->SetToolbarMinimalSize(1);
-		leaf->SetFill(1, 1);
-		auto sel = std::make_unique<NWidgetStacked>(WID_RAT_METRO_TOOL_SEL_FIRST + i);
-		sel->Add(std::move(leaf));
-		hor->Add(std::move(sel));
-	}
-	return hor;
-}
-
-/** Metro mod: buttons of the extra tools of the metro in the second line. */
+/** Metro mod: buttons of the extra tools of the level in the second line. */
 static std::unique_ptr<NWidgetBase> MakeMetroExtraButtons()
 {
 	auto hor = std::make_unique<NWidgetHorizontal>();
-	for (WidgetID wid = WID_RAT_METRO_EXTRA_FIRST; wid <= WID_RAT_METRO_EXTRA_LAST; wid++) {
-		auto leaf = std::make_unique<NWidgetLeaf>(WWT_IMGBTN, Colours::DarkGreen, wid, WidgetData{.sprite = SPR_IMG_AUTORAIL}, STR_NULL);
+	for (int i = 0; i < MetroLevelTools::MAX_BUTTONS; i++) {
+		auto leaf = std::make_unique<NWidgetLeaf>(WWT_IMGBTN, Colours::DarkGreen, WID_RAT_METRO_EXTRA_FIRST + i, WidgetData{.sprite = SPR_IMG_AUTORAIL}, STR_NULL);
 		leaf->SetToolbarMinimalSize(1);
 		leaf->SetFill(0, 1);
-		hor->Add(std::move(leaf));
+		auto sel = std::make_unique<NWidgetStacked>(WID_RAT_METRO_EXTRA_SEL_FIRST + i);
+		sel->Add(std::move(leaf));
+		hor->Add(std::move(sel));
 	}
 	return hor;
 }
@@ -1578,8 +1663,6 @@ static constexpr std::initializer_list<NWidgetPart> _nested_build_rail_widgets =
 		NWidget(WWT_STICKYBOX, Colours::DarkGreen),
 	EndContainer(),
 	NWidget(NWID_HORIZONTAL),
-		NWidget(NWID_SELECTION, Colours::Invalid, WID_RAT_METRO_TRACK_SEL),
-		NWidget(NWID_HORIZONTAL),
 		NWidget(WWT_IMGBTN, Colours::DarkGreen, WID_RAT_BUILD_NS),
 						SetFill(0, 1), SetToolbarMinimalSize(1), SetSpriteTip(SPR_IMG_RAIL_NS, STR_RAIL_TOOLBAR_TOOLTIP_BUILD_RAILROAD_TRACK),
 		NWidget(WWT_IMGBTN, Colours::DarkGreen, WID_RAT_BUILD_X),
@@ -1596,14 +1679,9 @@ static constexpr std::initializer_list<NWidgetPart> _nested_build_rail_widgets =
 		EndContainer(),
 
 		NWidget(WWT_PANEL, Colours::DarkGreen), SetToolbarSpacerMinimalSize(), SetFill(1, 1), EndContainer(),
-		EndContainer(),
-		EndContainer(),
 
-		NWidgetFunction(MakeMetroToolButtons), // Metro mod.
 		NWidget(WWT_IMGBTN, Colours::DarkGreen, WID_RAT_DEMOLISH),
 						SetFill(0, 1), SetToolbarMinimalSize(1), SetSpriteTip(SPR_IMG_DYNAMITE, STR_TOOLTIP_DEMOLISH_BUILDINGS_ETC),
-		NWidget(NWID_SELECTION, Colours::Invalid, WID_RAT_METRO_BUILD_SEL),
-		NWidget(NWID_HORIZONTAL),
 		NWidget(WWT_IMGBTN, Colours::DarkGreen, WID_RAT_BUILD_DEPOT),
 						SetFill(0, 1), SetToolbarMinimalSize(1), SetSpriteTip(SPR_IMG_DEPOT_RAIL, STR_RAIL_TOOLBAR_TOOLTIP_BUILD_TRAIN_DEPOT_FOR_BUILDING),
 		NWidget(WWT_IMGBTN, Colours::DarkGreen, WID_RAT_BUILD_WAYPOINT),
@@ -1620,20 +1698,19 @@ static constexpr std::initializer_list<NWidgetPart> _nested_build_rail_widgets =
 						SetFill(0, 1), SetToolbarMinimalSize(1), SetSpriteTip(SPR_IMG_REMOVE, STR_RAIL_TOOLBAR_TOOLTIP_TOGGLE_BUILD_REMOVE_FOR),
 		NWidget(WWT_IMGBTN, Colours::DarkGreen, WID_RAT_CONVERT_RAIL),
 						SetFill(0, 1), SetToolbarMinimalSize(1), SetSpriteTip(SPR_IMG_CONVERT_RAIL, STR_NULL),
-		EndContainer(),
-		EndContainer(),
 	EndContainer(),
-	NWidget(NWID_HORIZONTAL),
-		NWidget(WWT_PUSHTXTBTN, Colours::DarkGreen, WID_RAT_METRO_POWER),
-						SetFill(1, 1), SetStringTip(STR_METRO_POWER_RAIL_BUTTON, STR_METRO_POWER_RAIL_BUTTON_TOOLTIP),
-		NWidget(WWT_DROPDOWN, Colours::DarkGreen, WID_RAT_METRO_LEVEL),
-						SetFill(1, 1), SetToolTip(STR_METRO_LEVEL_BUTTON_TOOLTIP),
-		NWidget(NWID_SELECTION, Colours::Invalid, WID_RAT_METRO_EXTRA_SEL),
+	NWidget(NWID_SELECTION, Colours::Invalid, WID_RAT_METRO_ROW_SEL),
+		NWidget(NWID_HORIZONTAL),
+			NWidget(WWT_PANEL, Colours::DarkGreen), SetFill(0, 1),
+				NWidget(WWT_LABEL, Colours::Invalid, WID_RAT_METRO_LEVEL_LABEL), SetFill(0, 1), SetPadding(0, 4, 0, 4),
+			EndContainer(),
+			NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_RAT_METRO_LEVEL_FIRST), SetToolbarMinimalSize(1), SetFill(0, 1), SetToolTip(STR_METRO_LEVEL_HEIGHT_TOOLTIP),
+			NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_RAT_METRO_LEVEL_FIRST + 1), SetToolbarMinimalSize(1), SetFill(0, 1), SetToolTip(STR_METRO_LEVEL_HEIGHT_TOOLTIP),
+			NWidget(NWID_SELECTION, Colours::Invalid, WID_RAT_METRO_LEVEL_SEL),
+				NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_RAT_METRO_LEVEL_LAST), SetToolbarMinimalSize(1), SetFill(0, 1),
+			EndContainer(),
 			NWidgetFunction(MakeMetroExtraButtons),
-		EndContainer(),
-		NWidget(NWID_SELECTION, Colours::Invalid, WID_RAT_METRO_HELP_SEL),
-			NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_RAT_METRO_HELP),
-							SetFill(1, 1), SetStringTip(STR_METRO_LEVEL_HELP_BUTTON, STR_METRO_LEVEL_HELP_BUTTON_TOOLTIP),
+			NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_RAT_METRO_HELP), SetFill(1, 1), SetStringTip(STR_METRO_LEVEL_HELP_BUTTON, STR_METRO_LEVEL_HELP_BUTTON_TOOLTIP),
 		EndContainer(),
 	EndContainer(),
 	NWidget(NWID_SELECTION, Colours::Invalid, WID_RAT_METRO_SEL),
@@ -1669,9 +1746,11 @@ Window *ShowBuildRailToolbar(RailType railtype)
 	_cur_railtype = railtype;
 	Window *w = BringWindowToFrontById(WindowClass::BuildToolbar, TransportType::Rail);
 	if (w != nullptr) {
+		if (_metro_build_level != METRO_BUILD_LEVEL_GROUND) static_cast<BuildRailToolbarWindow *>(w)->SetMetroLevel(METRO_BUILD_LEVEL_GROUND); // Metro mod.
 		w->OnInvalidateData();
 		return w;
 	}
+	_metro_build_level = METRO_BUILD_LEVEL_GROUND; // Metro mod.
 
 	CloseWindowByClass(WindowClass::BuildToolbar);
 	_remove_button_clicked = false;
@@ -1711,6 +1790,10 @@ static void HandleStationPlacement(TileIndex start, TileIndex end)
 
 	if (_metro_build_level < 0) {
 		PlaceMetroStation(ta, numtracks, platlength);
+		return;
+	}
+	if (_metro_build_level == METRO_BUILD_LEVEL_ELEVATED) {
+		PlaceMetroElevatedStation(ta, numtracks, platlength);
 		return;
 	}
 
@@ -2735,13 +2818,19 @@ static void ShowSignalBuilder(Window *parent)
 
 struct BuildRailDepotWindow : public PickerWindowBase {
 	bool transformer; ///< Metro mod: the direction of a transformer is chosen, not of a depot.
+	bool ramp; ///< Metro mod: the direction of a ramp of the elevated monorail is chosen.
 
-	BuildRailDepotWindow(WindowDesc &desc, Window *parent) : PickerWindowBase(desc, parent), transformer(_metro_build_level < 0 && parent->IsWidgetLowered(WID_RAT_BUILD_TUNNEL))
+	BuildRailDepotWindow(WindowDesc &desc, Window *parent) : PickerWindowBase(desc, parent), transformer(_metro_build_level < 0 && parent->IsWidgetLowered(WID_RAT_BUILD_TUNNEL)),
+			ramp(_metro_build_level > 0 && parent->IsWidgetLowered(WID_RAT_BUILD_TUNNEL))
 	{
 		this->CreateNestedTree();
 		if (this->transformer) {
 			this->GetWidget<NWidgetCore>(WID_BRAD_CAPTION)->SetString(STR_METRO_TRANSFORMER_ORIENTATION_CAPTION);
 			for (WidgetID widget = WID_BRAD_DEPOT_NE; widget <= WID_BRAD_DEPOT_NW; widget++) this->GetWidget<NWidgetCore>(widget)->SetToolTip(STR_METRO_TRANSFORMER_ORIENTATION_TOOLTIP);
+		}
+		if (this->ramp) {
+			this->GetWidget<NWidgetCore>(WID_BRAD_CAPTION)->SetString(STR_METRO_ELEVATED_RAMP_CAPTION);
+			for (WidgetID widget = WID_BRAD_DEPOT_NE; widget <= WID_BRAD_DEPOT_NW; widget++) this->GetWidget<NWidgetCore>(widget)->SetToolTip(STR_METRO_ELEVATED_RAMP_TOOLTIP);
 		}
 		this->FinishInitNested(TransportType::Rail);
 		this->LowerWidget(WID_BRAD_DEPOT_NE + _build_depot_direction);
@@ -2770,6 +2859,11 @@ struct BuildRailDepotWindow : public PickerWindowBase {
 				DrawSprite(MetroSprite(MetroSpriteId::Portal, 0, to_underlying(dir)), PAL_NONE, x, y);
 				return;
 			}
+			if (this->ramp) {
+				DrawSprite(SPR_FLAT_GRASS_TILE, PAL_NONE, x, y);
+				DrawSprite(MetroSprite(MetroSpriteId::Beam, GetRailTypeInfo(_cur_railtype)->base_sprites.single_sloped + to_underlying(dir), 6 + to_underlying(dir)), PAL_NONE, x, y);
+				return;
+			}
 			DrawTrainDepotSprite(x, y, dir, GetShownRailType());
 		}
 	}
@@ -2783,6 +2877,7 @@ struct BuildRailDepotWindow : public PickerWindowBase {
 			case WID_BRAD_DEPOT_NW:
 				this->RaiseWidget(WID_BRAD_DEPOT_NE + _build_depot_direction);
 				_build_depot_direction = (DiagDirection)(widget - WID_BRAD_DEPOT_NE);
+				if (this->ramp) MetroUpdateRampSelection();
 				this->LowerWidget(WID_BRAD_DEPOT_NE + _build_depot_direction);
 				SndClickBeep();
 				this->SetDirty();
@@ -3200,6 +3295,7 @@ void ShowBuildRailToolbarWithPickTile(RailType railtype, TileIndex tile)
 {
 	BuildRailToolbarWindow *w = static_cast<BuildRailToolbarWindow *>(ShowBuildRailToolbar(railtype));
 	if (w == nullptr) return;
+	if (IsMetroElevatedTile(tile) && IsMetroElevatedAvailable(railtype)) w->SetMetroLevel(METRO_BUILD_LEVEL_ELEVATED); // Metro mod.
 
 	if (IsPlainRailTile(tile) || IsRailTunnelBridgeTile(tile)) {
 		TrackBits trackbits = TrackdirBitsToTrackBits(GetTileTrackdirBits(tile, TransportType::Rail, 0));

@@ -31,20 +31,17 @@ enum RailToolbarWidgets : WidgetID {
 	WID_RAT_REMOVE,         ///< Bulldozer to remove rail.
 	WID_RAT_CONVERT_RAIL,   ///< Convert other rail to this type.
 	WID_RAT_CONVERT_RAIL_TRACK, ///< Convert other rail to this type (track).
-	WID_RAT_METRO_POWER,    ///< Metro mod: open the power grid construction window.
-	WID_RAT_METRO_LEVEL,    ///< Metro mod: level of construction (+1 elevated, 0 ground, -1..-3 underground).
-	WID_RAT_METRO_SEL,      ///< Metro mod: shows the tools of the level (hidden on the ground).
-	WID_RAT_METRO_TRACK_SEL, ///< Metro mod: track buttons of the ground (hidden on the elevated level).
-	WID_RAT_METRO_BUILD_SEL, ///< Metro mod: other construction buttons of the ground (hidden on the elevated level).
-	WID_RAT_METRO_HELP_SEL, ///< Metro mod: shows the description button (hidden on the ground).
-	WID_RAT_METRO_HELP,     ///< Metro mod: unfolds the descriptions of the tools.
-	WID_RAT_METRO_TOOL_FIRST, ///< Metro mod: buttons of the tools of the level.
-	WID_RAT_METRO_TOOL_LAST = WID_RAT_METRO_TOOL_FIRST + 7,
-	WID_RAT_METRO_TOOL_SEL_FIRST, ///< Metro mod: hide the unused ones of these buttons.
-	WID_RAT_METRO_TOOL_SEL_LAST = WID_RAT_METRO_TOOL_SEL_FIRST + 7,
-	WID_RAT_METRO_EXTRA_SEL, ///< Metro mod: shows the extra tools of the metro (hidden on other levels).
-	WID_RAT_METRO_EXTRA_FIRST, ///< Metro mod: extra tools of the metro in the second line.
+	WID_RAT_METRO_ROW_SEL,  ///< Metro mod: second line of buttons (hidden on the ground).
+	WID_RAT_METRO_LEVEL_LABEL, ///< Metro mod: caption of the buttons of the depth or height.
+	WID_RAT_METRO_LEVEL_FIRST, ///< Metro mod: depth of the metro (-1..-3) or height of the elevated monorail (2, 3).
+	WID_RAT_METRO_LEVEL_LAST = WID_RAT_METRO_LEVEL_FIRST + 2,
+	WID_RAT_METRO_LEVEL_SEL, ///< Metro mod: hides the third of these buttons.
+	WID_RAT_METRO_EXTRA_FIRST, ///< Metro mod: extra tools in the second line.
 	WID_RAT_METRO_EXTRA_LAST = WID_RAT_METRO_EXTRA_FIRST + 3,
+	WID_RAT_METRO_EXTRA_SEL_FIRST, ///< Metro mod: hide the unused ones of these buttons.
+	WID_RAT_METRO_EXTRA_SEL_LAST = WID_RAT_METRO_EXTRA_SEL_FIRST + 3,
+	WID_RAT_METRO_HELP,     ///< Metro mod: unfolds the descriptions of the tools.
+	WID_RAT_METRO_SEL,      ///< Metro mod: shows the descriptions of the tools.
 	WID_RAT_METRO_LIST,     ///< Metro mod: tools of the level, one per row with an icon.
 	WID_RAT_METRO_INFO,     ///< Metro mod: hint for the tools of the level.
 };

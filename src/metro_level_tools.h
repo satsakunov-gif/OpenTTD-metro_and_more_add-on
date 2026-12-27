@@ -29,7 +29,7 @@ struct Window;
  */
 struct MetroLevelTools {
 	static constexpr int MAX_ROWS = 13; ///< Most tools of a level.
-	static constexpr int MAX_BUTTONS = 8; ///< Buttons that the rail toolbar has for tools of their own.
+	static constexpr int MAX_BUTTONS = 4; ///< Buttons that the rail toolbar has for tools of their own.
 
 	int selected = -1; ///< Row of the active tool, or -1.
 
@@ -37,8 +37,6 @@ struct MetroLevelTools {
 	virtual int RowCount() const = 0;
 	/** Whether the button of a row is pressed. */
 	virtual bool IsRowActive(int row) const { return row == this->selected; }
-	/** Number written on the button (chosen height), or -1. */
-	virtual int RowNumber([[maybe_unused]] int row) const { return -1; }
 	/** Ordinary button of the rail toolbar that is this tool, or #INVALID_WIDGET for a tool of its own. */
 	virtual WidgetID RowWidget([[maybe_unused]] int row) const { return INVALID_WIDGET; }
 	/** Text of a row; @p available false draws it grey. */
@@ -62,6 +60,7 @@ int MetroToolIconColumnWidth();
 void DrawMetroToolRow(const Rect &row, SpriteID sprite, std::string_view text, bool available, bool selected, Colours colour);
 
 std::unique_ptr<MetroLevelTools> MetroMakeElevatedTools(RailType railtype);
+uint8_t MetroElevatedToolLevel();
 std::unique_ptr<MetroLevelTools> MetroMakeUndergroundTools();
 
 /** Levels of construction in the rail toolbar: +1 elevated, 0 ground, -1..-3 underground layers. */

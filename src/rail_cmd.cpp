@@ -735,7 +735,26 @@ CommandCost CmdBuildSingleRail(DoCommandFlags flags, TileIndex tile, RailType ra
 	{
 		/* Metro mod: a ramp carries only its straight track; track at different heights does not join. */
 		if (IsMetroRamp(tile)) return CommandCost(STR_METRO_ELEVATED_ERR_RAMP_HERE);
-		CommandCost ret = MetroCheckTrackEdges(tile, trackbit);
+		if (_metro_elevated_build_level == 0 && IsMetroElevatedTile(tile)) {
+			/* Track on the ground crosses under a straight elevated line, which becomes a span here. */
+			const Axis axis = track == TRACK_X ? Axis::X : Axis::Y;
+			if (!IsDiagonalTrack(track) || !MetroCanPassUnder(tile, axis)) return MetroCheckNotElevated(tile);
+			CommandCost ret = MetroCheckSurfaceRail(tile, trackbit);
+			for (DiagDirection dir : {AxisToDiagDir(axis), ReverseDiagDir(AxisToDiagDir(axis))}) {
+				if (ret.Succeeded()) ret = MetroCheckEdgeAgainstZ(tile, dir, GetTileMaxPixelZ(tile));
+			}
+			if (ret.Failed()) return ret;
+			cost = MetroMakePassageUnder(flags, tile);
+			if (cost.Failed()) return cost;
+			if (flags.Test(DoCommandFlag::Execute)) {
+				ret = Command<Commands::BuildRail>::Do(flags, tile, railtype, track, build_flags);
+				if (ret.Failed()) return ret;
+			}
+			cost.AddCost(RailBuildCost(railtype));
+			_rail_track_endtile = tile;
+			return cost;
+		}
+		CommandCost ret = MetroCheckNewTrackEdges(tile, trackbit);
 		if (ret.Failed()) return ret;
 		ret = MetroCheckSurfaceRail(tile, trackbit); // Metro mod: not above or joining the underground.
 		if (ret.Failed()) return ret;
@@ -967,6 +986,7 @@ CommandCost CmdBuildSingleRail(DoCommandFlags flags, TileIndex tile, RailType ra
 
 			if (flags.Test(DoCommandFlag::Execute)) {
 				MakeRailNormal(tile, _current_company, trackbit, railtype);
+				if (_metro_elevated_build_level != 0 && _metro_elevated_build_level != METRO_ELEVATED_BUILD_RAMP) SetMetroElevation(tile, _metro_elevated_build_level); // Metro mod.
 				if (water_ground) {
 					SetRailGroundType(tile, RailGroundType::HalfTileWater);
 					if (IsPossibleDockingTile(tile)) CheckForDockingTile(tile);
@@ -1449,14 +1469,14 @@ CommandCost CmdBuildTrainDepot(DoCommandFlags flags, TileIndex tile, RailType ra
 	CommandCost cost(ExpensesType::Construction);
 
 	{
-		/* Metro mod: depots stay on the ground; their exit cannot join elevated track or the underground. */
-		CommandCost ret = MetroCheckNotElevated(tile);
+		/* Metro mod: the exit joins only track at the same height. */
+		CommandCost ret = _metro_elevated_build_level != 0 ? MetroCheckElevatedSite(tile, _metro_elevated_build_level) : MetroCheckNotElevated(tile);
 		if (ret.Failed()) return ret;
 		ret = MetroCheckSurfaceRail(tile, DiagDirToDiagTrackBits(dir));
 		if (ret.Failed()) return ret;
 		TileIndex exit = TileAddByDiagDir(tile, dir);
-		if (IsValidTile(exit) && IsMetroElevatedTile(exit)) {
-			ret = MetroCheckEdgeAgainstZ(tile, dir, GetTileMaxPixelZ(tile));
+		if (IsValidTile(exit) && (_metro_elevated_build_level != 0 || IsMetroElevatedTile(exit))) {
+			ret = MetroCheckEdgeAgainstZ(tile, dir, GetTileMaxPixelZ(tile) + static_cast<int>(_metro_elevated_build_level * TILE_HEIGHT));
 			if (ret.Failed()) return ret;
 		}
 	}
@@ -1523,6 +1543,7 @@ CommandCost CmdBuildTrainDepot(DoCommandFlags flags, TileIndex tile, RailType ra
 			d->build_date = CalTime::CurDate();
 
 			MakeRailDepot(tile, _current_company, d->index, dir, railtype);
+			SetMetroElevation(tile, _metro_elevated_build_level); // Metro mod.
 			MakeDefaultName(d);
 
 			Company::Get(_current_company)->infrastructure.rail[railtype]++;
@@ -4205,6 +4226,10 @@ static void DrawTile_Rail(TileInfo *ti, DrawTileProcParams params)
 
 		if (ti->tileh != SLOPE_FLAT) DrawFoundation(ti, Foundation::Leveled);
 
+		/* Metro mod: an elevated depot stands on a slab on its pillar. */
+		const uint metro_level = GetMetroElevation(ti->tile);
+		if (metro_level != 0) MetroDrawElevatedBase(ti, metro_level, DiagDirToAxis(GetRailDepotDirection(ti->tile)));
+
 		if (IsInvisibilitySet(TransparencyOption::Buildings)) {
 			/* Draw rail instead of depot */
 			dts = &_depot_invisible_gfx_table[GetRailDepotDirection(ti->tile)];
@@ -4229,7 +4254,11 @@ static void DrawTile_Rail(TileInfo *ti, DrawTileProcParams params)
 			}
 		}
 
-		DrawGroundSprite(image, _metro_underground_view ? PALETTE_TO_BARE_LAND : GroundSpritePaletteTransform(image, PAL_NONE, pal)); // Metro mod: no grass under the ground.
+		if (metro_level != 0) {
+			const bool track_visible = image != SPR_FLAT_GRASS_TILE && image != SPR_FLAT_SNOW_DESERT_TILE;
+			DrawGroundSprite(SPR_CONCRETE_GROUND, PAL_NONE);
+			if (track_visible) DrawGroundSprite(DiagDirToAxis(GetRailDepotDirection(ti->tile)) == Axis::X ? rti->base_sprites.single_x : rti->base_sprites.single_y, PAL_NONE);
+		} else DrawGroundSprite(image, _metro_underground_view ? PALETTE_TO_BARE_LAND : GroundSpritePaletteTransform(image, PAL_NONE, pal)); // Metro mod: no grass under the ground.
 
 		if (rti->UsesOverlay()) {
 			SpriteID ground = GetCustomRailSprite(rti, ti->tile, RailSpriteType::Ground);
@@ -4347,7 +4376,7 @@ static int GetSlopePixelZ_Rail(TileIndex tile, uint x, uint y, [[maybe_unused]] 
 		z += ApplyPixelFoundationToSlope(GetRailFoundation(tileh, GetTrackBits(tile)), tileh);
 		return z + GetPartialPixelZ(x & 0xF, y & 0xF, tileh);
 	} else {
-		return GetTileMaxPixelZ(tile);
+		return GetTileMaxPixelZ(tile) + static_cast<int>(GetMetroElevation(tile) * TILE_HEIGHT); // Metro mod: elevated depots.
 	}
 }
 

@@ -788,7 +788,10 @@ enum class Commands : uint16_t {
 	MetroUpgradeStation,                    ///< Metro mod: upgrade an underground station (escalators, interchange, megahub)
 	MetroBuildExtraEntrance,                ///< Metro mod: build or remove a metro entrance on a sidewalk or in a basement
 	MetroBuildMall,                         ///< Metro mod: build or close an underground mall
-	MetroBuildElevatedLine,                 ///< Metro mod: build an elevated monorail line at once
+	MetroBuildElevatedTrack,                ///< Metro mod: build or remove elevated monorail track
+	MetroBuildElevatedRamp,                 ///< Metro mod: build a ramp of the elevated monorail
+	MetroBuildElevatedDepot,                ///< Metro mod: build an elevated monorail depot
+	MetroBuildElevatedStation,              ///< Metro mod: build an elevated monorail station
 	MetroBuildElevatedSpan,                 ///< Metro mod: build a span (bridge) of the elevated monorail
 	MetroContractAnswer,                    ///< Metro mod: accept or refuse a government contract
 	MetroDispatchControl,                   ///< Metro mod: dispatcher, manual control of a vehicle
@@ -842,6 +845,7 @@ enum class CommandCallback : uint8_t {
 	PlaySound_CONSTRUCTION_RAIL,
 	RailDepot,
 	MetroDepot, ///< Metro mod: underground depot.
+	MetroElevatedDepot, ///< Metro mod: elevated monorail depot.
 	Station,
 	BuildRailTunnel,
 

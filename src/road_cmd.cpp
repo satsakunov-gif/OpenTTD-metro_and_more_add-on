@@ -43,6 +43,7 @@
 #include "genworld.h"
 #include "company_gui.h"
 #include "road_cmd.h"
+#include "metro_elevated.h"
 #include "road_func.h"
 #include "roadstop_base.h"
 #include "scope.h"
@@ -1047,6 +1048,20 @@ CommandCost CmdBuildRoad(DoCommandFlags flags, TileIndex tile, RoadBits pieces, 
 
 	Slope tileh = GetTileSlope(tile);
 	RoadTramType rtt = GetRoadTramType(rt);
+
+	/* Metro mod: a road crosses under a straight elevated line, which becomes a span here. */
+	if (IsMetroElevatedTile(tile)) {
+		const Axis axis = pieces.Any(ROAD_X) ? Axis::X : Axis::Y;
+		if ((pieces.Any(ROAD_X) && pieces.Any(ROAD_Y)) || !MetroCanPassUnder(tile, axis) || !Company::IsValidID(_current_company)) return MetroCheckNotElevated(tile);
+		cost = MetroMakePassageUnder(flags, tile);
+		if (cost.Failed()) return cost;
+		if (flags.Test(DoCommandFlag::Execute)) {
+			CommandCost ret = Command<Commands::BuildRoad>::Do(flags, tile, pieces, rt, toggle_drd, TownID::Invalid(), build_flags);
+			if (ret.Failed()) return ret;
+		}
+		cost.AddCost(CountBits(pieces) * RoadBuildCost(rt));
+		return cost;
+	}
 
 	bool need_to_clear = false;
 	switch (GetTileType(tile)) {

@@ -120,6 +120,7 @@
 #include "vehiclelist.h"
 #include "tile_cmd.h"
 #include "core/backup_type.hpp"
+#include "metro_elevated.h"
 #include "3rdparty/robin_hood/robin_hood.h"
 
 #include <bit>
@@ -1062,8 +1063,32 @@ static Point GetTileFromScreenXY(int x, int y, int zoom_x, int zoom_y)
 	return { -1, -1 };
 }
 
+/** Metro mod: height in pixels at which the tool placed now builds (deck of the elevated monorail), or 0. */
+static int _metro_selection_lift = 0;
+static void SetSelectionTilesDirty();
+
+/** Metro mod: the tool placed now builds @p lift pixels above the ground: pick tiles and show the selection there. */
+void MetroSetSelectionLift(int lift)
+{
+	if (_metro_selection_lift == lift) return;
+	const bool shown = (_thd.drawstyle & HT_DRAG_MASK) != HT_NONE;
+	if (shown) SetSelectionTilesDirty();
+	_metro_selection_lift = lift;
+	if (shown) SetSelectionTilesDirty();
+}
+
 Point GetTileBelowCursor()
 {
+	if (_metro_selection_lift != 0) {
+		/* Metro mod: the tile whose deck is under the cursor. */
+		Window *w = FindWindowFromPt(_cursor.pos.x, _cursor.pos.y);
+		const Viewport *vp = w != nullptr ? IsPtInWindowViewport(w, _cursor.pos.x, _cursor.pos.y) : nullptr;
+		if (vp == nullptr) return { -1, -1 };
+		extern bool _metro_pick_ground;
+		AutoRestoreBackup pick_ground(_metro_pick_ground, true);
+		return InverseRemapCoords2(ScaleByZoom(_cursor.pos.x - vp->left, vp->zoom) + vp->virtual_left,
+				ScaleByZoom(_cursor.pos.y - vp->top, vp->zoom) + vp->virtual_top + _metro_selection_lift * ZOOM_BASE, true);
+	}
 	return GetTileFromScreenXY(_cursor.pos.x, _cursor.pos.y, _cursor.pos.x, _cursor.pos.y);
 }
 
@@ -1592,6 +1617,12 @@ void DrawTileSelectionRect(const TileInfo *ti, PaletteID pal)
 	DrawSelectionSprite(sel, pal, ti, 7, FoundationPart::Normal);
 }
 
+/** Metro mod: draw a selection sprite of a flat tile at the height at which the tool builds, whatever stands there. */
+static void DrawMetroLiftedSelection(const TileInfo *ti, SpriteID image, PaletteID pal)
+{
+	AddSortableSpriteToDraw(image, pal, ti->x, ti->y, GetTileMaxPixelZ(ti->tile) + _metro_selection_lift + 7, {{}, {TILE_SIZE, TILE_SIZE, 0}, {}});
+}
+
 static HighLightStyle GetPartOfAutoLine(int px, int py, const Point &selstart, const Point &selend, HighLightStyle dir)
 {
 	if (!IsInRangeInclusive(selstart.x & ~TILE_UNIT_MASK, selend.x & ~TILE_UNIT_MASK, px)) return HT_DIR_END;
@@ -1628,6 +1659,11 @@ static void DrawAutorailSelection(const TileInfo *ti, HighLightStyle highlight_s
 	FoundationPart foundation_part = FoundationPart::Normal;
 	int offset;
 	bool bridge_head_mode = false;
+
+	if (IsValidTile(ti->tile) && (_metro_selection_lift != 0 || (!_metro_underground_view && IsMetroElevatedTile(ti->tile)))) {
+		DrawMetroLiftedSelection(ti, SPR_AUTORAIL_BASE + _autorail_slope_sprite_offsets[SLOPE_FLAT][highlight_style & HT_DIR_MASK], pal == (PaletteID)-1 ? _thd.square_palette : pal);
+		return;
+	}
 
 	if (IsFlatRailBridgeHeadTile(ti->tile)) {
 		extern bool IsValidFlatRailBridgeHeadTrackBits(Slope normalised_slope, DiagDirection bridge_direction, TrackBits tracks);
@@ -1811,6 +1847,13 @@ static void DrawTileSelection(const TileInfo *ti)
 		case HT_RECT:
 			if (!is_redsq) {
 				if (IsInsideSelectedRectangle(ti->x, ti->y)) {
+					/* What is dragged on the ground (roads) goes under the elevated monorail; the demolition area shows on its deck. */
+					const bool under_deck = _special_mouse_mode == SpecialMouseMode::Sizing && _thd.select_proc != DDSP_DEMOLISH_AREA && !_metro_underground_view &&
+							IsValidTile(ti->tile) && IsMetroElevatedTile(ti->tile);
+					if (_metro_selection_lift != 0 || under_deck) {
+						if (IsValidTile(ti->tile)) DrawMetroLiftedSelection(ti, SPR_SELECT_TILE, _thd.square_palette);
+						break;
+					}
 					DrawTileSelectionRect(ti, _thd.square_palette);
 				} else if (_thd.outersize.x > 0 && (tht == TileHighlightType::None || tht == TileHighlightType::Red) &&
 						/* Check if it's inside the outer area? */
@@ -5225,7 +5268,7 @@ static void SetSelectionTilesDirty()
 
 			/* For halftile foundations on SLOPE_STEEP_S the sprite extents some more towards the top */
 			ViewportMarkDirtyFlags mode = (_thd.place_mode & HT_MAP) ? VMDF_NOT_LANDSCAPE : VMDF_NOT_MAP_MODE;
-			MarkAllViewportsDirty(l - OVERLAY_WIDTH, t - OVERLAY_WIDTH - TILE_HEIGHT * ZOOM_BASE, r + OVERLAY_WIDTH, b + OVERLAY_WIDTH, mode);
+			MarkAllViewportsDirty(l - OVERLAY_WIDTH, t - OVERLAY_WIDTH - (TILE_HEIGHT + _metro_selection_lift) * ZOOM_BASE, r + OVERLAY_WIDTH, b + OVERLAY_WIDTH, mode);
 
 			/* haven't we reached the topmost tile yet? */
 			if (top_x != x_start) {
@@ -5254,7 +5297,7 @@ static void SetSelectionTilesDirty()
 				uint y = (_thd.pos.y + (a - b) / 2) / TILE_SIZE;
 
 				if (x < Map::MaxX() && y < Map::MaxY()) {
-					MarkTileDirtyByTile(TileXY(x, y), VMDF_NOT_MAP_MODE);
+					MarkTileDirtyByTile(TileXY(x, y), VMDF_NOT_MAP_MODE, _metro_selection_lift / TILE_HEIGHT);
 				}
 			}
 		}
@@ -5682,8 +5725,18 @@ void SetRedErrorSquare(TileIndex tile)
  * @param w Width of the highlighted tiles rectangle.
  * @param h Height of the highlighted tiles rectangle.
  */
+static Point _metro_selection_shift = {0, 0}; ///< Metro mod: tiles from the north corner of the selection to the cursor.
+
+/** Metro mod: like #SetTileSelectSize, with the cursor on tile (@p dx, @p dy) of the selection; until the next size. */
+void MetroSetSelectionSize(int w, int h, int dx, int dy)
+{
+	SetTileSelectSize(w, h);
+	_metro_selection_shift = {dx, dy};
+}
+
 void SetTileSelectSize(int w, int h)
 {
+	_metro_selection_shift = {0, 0};
 	_thd.new_size.x = w * TILE_SIZE;
 	_thd.new_size.y = h * TILE_SIZE;
 	_thd.new_outersize.x = 0;
@@ -5822,6 +5875,8 @@ void UpdateTileSelection()
 			switch (_thd.place_mode & HT_DRAG_MASK) {
 				case HT_RECT:
 					new_drawstyle = HT_RECT;
+					x1 = std::max<int>(0, x1 - _metro_selection_shift.x * static_cast<int>(TILE_SIZE));
+					y1 = std::max<int>(0, y1 - _metro_selection_shift.y * static_cast<int>(TILE_SIZE));
 					break;
 				case HT_POINT:
 					new_drawstyle = HT_POINT;

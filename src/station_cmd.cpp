@@ -1683,11 +1683,12 @@ CommandCost CmdBuildRailStation(DoCommandFlags flags, TileIndex tile_org, RailTy
 		}
 	}
 
-	/* Metro mod: new platforms are built on the ground and do not join elevated track (raise them afterwards). */
+	/* Metro mod: platforms join only track at their height. */
+	const uint metro_level = _metro_elevated_build_level;
 	for (TileIndex t : new_location) {
-		CommandCost metro_ret = MetroCheckNotElevated(t);
+		CommandCost metro_ret = metro_level != 0 ? MetroCheckElevatedSite(t, metro_level) : MetroCheckNotElevated(t);
 		if (metro_ret.Failed()) return metro_ret;
-		metro_ret = MetroCheckTrackEdges(t, AxisToTrackBits(axis));
+		metro_ret = MetroCheckNewTrackEdges(t, AxisToTrackBits(axis));
 		if (metro_ret.Failed()) return metro_ret;
 		metro_ret = MetroCheckSurfaceRail(t, AxisToTrackBits(axis));
 		if (metro_ret.Failed()) return metro_ret;
@@ -1774,6 +1775,7 @@ CommandCost CmdBuildRailStation(DoCommandFlags flags, TileIndex tile_org, RailTy
 				DeleteAnimatedTile(tile);
 				uint8_t old_specindex = HasStationTileRail(tile) ? GetCustomStationSpecIndex(tile) : 0;
 				MakeRailStation(tile, st->owner, st->index, axis, layout & ~1, rt);
+				SetMetroElevation(tile, metro_level); // Metro mod.
 				/* Free the spec if we overbuild something */
 				if (old_specindex != specindex) DeallocateSpecFromStation(st, old_specindex);
 				if (statspec == nullptr) DeleteNewGRFInspectWindow(GrfSpecFeature::Stations, tile.base());
@@ -2022,12 +2024,15 @@ CommandCost RemoveFromRailBaseStation(TileArea ta, std::vector<T *> &affected_st
 			Owner owner = GetTileOwner(tile);
 			RailType rt = GetRailType(tile);
 
+			const uint metro_level = GetMetroElevation(tile); // Metro mod.
+
 			bool build_rail = keep_rail && !IsStationTileBlocked(tile);
 			if (!build_rail && !IsStationTileBlocked(tile)) Company::Get(owner)->infrastructure.rail[rt]--;
 
 			DoClearSquare(tile);
 			DeleteNewGRFInspectWindow(GrfSpecFeature::Stations, tile.base());
 			if (build_rail) MakeRailNormal(tile, owner, TrackToTrackBits(track), rt);
+			if (build_rail) SetMetroElevation(tile, metro_level);
 			Company::Get(owner)->infrastructure.station--;
 			DirtyCompanyInfrastructureWindows(owner);
 
@@ -3639,7 +3644,7 @@ static void DrawTile_Station(TileInfo *ti, DrawTileProcParams params)
 	}
 
 	/* Metro mod: elevated monorail station on pillars, the entrance below. */
-	if (IsRailStation(ti->tile) && GetMetroElevation(ti->tile) != 0) MetroDrawElevatedBase(ti, GetMetroElevation(ti->tile), GetRailStationAxis(ti->tile));
+	if (HasStationRail(ti->tile) && GetMetroElevation(ti->tile) != 0) MetroDrawElevatedBase(ti, GetMetroElevation(ti->tile), GetRailStationAxis(ti->tile));
 
 	bool draw_ground = false;
 

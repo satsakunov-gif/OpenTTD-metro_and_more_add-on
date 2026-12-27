@@ -18,6 +18,7 @@
 #include "metro_underground.h"
 #include "command_func.h"
 #include "landscape.h"
+#include "metro_elevated.h"
 #include "void_map.h"
 #include "tgp.h"
 #include "genworld.h"
@@ -128,6 +129,8 @@ uint8_t _cached_highest_snowline = 0;
 uint8_t _cached_lowest_snowline = 0;
 uint8_t _cached_tree_placement_highest_snowline = 0;
 
+bool _metro_pick_ground = false; ///< Metro mod: #InverseRemapCoords2 looks under the decks of the elevated monorail.
+
 /**
  * Map 2D viewport or smallmap coordinate to 3D world or tile coordinate.
  * Function takes into account height of tiles and foundations.
@@ -171,6 +174,13 @@ Point InverseRemapCoords2(int x, int y, bool clamp_to_map, bool *clamped)
 	 * (FOUNDATION_HALFTILE_LOWER on SLOPE_STEEP_S hides north halftile completely)
 	 * So give it a z-malus of 4 in the first iterations. */
 	int z = 0;
+	/* Metro mod: a tool that builds at the height of the elevated monorail picks from the ground under the deck. */
+	auto GetSlopePixelZ = [](int x, int y) {
+		if (_metro_pick_ground) {
+			if (TileIndex tile = TileVirtXY(x, y); IsMetroElevatedTile(tile)) return GetTileMaxPixelZ(tile);
+		}
+		return ::GetSlopePixelZ(x, y);
+	};
 	if (clamp_to_map) {
 		for (int i = 0; i < 5; i++) z = GetSlopePixelZ(Clamp(pt.x + std::max(z, 4) - 4, min_coord, max_x), Clamp(pt.y + std::max(z, 4) - 4, min_coord, max_y)) / 2;
 		for (int m = 3; m > 0; m--) z = GetSlopePixelZ(Clamp(pt.x + std::max(z, m) - m, min_coord, max_x), Clamp(pt.y + std::max(z, m) - m, min_coord, max_y)) / 2;

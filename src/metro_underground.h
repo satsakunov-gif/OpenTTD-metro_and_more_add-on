@@ -30,6 +30,7 @@
 #include <map>
 #include <span>
 #include <string_view>
+#include <vector>
 
 struct TileInfo;
 struct BaseStation;
@@ -109,5 +110,7 @@ void ShowMetroUndergroundToolbar();
 
 void MetroUndergroundAfterLoadRailTypes();
 bool ConMetroUnderground(std::span<std::string_view> argv);
+
+std::vector<std::pair<TileIndex, TrackBits>> MetroGetLinePieces(TileIndex start, TileIndex end, Track track);
 
 #endif /* METRO_UNDERGROUND_H */

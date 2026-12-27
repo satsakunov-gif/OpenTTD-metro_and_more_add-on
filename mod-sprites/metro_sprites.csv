@@ -76,12 +76,10 @@ city,landmark_tower,single,building,64,128,Достопримечательно�
 city,landmark_park,single,building,64,48,Достопримечательность: парк
 transport,icon_elevated,single,icon,20,20,Кнопка «Эстакада» на верхней панели
 metro,icon_metro,single,icon,20,20,Кнопка «Метро» на верхней панели
-transport,icon_elev_build,single,icon,20,20,Эстакада: строить
 transport,icon_elev_raise,single,icon,20,20,Эстакада: выше
 transport,icon_elev_lower,single,icon,20,20,Эстакада: ниже
 transport,icon_elev_span,single,icon,20,20,Эстакада: пролёт
-transport,icon_elev_level,single,icon,20,20,Эстакада: высота
-transport,icon_elev_area,single,icon,20,20,Эстакада: поднять область
+transport,icon_elev_ramp,single,icon,20,20,Эстакада: рампа
 metro,icon_view,single,icon,20,20,Метро: вид под землёй
 metro,icon_line,single,icon,20,20,Метро: путь
 metro,icon_incline,single,icon,20,20,Метро: наклонный тоннель

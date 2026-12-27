@@ -15,6 +15,7 @@
 #include "bridge_map.h"
 #include "town.h"
 #include "waypoint_base.h"
+#include "metro_elevated.h"
 #include "pathfinder/yapf/yapf_cache.h"
 #include "pathfinder/water_regions.h"
 #include "tilehighlight_func.h"
@@ -170,6 +171,7 @@ static CommandCost IsValidTileForWaypoint(TileIndex tile, Axis axis, StationID *
 	}
 
 	if (GetAxisForNewWaypoint(tile) != axis) return CommandCost(STR_ERROR_NO_SUITABLE_RAILROAD_TRACK);
+	if (IsMetroRamp(tile)) return CommandCost(STR_METRO_ELEVATED_ERR_RAMP_HERE); // Metro mod.
 
 	Owner owner = GetTileOwner(tile);
 	CommandCost ret = CheckOwnership(owner);
@@ -314,7 +316,9 @@ CommandCost CmdBuildRailWaypoint(DoCommandFlags flags, TileIndex start_tile, Axi
 			bool reserved = IsTileType(tile, TileType::Railway) ?
 					HasBit(GetRailReservationTrackBits(tile), AxisToTrack(axis)) :
 					HasStationReservation(tile);
+			const uint metro_level = GetMetroElevation(tile); // Metro mod: a waypoint of the elevated monorail.
 			MakeRailWaypoint(tile, wp->owner, wp->index, axis, layout_ptr[i], GetRailType(tile));
+			SetMetroElevation(tile, metro_level);
 			if (old_specindex != map_spec_index) DeallocateSpecFromStation(wp, old_specindex);
 			SetCustomStationSpecIndex(tile, map_spec_index);
 

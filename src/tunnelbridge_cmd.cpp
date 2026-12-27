@@ -13,6 +13,7 @@
 #include "stdafx.h"
 #include "metro_ai.h"
 #include "metro_elevated.h"
+#include "rail_cmd.h"
 #include "metro_sprites.h"
 #include "newgrf_object.h"
 #include "viewport_func.h"
@@ -660,7 +661,12 @@ CommandCost CmdBuildBridge(DoCommandFlags flags, TileIndex tile_end, TileIndex t
 		bool allow_on_slopes = (_settings_game.construction.build_on_slopes && transport_type != TransportType::Water);
 
 		/* Try and clear the start landscape */
-		CommandCost ret = Command<Commands::LandscapeClear>::Do(flags, tile_start);
+		auto clear_head = [&](TileIndex head) {
+			/* Metro mod: the head of an elevated span takes the place of the straight elevated track. */
+			if (metro_level != 0 && MetroIsSpanHeadTrack(head, direction, metro_level)) return Command<Commands::RemoveRail>::Do(flags, head, AxisToTrack(direction));
+			return Command<Commands::LandscapeClear>::Do(flags, head);
+		};
+		CommandCost ret = clear_head(tile_start);
 		if (ret.Failed()) return ret;
 		cost = ret;
 
@@ -668,7 +674,7 @@ CommandCost CmdBuildBridge(DoCommandFlags flags, TileIndex tile_end, TileIndex t
 		cost.AddCost(terraform_cost_north.GetCost());
 
 		/* Try and clear the end landscape */
-		ret = Command<Commands::LandscapeClear>::Do(flags, tile_end);
+		ret = clear_head(tile_end);
 		if (ret.Failed()) return ret;
 		cost.AddCost(ret.GetCost());
 

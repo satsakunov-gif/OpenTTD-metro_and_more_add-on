@@ -2386,8 +2386,6 @@ STR_CONFIG_SETTING_METRO_MAYOR_LOYALTY_NORMAL                   :Обычные
 STR_CONFIG_SETTING_METRO_MAYOR_LOYALTY_STRICT                   :Строгие
 STR_CONFIG_SETTING_METRO_TRAINS_NEED_GRID                       :Электровозам нужна электросеть: {STRING}
 STR_CONFIG_SETTING_METRO_TRAINS_NEED_GRID_HELPTEXT              :Мод «Метро». Электровозы игрока (пути с контактной сетью) тянут только в радиусе 8 тайлов от подстанции, получающей энергию от электростанций. Без питания они теряют тягу и катятся до остановки. Вентшахтам сеть нужна всегда.
-STR_METRO_POWER_RAIL_BUTTON                                     :{BLACK}Сеть
-STR_METRO_POWER_RAIL_BUTTON_TOOLTIP                             :{BLACK}Электросеть: ЛЭП, электростанции, подстанции и вентшахты
 STR_METRO_POWER_TOOLBAR_CAPTION                                 :{WHITE}Электросеть
 STR_METRO_POWER_TOOLBAR_LIST_TOOLTIP                            :{BLACK}Выберите инструмент, затем кликните по карте
 STR_METRO_POWER_TOOLBAR_HINT                                    :{BLACK}ЛЭП тянется прямой линией. Опора ставится не реже чем через 3 тайла, между опорами провода идут над дорогами, путями, водой и домами. Станции, подстанции и вентшахты входят в сеть, если их касается ЛЭП или другая постройка сети; так же подключается ванильная угольная электростанция. Подстанция питает электровозы и вентшахты в радиусе 8 тайлов. Клик по постройке сети — окно сети.
@@ -2462,16 +2460,11 @@ STR_CONFIG_SETTING_METRO_TOWN_CARS                              :Машинки 
 STR_CONFIG_SETTING_METRO_TOWN_CARS_HELPTEXT                     :Мод «Метро». По дорогам активных городов ездят частные машины (больше при большем населении, меньше, если город хорошо обслужен вашим транспортом). Их пробки замедляют ваши автобусы, грузовики и трамваи на городских дорогах. Выключено — нет ни машинок, ни пробок.
 STR_CONFIG_SETTING_METRO_PEDESTRIANS                            :Пешеходы: {STRING}
 STR_CONFIG_SETTING_METRO_PEDESTRIANS_HELPTEXT                   :Мод «Метро». Пешеходы идут к остановкам и станциям активных городов. Видны только при сильном приближении; на игру не влияют.
-STR_METRO_ELEVATED_RAIL_BUTTON                                  :{BLACK}Эстакада
-STR_METRO_ELEVATED_RAIL_BUTTON_TOOLTIP                          :{BLACK}Мод «Метро»: надземный монорельс — рампы, поднятые пути и станции, пролёты над домами и дорогами. Только для монорельса
 STR_METRO_ELEVATED_TOOLBAR_CAPTION                              :{WHITE}Надземный монорельс
-STR_METRO_ELEVATED_TOOLBAR_LIST_TOOLTIP                         :{BLACK}Щёлкните по уровню, чтобы сменить его, выберите инструмент и протяните по карте
-STR_METRO_ELEVATED_TOOLBAR_HINT                                 :{BLACK}Сначала постройте монорельс на земле. Поднять участок: протяните по прямому пути и платформам — там, где он встречает путь на земле, появятся рампы (по уровню на тайл). Поднять рамкой: пути и станции в рамке (развязки) — они должны встречаться только с поднятым путём, рампой или пролётом. Только ровная земля. Пролёт: мост на выбранном уровне между двумя свободными тайлами (опорами), до 10 тайлов над низкими домами, дорогами, путями и водой; не над высотками и другими мостами.
-STR_METRO_ELEVATED_ROW_LEVEL                                    :Высота: {NUM} (щёлкните, чтобы сменить)
-STR_METRO_ELEVATED_ROW_LINE                                     :Поднять участок на уровень {NUM} (рампы по {NUM} тайла там, где он встречает землю)
-STR_METRO_ELEVATED_ROW_RAISE                                    :Поднять рамкой на уровень {NUM} ({CURRENCY_LONG} за кусок и уровень)
-STR_METRO_ELEVATED_ROW_LOWER                                    :Опустить на землю
-STR_METRO_ELEVATED_ROW_SPAN                                     :Пролёт между двумя опорами (до {NUM} тайлов)
+STR_METRO_ELEVATED_TOOLBAR_HINT                                 :{BLACK}Линия строится как обычный путь, только на опорах. Дороги, пути, воду, склоны и низкие дома она сама проходит пролётами до 10 тайлов; опорам нужны два свободных ровных тайла между препятствиями. Потом под прямой эстакадой можно провести поперёк путь или дорогу по земле. На землю концы спускает кнопка рампы.
+STR_METRO_ELEVATED_ROW_RAISE                                    :Поднять монорельс с земли, с рампами
+STR_METRO_ELEVATED_ROW_LOWER                                    :Опустить пути и станции на землю
+STR_METRO_ELEVATED_ROW_SPAN                                     :Пролёт между двумя опорами, до {NUM} тайлов
 STR_METRO_ELEVATED_ERR_CANT_RAISE                               :{WHITE}Здесь нельзя поднять путь...
 STR_METRO_ELEVATED_ERR_CANT_LOWER                               :{WHITE}Здесь нельзя опустить путь...
 STR_METRO_ELEVATED_ERR_CANT_SPAN                                :{WHITE}Здесь нельзя построить пролёт...
@@ -2508,17 +2501,14 @@ STR_METRO_TRAM_LOWFLOOR                                         :Низкопо�
 STR_METRO_TRAM_AERO                                             :Аэротрам
 STR_METRO_UNDERGROUND_RAIL_BUTTON                               :{BLACK}Метро
 STR_METRO_UNDERGROUND_RAIL_BUTTON_TOOLTIP                       :{BLACK}Мод «Метро»: подземка — пути на слоях −1..−3 и входы
-STR_METRO_LEVEL_BUTTON                                          :{BLACK}Уровень: {STRING1}
-STR_METRO_LEVEL_BUTTON_TOOLTIP                                  :{BLACK}Мод «Метро»: уровень стройки — +1 эстакада (только монорельс), 0 земля, −1…−3 слои метро (открываются по годам). Кнопки меняются на инструменты уровня
 STR_METRO_LEVEL_LIST_TOOLTIP                                    :{BLACK}Выберите инструмент и щёлкните или протяните по карте
 STR_METRO_LEVEL_HELP_BUTTON                                     :{BLACK}Описание
 STR_METRO_LEVEL_HELP_BUTTON_TOOLTIP                             :{BLACK}Показать или скрыть описания инструментов под кнопками. Описание одного инструмента видно и при наведении на его кнопку
-STR_METRO_LEVEL_SHORT_ELEVATED                                  :+{NUM} эстакада
-STR_METRO_LEVEL_SHORT_GROUND                                    :{NUM} земля
-STR_METRO_LEVEL_SHORT_UNDERGROUND                               :−{NUM} метро
-STR_METRO_LEVEL_ELEVATED                                        :+1: эстакада (надземный монорельс)
-STR_METRO_LEVEL_ELEVATED_NONE                                   :+1: эстакада — только для монорельса
-STR_METRO_LEVEL_GROUND                                          :0: земля (обычная стройка)
+STR_METRO_LEVEL_DEPTH                                           :{BLACK}Глубина
+STR_METRO_LEVEL_HEIGHT                                          :{BLACK}Высота
+STR_METRO_LEVEL_DEPTH_BUTTON                                    :{BLACK}−{NUM}
+STR_METRO_LEVEL_HEIGHT_BUTTON                                   :{BLACK}{NUM}
+STR_METRO_LEVEL_HEIGHT_TOOLTIP                                  :{BLACK}Высота эстакады над землёй. Пути на разной высоте не соединяются
 STR_METRO_LEVEL_UNDERGROUND                                     :−{NUM}: метро, {STRING}
 STR_METRO_LEVEL_UNDERGROUND_CLOSED                              :−{NUM}: метро, {STRING} — откроется в {NUM}
 STR_METRO_UNDERGROUND_TOOLBAR_CAPTION                           :{WHITE}Метро
@@ -2569,9 +2559,20 @@ STR_METRO_UNDERGROUND_ERR_NOT_YET                               :{WHITE}Метр
 STR_METRO_POWER_TOOLTIP_LINE                                    :{BLACK}ЛЭП: протянуть по прямой
 STR_METRO_POWER_TOOLTIP_LINE_REMOVE                             :{BLACK}Убрать ЛЭП: протянуть по ней
 STR_METRO_POWER_TOOLTIP_BUILDING                                :{BLACK}Построить эту постройку сети
-STR_METRO_ELEVATED_ROW_BUILD                                    :Построить эстакаду сразу на уровне {NUM}: протянуть по прямой
-STR_METRO_ELEVATED_ERR_CANT_BUILD                               :{WHITE}Здесь нельзя построить эстакаду...
-STR_METRO_ELEVATED_ERR_LINE_ENDS                                :{WHITE}... эстакада должна начинаться и кончаться на свободной ровной земле (рампы)
+STR_METRO_ELEVATED_ROW_BUILD                                    :Путь, {CURRENCY_LONG} за кусок; сам проходит препятствия
+STR_METRO_ELEVATED_ERR_CANT_BUILD                               :{WHITE}Здесь нельзя построить путь на эстакаде...
+STR_METRO_ELEVATED_ROW_RAMP                                     :Рампа на землю, {NUM} тайла: кликните у конца линии
+STR_METRO_ELEVATED_ROW_DEPOT                                    :Депо на опоре
+STR_METRO_ELEVATED_ROW_WAYPOINT                                 :Точка пути на эстакаде
+STR_METRO_ELEVATED_ROW_STATION                                  :Станция: платформы на опорах
+STR_METRO_ELEVATED_ROW_SIGNALS                                  :Сигналы
+STR_METRO_ELEVATED_ROW_REMOVE                                   :Удалить: путь, станцию, точку пути, сигналы
+STR_METRO_ELEVATED_ERR_CANT_RAMP                                :{WHITE}Здесь нельзя построить рампу...
+STR_METRO_ELEVATED_ERR_GROUND_TRACK                             :{WHITE}... мешает путь на земле; поднимите его или пройдите над ним
+STR_METRO_ELEVATED_ERR_PASSAGE                                  :{WHITE}... чтобы пройти под эстакадой, она должна быть прямой на этом тайле и по обе стороны от него
+STR_METRO_ELEVATED_RAMP_CAPTION                                 :{WHITE}Направление рампы
+STR_METRO_ELEVATED_RAMP_TOOLTIP                                 :{BLACK}Рампа поднимается в эту сторону. Кликните тайл рядом с концом линии: рампа пойдёт от него вниз
+STR_METRO_ELEVATED_ERR_LINE_ENDS                                :{WHITE}... нет места для опор: по обе стороны препятствия нужен свободный ровный тайл
 STR_METRO_ELEVATED_ERR_LINE_BLOCKED                             :{WHITE}... на пути то, над чем нельзя пройти
 STR_METRO_UNDERGROUND_ROW_DEPOT                                 :Подземное депо: выберите сторону выезда и щёлкните по карте
 STR_METRO_UNDERGROUND_ROW_SIGNALS                               :Сигналы, как на поверхности. Ctrl — другой вид сигнала

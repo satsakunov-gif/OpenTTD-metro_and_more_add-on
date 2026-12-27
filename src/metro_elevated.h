@@ -9,8 +9,8 @@
  * @file metro_elevated.h Metro mod: elevated monorail.
  *
  * The elevation is a property of the track tile (no separate map array):
- *  - plain rail tile: m8 bits 12..13 the level (0 = ground), bit 14 ramp, bit 15 ramp direction;
- *  - rail station tile: m8 bits 12..13 the level;
+ *  - plain rail and depot tile: m8 bits 12..13 the level (0 = ground), plain rail also bit 14 ramp, bit 15 ramp direction;
+ *  - rail station and waypoint tile: m8 bits 12..13 the level;
  *  - rail bridge head: m7 bits 0..1 the level (bits unused by rail bridges, road bridges keep the road owner there).
  * A level is one TILE_HEIGHT above the ground of the (flat) tile. A ramp tile rises from its level to the next one
  * towards #GetMetroRampUpDir. Spans over houses and roads are bridges between elevated bridge heads.
@@ -37,8 +37,8 @@ static constexpr uint METRO_ELEVATED_MAX_LEVEL = 3; ///< Highest level (2 bits).
 inline uint GetMetroElevation(TileIndex t)
 {
 	switch (GetTileType(t)) {
-		case TileType::Railway: return IsPlainRail(t) ? GB(_me[t].m8, 12, 2) : 0;
-		case TileType::Station: return IsRailStation(t) ? GB(_me[t].m8, 12, 2) : 0;
+		case TileType::Railway: return GB(_me[t].m8, 12, 2);
+		case TileType::Station: return HasStationRail(t) ? GB(_me[t].m8, 12, 2) : 0;
 		case TileType::TunnelBridge: return (IsBridge(t) && GetTunnelBridgeTransportType(t) == TransportType::Rail) ? GB(_me[t].m7, 0, 2) : 0;
 		default: return 0;
 	}
@@ -89,7 +89,14 @@ CommandCost MetroCheckTrackEdges(TileIndex tile, TrackBits bits);
 CommandCost MetroCheckEdgeAgainstZ(TileIndex tile, DiagDirection dir, int z);
 CommandCost MetroCheckBridgeAboveHouse(TileIndex tile, int bridge_height);
 CommandCost MetroCheckNotElevated(TileIndex tile);
+CommandCost MetroCheckElevatedSite(TileIndex tile, uint level);
+CommandCost MetroCheckNewTrackEdges(TileIndex tile, TrackBits bits);
+bool MetroIsSpanHeadTrack(TileIndex tile, Axis axis, uint level);
+bool MetroCanPassUnder(TileIndex tile, Axis axis);
+CommandCost MetroMakePassageUnder(DoCommandFlags flags, TileIndex tile);
 extern uint _metro_elevated_bridge_level;
+extern uint _metro_elevated_build_level; ///< Level at which the ordinary construction commands build now, 0 for the ground.
+static constexpr uint METRO_ELEVATED_BUILD_RAMP = UINT8_MAX; ///< Value of #_metro_elevated_build_level for the tiles of a ramp.
 
 /* Drawing. */
 void MetroDrawElevatedBase(TileInfo *ti, uint level, Axis axis);

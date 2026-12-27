@@ -19,6 +19,7 @@
 #include "metro_level_tools.h"
 #include "metro_sprites.h"
 #include "metro_elevated_cmd.h"
+#include "metro_underground.h"
 #include "bridge.h"
 #include "bridge_map.h"
 #include "command_func.h"
@@ -33,6 +34,7 @@
 #include "house.h"
 #include "landscape.h"
 #include "rail.h"
+#include "signal_func.h"
 #include "slope_func.h"
 #include "sprite.h"
 #include "strings_func.h"
@@ -51,6 +53,10 @@
 #include "engine_base.h"
 #include "engine_func.h"
 #include "rail_cmd.h"
+#include "road_cmd.h"
+#include "pathfinder/yapf/yapf_cache.h"
+#include "waypoint_cmd.h"
+#include "landscape_cmd.h"
 #include "water_map.h"
 #include "station_cmd.h"
 #include "newgrf_station.h"
@@ -60,6 +66,7 @@
 #include "tile_track_func.h"
 #include "core/backup_type.hpp"
 #include "core/string_consumer.hpp"
+#include "widgets/rail_widget.h"
 #include "table/metro_elevated_tables.h"
 #include "table/sprites.h"
 #include "table/strings.h"
@@ -67,6 +74,7 @@
 #include "safeguards.h"
 
 uint _metro_elevated_bridge_level = 0;
+uint _metro_elevated_build_level = 0;
 
 /* ---------------------------------------------------------------------------------------------- */
 /* Height                                                                                         */
@@ -290,7 +298,7 @@ static void RestoreElevations(const std::vector<ElevationBackup> &backup)
 {
 	for (const ElevationBackup &b : backup) {
 		SetMetroElevation(b.tile, b.level);
-		if (IsTileType(b.tile, TileType::Railway)) SetMetroRamp(b.tile, b.ramp, b.up);
+		if (IsPlainRailTile(b.tile)) SetMetroRamp(b.tile, b.ramp, b.up);
 	}
 }
 
@@ -335,7 +343,7 @@ CommandCost CmdMetroElevateRail(DoCommandFlags flags, TileIndex tile, TileIndex 
 	std::vector<ElevationBackup> backup;
 	for (TileIndex t : TileArea(start, tile)) {
 		bool rail = IsPlainRailTile(t);
-		if (!rail && !IsRailStationTile(t)) continue;
+		if (!rail && !HasStationTileRail(t) && !IsRailDepotTile(t)) continue;
 		if (GetMetroElevation(t) == level && !IsMetroRamp(t)) continue;
 		if (level != 0 && IsMetroRamp(t)) {
 			last_error = CommandCost(STR_METRO_ELEVATED_ERR_RAMP_HERE);
@@ -400,7 +408,7 @@ static CommandCost ElevateStretch(DoCommandFlags flags, TileIndex start, DiagDir
 		bool ramp_up = ramp_start && i < level;
 		bool ramp_down = ramp_end && length - 1 - i < level;
 		bool rail = IsPlainRailTile(t);
-		bool ok = rail ? GetTrackBits(t) == AxisToTrackBits(axis) : (IsRailStationTile(t) && GetRailStationAxis(t) == axis);
+		bool ok = rail ? GetTrackBits(t) == AxisToTrackBits(axis) : (HasStationTileRail(t) && GetRailStationAxis(t) == axis);
 		if (ok && (ramp_up || ramp_down) && (!rail || HasSignals(t))) ok = false;
 		if (!ok) {
 			RestoreElevations(backup);
@@ -434,141 +442,394 @@ CommandCost CmdMetroElevateLine(DoCommandFlags flags, TileIndex tile, TileIndex 
 	return ElevateStretch(flags, start, DiagdirBetweenTiles(start, tile), DistanceManhattan(start, tile) + 1, level, RampChoice::Auto, RampChoice::Auto);
 }
 
-/** Role of a tile in an elevated line built at once. */
-enum class LineTileRole : uint8_t {
-	Track,     ///< Monorail track, raised.
-	Head,      ///< Head (pillar) of a span.
-	UnderSpan, ///< Passed over by a span.
+/** Sets #_metro_elevated_build_level while the ordinary construction commands build for the elevated level. */
+struct MetroElevatedBuildScope {
+	AutoRestoreBackup<uint> level;
+
+	explicit MetroElevatedBuildScope(uint new_level) : level(_metro_elevated_build_level, new_level) {}
 };
 
-/** Whether elevated track can stand on the tile: free flat land or straight monorail ground track along @p axis. */
-static bool IsLineTrackTile(TileIndex tile, Axis axis, RailType rt)
+/** Price of a new piece of track or platform, which costs @p price on the ground, at @p level. */
+static Money GetElevatedPrice(Money price, uint level)
 {
-	if (GetTileSlope(tile) != SLOPE_FLAT || IsBridgeAbove(tile)) return false;
-	if (IsTileType(tile, TileType::Clear) || IsTileType(tile, TileType::Trees)) return true;
-	return IsPlainRailTile(tile) && GetTrackBits(tile) == AxisToTrackBits(axis) && GetRailType(tile) == rt && !HasSignals(tile) && IsTileOwner(tile, _current_company);
+	return price * METRO_ELEVATED_COST_PERCENT_PER_LEVEL / 100 * level;
 }
 
-/** Whether a span can pass over the tile at @p bridge_height (levels). */
-static bool IsLineSpanTile(TileIndex tile, int bridge_height)
+/** Common checks of the construction commands of the elevated level. */
+static CommandCost CheckElevatedConstruction(uint level, RailType railtype)
 {
-	if (IsBridgeAbove(tile) || IsMetroElevatedTile(tile)) return false;
-	if (GetTileMaxZ(tile) >= bridge_height) return false;
-	switch (GetTileType(tile)) {
-		case TileType::Clear: case TileType::Trees: case TileType::Road: return true;
-		case TileType::Railway: return IsPlainRail(tile);
-		case TileType::Water: return IsWater(tile) || IsCoast(tile);
-		case TileType::House: return MetroCheckBridgeAboveHouse(tile, bridge_height).Succeeded();
-		default: return false;
-	}
+	if (!Company::IsValidID(_current_company)) return CMD_ERROR;
+	if (level < METRO_ELEVATED_MIN_LEVEL || level > METRO_ELEVATED_MAX_LEVEL) return CMD_ERROR;
+	if (!ValParamRailType(railtype) || !IsMetroElevatedRailType(railtype)) return CommandCost(STR_METRO_ELEVATED_ERR_NOT_MONORAIL);
+	return CommandCost();
 }
 
 /**
- * Build an elevated line at once along a straight drag: monorail track on free land, raised to @p level, spans over
- * roads, rails, water and low houses (at most #METRO_ELEVATED_MAX_SPAN tiles), ramps at the ends unless they meet
- * elevated track.
- * @param flags type of operation
- * @param tile end of the line
- * @param start start of the line
- * @param level height
- * @param railtype monorail type
+ * Whether something of the elevated level can be built on the tile: free flat land, or what is there stands at @p level.
+ * Used by the ordinary construction commands while #_metro_elevated_build_level is set.
  */
-CommandCost CmdMetroBuildElevatedLine(DoCommandFlags flags, TileIndex tile, TileIndex start, uint8_t level, RailType railtype)
+CommandCost MetroCheckElevatedSite(TileIndex tile, uint level)
 {
-	if (!Company::IsValidID(_current_company)) return CMD_ERROR;
-	if (start >= Map::Size() || level < METRO_ELEVATED_MIN_LEVEL || level > METRO_ELEVATED_MAX_LEVEL) return CMD_ERROR;
-	if (!IsMetroElevatedRailType(railtype) || !ValParamRailType(railtype)) return CommandCost(STR_METRO_ELEVATED_ERR_NOT_MONORAIL);
-	if (start == tile || (TileX(start) != TileX(tile) && TileY(start) != TileY(tile))) return CommandCost(STR_METRO_ELEVATED_ERR_LINE);
+	if (IsMetroRamp(tile)) return CommandCost(STR_METRO_ELEVATED_ERR_RAMP_HERE);
+	if (IsMetroElevatedTile(tile)) return GetMetroElevation(tile) == level ? CommandCost() : CommandCost(STR_METRO_ELEVATED_ERR_HEIGHT);
+	if (GetTileSlope(tile) != SLOPE_FLAT) return CommandCost(STR_METRO_ELEVATED_ERR_FLAT);
+	if (IsBridgeAbove(tile)) return CommandCost(STR_ERROR_MUST_DEMOLISH_BRIDGE_FIRST);
+	if (IsTileType(tile, TileType::Railway) || HasStationTileRail(tile)) return CommandCost(STR_METRO_ELEVATED_ERR_GROUND_TRACK);
+	if (IsTileType(tile, TileType::Road)) return CommandCost(STR_ERROR_MUST_REMOVE_ROAD_FIRST);
+	return CommandCost();
+}
 
-	DiagDirection dir = DiagdirBetweenTiles(start, tile);
-	Axis axis = DiagDirToAxis(dir);
-	uint length = DistanceManhattan(start, tile) + 1;
+/**
+ * Check that new track @p bits on @p tile meets the neighbouring track at the same height: on the ground, or at
+ * #_metro_elevated_build_level.
+ */
+CommandCost MetroCheckNewTrackEdges(TileIndex tile, TrackBits bits)
+{
+	if (_metro_elevated_build_level == METRO_ELEVATED_BUILD_RAMP) return CommandCost(); // The ramp checks its ends.
+	if (_metro_elevated_build_level == 0) return MetroCheckTrackEdges(tile, bits);
+	const int deck = (GetTileZ(tile) + _metro_elevated_build_level) * TILE_HEIGHT;
+	for (DiagDirection dir : EnumRange(DiagDirection::End)) {
+		if ((bits & DiagdirReachesTracks(ReverseDiagDir(dir))) == TRACK_BIT_NONE) continue;
+		CommandCost ret = MetroCheckEdgeAgainstZ(tile, dir, deck);
+		if (ret.Failed()) return ret;
+	}
+	return CommandCost();
+}
+
+/** Build one piece of elevated track; the tile is free or carries track at the same level. */
+static CommandCost BuildElevatedPiece(DoCommandFlags flags, TileIndex tile, uint level, RailType railtype, Track track)
+{
+	CommandCost ret = MetroCheckElevatedSite(tile, level);
+	if (ret.Failed()) return ret;
+	{
+		MetroElevatedBuildScope scope(level);
+		ret = Command<Commands::BuildRail>::Do(flags, tile, railtype, track, BuildRailTrackFlags{});
+	}
+	if (ret.Failed()) return ret;
+	if (flags.Test(DoCommandFlag::Execute)) MarkTileDirtyByTile(tile, VMDF_NONE, METRO_ELEVATED_MAX_LEVEL + 1);
+	ret.AddCost(GetElevatedPrice(RailBuildCost(railtype), level));
+	return ret;
+}
+
+/** Straight elevated track without signals at @p level, which the head of a span can replace. */
+bool MetroIsSpanHeadTrack(TileIndex tile, Axis axis, uint level)
+{
+	return IsPlainRailTile(tile) && !IsMetroRamp(tile) && GetMetroElevation(tile) == level && GetTrackBits(tile) == AxisToTrackBits(axis) &&
+			!HasSignals(tile) && IsTileOwner(tile, _current_company);
+}
+
+/** Head of an elevated span along @p axis at @p level. */
+static bool IsElevatedSpanHead(TileIndex tile, Axis axis, uint level)
+{
+	return IsBridgeTile(tile) && GetMetroElevation(tile) == level && DiagDirToAxis(GetTunnelBridgeDirection(tile)) == axis;
+}
+
+/** Whether an elevated span along @p axis passes over the tile. */
+static bool IsUnderElevatedSpan(TileIndex tile, Axis axis)
+{
+	return IsBridgeAbove(tile) && GetBridgeAxis(tile) == axis && GetMetroElevation(GetNorthernBridgeEnd(tile)) != 0;
+}
+
+/** What an elevated straight line meets on a tile. */
+enum class LineTile : uint8_t {
+	Present,   ///< The line is already there.
+	Free,      ///< A new piece can stand here.
+	Joinable,  ///< Elevated track in other directions: a junction.
+	Obstacle,  ///< To be passed over by a span.
+};
+
+/** Classify a tile on the way of a straight elevated line at @p level over the ground at @p ground_z. */
+static LineTile GetLineTile(TileIndex tile, Axis axis, uint level, int ground_z)
+{
+	if (IsUnderElevatedSpan(tile, axis) || IsElevatedSpanHead(tile, axis, level)) return LineTile::Present;
+	if (GetTileZ(tile) != ground_z || MetroCheckElevatedSite(tile, level).Failed()) return LineTile::Obstacle;
+	if (IsMetroElevatedTile(tile)) {
+		if (!IsTileOwner(tile, _current_company)) return LineTile::Obstacle;
+		if (HasStationTileRail(tile)) return GetRailStationAxis(tile) == axis ? LineTile::Present : LineTile::Obstacle;
+		if (!IsPlainRailTile(tile)) return LineTile::Obstacle;
+		return (GetTrackBits(tile) & AxisToTrackBits(axis)) != TRACK_BIT_NONE ? LineTile::Present : LineTile::Joinable;
+	}
+	return IsTileType(tile, TileType::Clear) || IsTileType(tile, TileType::Trees) ? LineTile::Free : LineTile::Obstacle;
+}
+
+/** Whether a span can pass over the tile at @p bridge_height (levels). */
+static CommandCost CheckLineSpanTile(TileIndex tile, int bridge_height)
+{
+	if (IsBridgeAbove(tile)) return CommandCost(STR_ERROR_MUST_DEMOLISH_BRIDGE_FIRST);
+	if (IsMetroElevatedTile(tile)) return CommandCost(STR_METRO_ELEVATED_ERR_OVER_ELEVATED);
+	if (GetTileMaxZ(tile) >= bridge_height) return CommandCost(STR_ERROR_BRIDGE_TOO_LOW_FOR_TERRAIN);
+	switch (GetTileType(tile)) {
+		case TileType::Clear: case TileType::Trees: case TileType::Road: return CommandCost();
+		case TileType::Railway: if (IsPlainRail(tile)) return CommandCost(); break;
+		case TileType::Water: if (IsWater(tile) || IsCoast(tile)) return CommandCost(); break;
+		case TileType::House: return MetroCheckBridgeAboveHouse(tile, bridge_height);
+		default: break;
+	}
+	return CommandCost(STR_METRO_ELEVATED_ERR_LINE_BLOCKED);
+}
+
+/** Build a straight elevated line: track on free land, spans over what is in the way. */
+static CommandCost BuildElevatedStraight(DoCommandFlags flags, TileIndex start, TileIndex end, uint level, RailType railtype, Axis axis)
+{
+	DiagDirection dir = start == end ? AxisToDiagDir(axis) : DiagdirBetweenTiles(start, end);
 	std::vector<TileIndex> tiles;
+	/* An obstacle at an end can be passed when the line beside it is already there. */
+	TileIndex before = TileAddByDiagDir(start, ReverseDiagDir(dir));
+	TileIndex after = TileAddByDiagDir(end, dir);
+	if (IsValidTile(before) && MetroIsSpanHeadTrack(before, axis, level)) tiles.push_back(before);
 	for (TileIndex t = start;; t = TileAddByDiagDir(t, dir)) {
 		tiles.push_back(t);
-		if (t == tile) break;
+		if (t == end) break;
 	}
+	if (IsValidTile(after) && MetroIsSpanHeadTrack(after, axis, level)) tiles.push_back(after);
 
-	/* Roles: track where possible, spans over the rest; spans need a free head on each side and two heads in a row
-	 * can't belong to different spans, so obstacles closer than two free tiles are spanned together. */
+	/* The height of the line: of the track beside it, else of the first tile that can carry it. */
 	int ground_z = GetTileZ(start);
-	std::vector<LineTileRole> roles(length, LineTileRole::Track);
-	std::vector<bool> free(length);
-	for (uint i = 0; i < length; i++) free[i] = IsLineTrackTile(tiles[i], axis, railtype) && GetTileZ(tiles[i]) == ground_z;
-	for (uint i = 0; i < length;) {
-		if (free[i]) {
-			i++;
-			continue;
-		}
-		uint first = i;
-		uint last = i;
-		while (last + 1 < length && (!free[last + 1] || (last + 2 < length && !free[last + 2]))) last++;
-		if (first == 0 || last + 1 >= length) return CommandCost(STR_METRO_ELEVATED_ERR_LINE_ENDS);
-		if (last - first + 1 > METRO_ELEVATED_MAX_SPAN) return CommandCost(STR_METRO_ELEVATED_ERR_SPAN_LENGTH);
-		for (uint j = first; j <= last; j++) {
-			if (!IsLineSpanTile(tiles[j], ground_z + level)) return CommandCost(STR_METRO_ELEVATED_ERR_LINE_BLOCKED);
-			roles[j] = LineTileRole::UnderSpan;
-		}
-		roles[first - 1] = LineTileRole::Head;
-		roles[last + 1] = LineTileRole::Head;
-		i = last + 1;
+	for (TileIndex t : tiles) {
+		if (GetTileSlope(t) != SLOPE_FLAT || IsTileType(t, TileType::Water)) continue;
+		ground_z = GetTileZ(t);
+		break;
 	}
 
-	/* Ramps at the ends unless the line meets elevated track. */
-	auto meets_elevated = [&](TileIndex t, DiagDirection d) {
-		TileIndex n = TileAddByDiagDir(t, d);
-		return IsValidTile(n) && IsMetroElevatedTile(n) && GetRailTrackBitsAtEdge(n, ReverseDiagDir(d)) != TRACK_BIT_NONE;
-	};
-	bool ramp_start = !meets_elevated(start, ReverseDiagDir(dir));
-	bool ramp_end = !meets_elevated(tile, dir);
-	for (uint i = 0; i < length; i++) {
-		bool in_ramp = (ramp_start && i < level) || (ramp_end && length - 1 - i < level);
-		if (in_ramp && roles[i] != LineTileRole::Track) return CommandCost(STR_METRO_ELEVATED_ERR_LINE_ENDS);
+	std::vector<LineTile> what;
+	for (TileIndex t : tiles) what.push_back(GetLineTile(t, axis, level, ground_z));
+	/* Obstacles at the ends have no pillar behind them: the line starts and ends beside them. */
+	auto is_obstacle = [](LineTile w) { return w == LineTile::Obstacle; };
+	const size_t first = std::ranges::find_if_not(what, is_obstacle) - what.begin();
+	if (first == what.size()) {
+		CommandCost ret;
+		for (size_t i = 0; i < tiles.size() && ret.Succeeded(); i++) ret = CheckLineSpanTile(tiles[i], ground_z + level);
+		return ret.Failed() ? ret : CommandCost(STR_METRO_ELEVATED_ERR_LINE_ENDS);
 	}
-
-	/* Estimate in a test run; build in steps when executing. */
-	if (!flags.Test(DoCommandFlag::Execute)) {
-		CommandCost cost(ExpensesType::Construction);
-		for (uint i = 0; i < length; i++) {
-			if (roles[i] == LineTileRole::UnderSpan) continue;
-			cost.AddCost(RailBuildCost(railtype) * (100 + METRO_ELEVATED_COST_PERCENT_PER_LEVEL * level) / 100);
-		}
-		return cost;
+	while (is_obstacle(what.back())) {
+		what.pop_back();
+		tiles.pop_back();
 	}
+	what.erase(what.begin(), what.begin() + first);
+	tiles.erase(tiles.begin(), tiles.begin() + first);
+	const uint count = static_cast<uint>(tiles.size());
+	auto head = [&](uint i) { return what[i] == LineTile::Free || (what[i] == LineTile::Present && MetroIsSpanHeadTrack(tiles[i], axis, level)); };
 
 	CommandCost total(ExpensesType::Construction);
-	auto step = [&](CommandCost ret) {
-		if (ret.Succeeded()) total.AddCost(ret.GetCost());
-		return ret;
-	};
-	/* 1. Track on the track tiles. */
-	for (uint i = 0; i < length; i++) {
-		if (roles[i] != LineTileRole::Track || IsPlainRailTile(tiles[i])) continue;
-		CommandCost ret = step(Command<Commands::BuildRail>::Do(flags, tiles[i], railtype, AxisToTrack(axis), BuildRailTrackFlags{}));
-		if (ret.Failed()) return ret;
-	}
-	/* 2. Raise each run of track tiles. */
-	for (uint i = 0; i < length;) {
-		if (roles[i] != LineTileRole::Track) {
-			i++;
+	CommandCost error(STR_ERROR_ALREADY_BUILT);
+	bool done = false;
+	std::vector<bool> built(count, false); // Heads of the spans.
+	for (uint i = 0; i < count; i++) {
+		if (what[i] == LineTile::Present || built[i]) continue;
+		if (what[i] != LineTile::Obstacle) {
+			/* The tile before an obstacle becomes the head of the span. */
+			if (what[i] == LineTile::Free && i + 1 < count && what[i + 1] == LineTile::Obstacle) {
+				uint last = i + 1;
+				while (last + 1 < count && (what[last + 1] == LineTile::Obstacle || (last + 2 < count && what[last + 1] == LineTile::Free && what[last + 2] == LineTile::Obstacle))) last++;
+				if (last + 1 < count && head(last + 1)) continue; // Built with the span.
+			}
+			CommandCost ret = BuildElevatedPiece(flags, tiles[i], level, railtype, AxisToTrack(axis));
+			if (ret.Failed()) {
+				error = ret;
+				if (done || ret.GetErrorMessage() == STR_METRO_ELEVATED_ERR_HEIGHT) break; // No gap beside track at another height.
+				continue;
+			}
+			total.AddCost(ret.GetCost());
+			done = true;
 			continue;
 		}
-		uint first = i;
-		while (i < length && roles[i] == LineTileRole::Track) i++;
-		RampChoice rs = (first == 0 && ramp_start) ? RampChoice::Yes : RampChoice::No;
-		RampChoice re = (i == length && ramp_end) ? RampChoice::Yes : RampChoice::No;
-		CommandCost ret = step(ElevateStretch(flags, tiles[first], dir, i - first, level, rs, re));
-		if (ret.Failed()) return ret;
+
+		/* A run of obstacles; a single free tile between two of them has no room for two heads and is passed over as well. */
+		uint last = i;
+		while (last + 1 < count && (what[last + 1] == LineTile::Obstacle || (last + 2 < count && what[last + 1] == LineTile::Free && what[last + 2] == LineTile::Obstacle))) last++;
+		CommandCost ret;
+		for (uint j = i; j <= last && ret.Succeeded(); j++) ret = CheckLineSpanTile(tiles[j], ground_z + level);
+		if (ret.Succeeded() && (i == 0 || last + 1 >= count || !head(i - 1) || built[i - 1] || !head(last + 1))) ret = CommandCost(STR_METRO_ELEVATED_ERR_LINE_ENDS);
+		if (ret.Succeeded()) ret = CmdMetroBuildElevatedSpan(flags, tiles[last + 1], tiles[i - 1], level, railtype);
+		if (ret.Failed()) {
+			/* Up to the obstacle, as with track on the ground. */
+			error = ret;
+			if (i > 0 && what[i - 1] == LineTile::Free && !built[i - 1]) {
+				ret = BuildElevatedPiece(flags, tiles[i - 1], level, railtype, AxisToTrack(axis));
+				if (ret.Succeeded()) {
+					total.AddCost(ret.GetCost());
+					done = true;
+				}
+			}
+			if (done) break;
+			i = last;
+			continue;
+		}
+		total.AddCost(ret.GetCost());
+		done = true;
+		built[i - 1] = built[last + 1] = true;
+		i = last;
 	}
-	/* 3. Spans between the heads. */
-	for (uint i = 0; i < length; i++) {
-		if (roles[i] != LineTileRole::Head || i + 1 >= length || roles[i + 1] != LineTileRole::UnderSpan) continue;
-		uint j = i + 1;
-		while (roles[j] == LineTileRole::UnderSpan) j++;
-		CommandCost ret = step(CmdMetroBuildElevatedSpan(flags, tiles[j], tiles[i], level, railtype));
-		if (ret.Failed()) return ret;
+	return done ? total : error;
+}
+
+/** Remove elevated track (and spans, which go as a whole) along @p pieces; what is on the ground stays. */
+static CommandCost RemoveElevatedPieces(DoCommandFlags flags, const std::vector<std::pair<TileIndex, TrackBits>> &pieces)
+{
+	CommandCost total(ExpensesType::Construction);
+	CommandCost error(STR_ERROR_THERE_IS_NO_RAILROAD_TRACK);
+	bool done = false;
+	std::vector<TileIndex> spans;
+	for (auto [tile, bit] : pieces) {
+		CommandCost ret;
+		if (bit == TRACK_BIT_X || bit == TRACK_BIT_Y) {
+			Axis axis = bit == TRACK_BIT_X ? Axis::X : Axis::Y;
+			TileIndex span = IsUnderElevatedSpan(tile, axis) ? GetNorthernBridgeEnd(tile) : tile;
+			if (IsBridgeTile(span) && IsMetroElevatedTile(span) && DiagDirToAxis(GetTunnelBridgeDirection(span)) == axis) {
+				if (std::ranges::find(spans, span) != spans.end()) continue;
+				spans.push_back(span);
+				spans.push_back(GetOtherTunnelBridgeEnd(span));
+				ret = Command<Commands::LandscapeClear>::Do(DoCommandFlags{flags}.Reset(DoCommandFlag::Auto), span);
+				if (ret.Failed()) {
+					error = ret;
+					continue;
+				}
+				total.AddCost(ret.GetCost());
+				done = true;
+				continue;
+			}
+		}
+		if (!IsPlainRailTile(tile) || !IsMetroElevatedTile(tile) || (GetTrackBits(tile) & bit) == TRACK_BIT_NONE) continue;
+		ret = Command<Commands::RemoveRail>::Do(flags, tile, FindFirstTrack(bit));
+		if (ret.Failed()) {
+			error = ret;
+			continue;
+		}
+		if (flags.Test(DoCommandFlag::Execute)) MarkTileDirtyByTile(tile, VMDF_NONE, METRO_ELEVATED_MAX_LEVEL + 1);
+		total.AddCost(ret.GetCost());
+		done = true;
 	}
-	return total;
+	return done ? total : error;
+}
+
+/**
+ * Build or remove elevated monorail track, as with track on the ground: one piece on one tile, or a line along X, Y
+ * or a diagonal. Straight lines pass over roads, rails, water, slopes and low houses with spans.
+ * @param flags type of operation
+ * @param tile end tile
+ * @param start start tile
+ * @param level height
+ * @param railtype monorail type
+ * @param track the piece on the start tile
+ * @param remove remove instead of build
+ */
+CommandCost CmdMetroBuildElevatedTrack(DoCommandFlags flags, TileIndex tile, TileIndex start, uint8_t level, RailType railtype, Track track, bool remove)
+{
+	CommandCost ret = CheckElevatedConstruction(level, railtype);
+	if (ret.Failed()) return ret;
+	if (start >= Map::Size() || !IsValidTrack(track)) return CMD_ERROR;
+	std::vector<std::pair<TileIndex, TrackBits>> pieces = MetroGetLinePieces(start, tile, track);
+	if (pieces.empty()) return CommandCost(STR_METRO_ELEVATED_ERR_LINE);
+	if (remove) return RemoveElevatedPieces(flags, pieces);
+	if (IsDiagonalTrack(track)) return BuildElevatedStraight(flags, start, tile, level, railtype, track == TRACK_X ? Axis::X : Axis::Y);
+
+	CommandCost total(ExpensesType::Construction);
+	CommandCost error(STR_ERROR_ALREADY_BUILT);
+	bool done = false;
+	for (auto [t, bit] : pieces) {
+		ret = BuildElevatedPiece(flags, t, level, railtype, FindFirstTrack(bit));
+		if (ret.Failed()) {
+			if (ret.GetErrorMessage() == STR_ERROR_ALREADY_BUILT) continue;
+			error = ret;
+			if (done) break;
+			continue;
+		}
+		total.AddCost(ret.GetCost());
+		done = true;
+	}
+	return done ? total : error;
+}
+
+/**
+ * Build a ramp of the elevated monorail from the ground up to @p level, one level per tile.
+ * @param flags type of operation
+ * @param tile the lowest tile
+ * @param level height of its upper end
+ * @param railtype monorail type
+ * @param up direction in which it rises
+ */
+CommandCost CmdMetroBuildElevatedRamp(DoCommandFlags flags, TileIndex tile, uint8_t level, RailType railtype, DiagDirection up)
+{
+	CommandCost ret = CheckElevatedConstruction(level, railtype);
+	if (ret.Failed()) return ret;
+	if (!IsValidDiagDirection(up)) return CMD_ERROR;
+	const Axis axis = DiagDirToAxis(up);
+	const int ground_z = GetTileZ(tile);
+
+	std::vector<TileIndex> tiles;
+	for (TileIndex t = tile; tiles.size() < level; t = TileAddByDiagDir(t, up)) {
+		if (!IsValidTile(t)) return CommandCost(STR_ERROR_TOO_CLOSE_TO_EDGE_OF_MAP);
+		if (IsMetroRamp(t)) return CommandCost(STR_METRO_ELEVATED_ERR_RAMP_HERE);
+		if (GetTileSlope(t) != SLOPE_FLAT || GetTileZ(t) != ground_z) return CommandCost(STR_METRO_ELEVATED_ERR_FLAT);
+		if (IsBridgeAbove(t)) return CommandCost(STR_ERROR_MUST_DEMOLISH_BRIDGE_FIRST);
+		if (IsTileType(t, TileType::Road)) return CommandCost(STR_ERROR_MUST_REMOVE_ROAD_FIRST);
+		if (IsPlainRailTile(t)) {
+			/* Straight track becomes the ramp. */
+			ret = CheckElevatableTile(t);
+			if (ret.Failed()) return ret;
+			if (GetTrackBits(t) != AxisToTrackBits(axis)) return CommandCost(STR_METRO_ELEVATED_ERR_LINE_TRACK);
+			if (HasSignals(t)) return CommandCost(STR_ERROR_MUST_REMOVE_SIGNALS_FIRST);
+		}
+		tiles.push_back(t);
+	}
+	ret = MetroCheckEdgeAgainstZ(tiles.front(), ReverseDiagDir(up), ground_z * TILE_HEIGHT);
+	if (ret.Failed()) return ret;
+	ret = MetroCheckEdgeAgainstZ(tiles.back(), up, (ground_z + level) * TILE_HEIGHT);
+	if (ret.Failed()) return ret;
+
+	CommandCost cost(ExpensesType::Construction);
+	for (uint i = 0; i < level; i++) {
+		TileIndex t = tiles[i];
+		if (!IsPlainRailTile(t)) {
+			MetroElevatedBuildScope scope(METRO_ELEVATED_BUILD_RAMP);
+			ret = Command<Commands::BuildRail>::Do(flags, t, railtype, AxisToTrack(axis), BuildRailTrackFlags{});
+			if (ret.Failed()) return ret;
+			cost.AddCost(ret.GetCost());
+		}
+		cost.AddCost(GetElevatedPrice(RailBuildCost(railtype), i + 1));
+	}
+	if (flags.Test(DoCommandFlag::Execute)) {
+		for (uint i = 0; i < level; i++) {
+			SetMetroElevation(tiles[i], i);
+			SetMetroRamp(tiles[i], true, up);
+			MarkTileDirtyByTile(tiles[i], VMDF_NONE, METRO_ELEVATED_MAX_LEVEL + 1);
+			YapfNotifyTrackLayoutChange(tiles[i], AxisToTrack(axis));
+		}
+	}
+	return cost;
+}
+
+/** Build a depot of the elevated monorail; see #CmdBuildTrainDepot. */
+CommandCost CmdMetroBuildElevatedDepot(DoCommandFlags flags, TileIndex tile, uint8_t level, RailType railtype, DiagDirection dir)
+{
+	CommandCost ret = CheckElevatedConstruction(level, railtype);
+	if (ret.Failed()) return ret;
+	{
+		MetroElevatedBuildScope scope(level);
+		ret = Command<Commands::BuildRailDepot>::Do(flags, tile, railtype, dir);
+	}
+	if (ret.Failed()) return ret;
+	if (flags.Test(DoCommandFlag::Execute)) MarkTileDirtyByTile(tile, VMDF_NONE, METRO_ELEVATED_MAX_LEVEL + 1);
+	ret.AddCost(GetElevatedPrice(RailBuildCost(railtype), level));
+	return ret;
+}
+
+/** Build a station of the elevated monorail; see #CmdBuildRailStation. */
+CommandCost CmdMetroBuildElevatedStation(DoCommandFlags flags, TileIndex tile, uint8_t level, RailType railtype, Axis axis, uint8_t numtracks, uint8_t plat_len, StationClassID spec_class, uint16_t spec_index, StationID station_to_join, bool adjacent)
+{
+	CommandCost ret = CheckElevatedConstruction(level, railtype);
+	if (ret.Failed()) return ret;
+	{
+		MetroElevatedBuildScope scope(level);
+		ret = Command<Commands::BuildRailStation>::Do(flags, tile, railtype, axis, numtracks, plat_len, spec_class, spec_index, station_to_join, adjacent);
+	}
+	if (ret.Failed()) return ret;
+	if (flags.Test(DoCommandFlag::Execute)) {
+		TileArea area(tile, axis == Axis::X ? plat_len : numtracks, axis == Axis::X ? numtracks : plat_len);
+		for (TileIndex t : area) MarkTileDirtyByTile(t, VMDF_NONE, METRO_ELEVATED_MAX_LEVEL + 1);
+	}
+	ret.AddCost(GetElevatedPrice(_price[Price::BuildStationRail], level) * (numtracks * plat_len));
+	return ret;
 }
 
 /** The fastest bridge type available for a span of @p length tiles, or MAX_BRIDGES. */
@@ -620,6 +881,81 @@ CommandCost CmdMetroBuildElevatedSpan(DoCommandFlags flags, TileIndex tile, Tile
 	return CommandCost(cost.GetExpensesType(), cost.GetCost() * METRO_ELEVATED_SPAN_COST_PERCENT / 100);
 }
 
+/**
+ * Whether track or a road along @p axis on @p tile would cross under the elevated line that stands there.
+ * That needs the line to be straight on the tile, or the head of a span.
+ */
+bool MetroCanPassUnder(TileIndex tile, Axis axis)
+{
+	const uint level = GetMetroElevation(tile);
+	if (level == 0 || IsMetroRamp(tile)) return false;
+	const Axis line = OtherAxis(axis);
+	return IsElevatedSpanHead(tile, line, level) || (IsPlainRailTile(tile) && GetTrackBits(tile) == AxisToTrackBits(line));
+}
+
+/**
+ * Turn the elevated track on @p tile into the middle of a span, so that track or a road can pass on the ground.
+ * Spans that end here or beside the tile become one with the new span.
+ * @param flags type of operation
+ * @param tile tile for which #MetroCanPassUnder holds
+ */
+CommandCost MetroMakePassageUnder(DoCommandFlags flags, TileIndex tile)
+{
+	const uint level = GetMetroElevation(tile);
+	const RailType railtype = GetRailType(tile);
+	const bool is_head = IsBridgeTile(tile);
+	const Axis line = is_head ? DiagDirToAxis(GetTunnelBridgeDirection(tile)) : (GetTrackBits(tile) == TRACK_BIT_X ? Axis::X : Axis::Y);
+
+	CommandCost ret = CheckTileOwnership(tile);
+	if (ret.Failed()) return ret;
+	if (!is_head) {
+		if (HasSignals(tile)) return CommandCost(STR_ERROR_MUST_REMOVE_SIGNALS_FIRST);
+		ret = EnsureNoVehicleOnGround(tile);
+		if (ret.Failed()) return ret;
+	}
+
+	std::vector<TileIndex> spans; // Present spans that become part of the new one.
+	TileIndex ends[2];
+	const DiagDirection south = AxisToDiagDir(line);
+	for (uint i = 0; i < 2; i++) {
+		DiagDirection side = i == 0 ? ReverseDiagDir(south) : south;
+		TileIndex span = is_head && GetTunnelBridgeDirection(tile) == side ? tile : TileAddByDiagDir(tile, side);
+		if (!IsValidTile(span)) return CommandCost(STR_METRO_ELEVATED_ERR_PASSAGE);
+		if (MetroIsSpanHeadTrack(span, line, level)) {
+			ret = EnsureNoVehicleOnGround(span);
+			if (ret.Failed()) return ret;
+			ends[i] = span;
+			continue;
+		}
+		if (!IsElevatedSpanHead(span, line, level) || GetTunnelBridgeDirection(span) != side || !IsTileOwner(span, _current_company)) return CommandCost(STR_METRO_ELEVATED_ERR_PASSAGE);
+		if (IsTunnelBridgeWithSignalSimulation(span)) return CommandCost(STR_ERROR_MUST_REMOVE_SIGNALS_FIRST);
+		ends[i] = GetOtherTunnelBridgeEnd(span);
+		ret = TunnelBridgeIsFree(span, ends[i]);
+		if (ret.Failed()) return ret;
+		spans.push_back(span);
+	}
+	const uint length = DistanceManhattan(ends[0], ends[1]) - 1;
+	if (length > METRO_ELEVATED_MAX_SPAN) return CommandCost(STR_METRO_ELEVATED_ERR_SPAN_LENGTH);
+	if (GetElevatedSpanBridgeType(length) == MAX_BRIDGES) return CommandCost(STR_ERROR_CAN_T_BUILD_BRIDGE_HERE);
+
+	if (flags.Test(DoCommandFlag::Execute)) {
+		UpdateSignalsInBuffer(); // A span built earlier in the same command may be taken down here.
+		const DoCommandFlags exec = DoCommandFlags{flags}.Reset(DoCommandFlag::Auto);
+		for (TileIndex span : spans) {
+			ret = Command<Commands::LandscapeClear>::Do(exec, span);
+			if (ret.Failed()) return ret;
+		}
+		if (!is_head) {
+			ret = Command<Commands::RemoveRail>::Do(exec, tile, AxisToTrack(line));
+			if (ret.Failed()) return ret;
+		}
+		ret = CmdMetroBuildElevatedSpan(exec, ends[1], ends[0], level, railtype);
+		if (ret.Failed()) return ret;
+	}
+	/* A fixed price: the parts taken down are used again. */
+	return CommandCost(ExpensesType::Construction, GetElevatedPrice(RailBuildCost(railtype), level) * (length + 2));
+}
+
 /* ---------------------------------------------------------------------------------------------- */
 /* Saves                                                                                          */
 /* ---------------------------------------------------------------------------------------------- */
@@ -630,10 +966,10 @@ void MetroElevatedAfterLoad()
 	for (TileIndex t(0); t < Map::Size(); t++) {
 		switch (GetTileType(t)) {
 			case TileType::Railway:
-				if (IsPlainRail(t)) SB(_me[t].m8, 12, 4, 0);
+				SB(_me[t].m8, 12, 4, 0);
 				break;
 			case TileType::Station:
-				if (IsRailStation(t)) SB(_me[t].m8, 12, 2, 0);
+				if (HasStationRail(t)) SB(_me[t].m8, 12, 2, 0);
 				break;
 			case TileType::TunnelBridge:
 				if (IsBridge(t) && GetTunnelBridgeTransportType(t) == TransportType::Rail) SB(_me[t].m7, 0, 2, 0);
@@ -678,95 +1014,109 @@ void DrawMetroToolRow(const Rect &row, SpriteID sprite, std::string_view text, b
 
 /** Rows of the elevated tools. */
 enum MetroElevatedRow : int {
-	MER_LEVEL, ///< Height of the next construction (click to switch).
-	MER_BUILD, ///< Build an elevated line at once.
-	MER_LINE,  ///< Raise a straight stretch, ramps at its ends.
-	MER_RAISE, ///< Raise track and stations.
-	MER_LOWER, ///< Lower them to the ground.
-	MER_SPAN,  ///< Span.
+	MER_TRACK,    ///< Track, with spans over what is in the way.
+	MER_RAMP,     ///< Ramp between the ground and the elevated level.
+	MER_DEPOT,    ///< Depot.
+	MER_WAYPOINT, ///< Waypoint.
+	MER_STATION,  ///< Station.
+	MER_SIGNALS,  ///< Signals.
+	MER_SPAN,     ///< Span between two pillars.
+	MER_REMOVE,   ///< Remove track, signals and stations.
+	MER_RAISE,    ///< Raise what stands on the ground.
+	MER_LOWER,    ///< Lower to the ground.
 	MER_COUNT,
 };
 
-/** Construction of the elevated monorail (level +1 of the rail toolbar): choose the height, a tool, then the map. */
+/** Construction of the elevated monorail: the buttons of the rail toolbar, only lowering is a tool of its own. */
 struct MetroElevatedTools : MetroLevelTools {
-	uint8_t level = METRO_ELEVATED_MIN_LEVEL;
 	RailType railtype;
 
 	explicit MetroElevatedTools(RailType railtype) : railtype(railtype) {}
 
 	int RowCount() const override { return MER_COUNT; }
-	int RowNumber(int row) const override { return row == MER_LEVEL ? this->level : -1; }
 	StringID Hint() const override { return STR_METRO_ELEVATED_TOOLBAR_HINT; }
+
+	WidgetID RowWidget(int row) const override
+	{
+		static const WidgetID widgets[MER_COUNT] = {
+			WID_RAT_AUTORAIL, WID_RAT_BUILD_TUNNEL, WID_RAT_BUILD_DEPOT, WID_RAT_BUILD_WAYPOINT, WID_RAT_BUILD_STATION,
+			WID_RAT_BUILD_SIGNALS, WID_RAT_BUILD_BRIDGE, WID_RAT_REMOVE, WID_RAT_CONVERT_RAIL, INVALID_WIDGET,
+		};
+		return widgets[row];
+	}
 
 	SpriteID GetRowSprite(int row) const override
 	{
-		static const SpriteID sprites[MER_COUNT] = { SPR_IMG_TERRAFORM_UP, SPR_IMG_AUTORAIL, SPR_IMG_RAIL_NE, SPR_IMG_LEVEL_LAND, SPR_IMG_TERRAFORM_DOWN, SPR_IMG_BRIDGE };
-		static const MetroSpriteId own[MER_COUNT] = { MetroSpriteId::IconElevLevel, MetroSpriteId::IconElevBuild, MetroSpriteId::IconElevRaise, MetroSpriteId::IconElevArea, MetroSpriteId::IconElevLower, MetroSpriteId::IconElevSpan };
-		return MetroSprite(own[row], sprites[row]);
+		const RailTypeInfo *rti = GetRailTypeInfo(this->railtype);
+		switch (row) {
+			case MER_TRACK: return rti->gui_sprites.auto_rail;
+			case MER_RAMP: return MetroSprite(MetroSpriteId::IconElevRamp, SPR_IMG_TERRAFORM_UP);
+			case MER_DEPOT: return rti->gui_sprites.build_depot;
+			case MER_WAYPOINT: return SPR_IMG_WAYPOINT;
+			case MER_STATION: return SPR_IMG_RAIL_STATION;
+			case MER_SIGNALS: return SPR_IMG_RAIL_SIGNALS;
+			case MER_SPAN: return MetroSprite(MetroSpriteId::IconElevSpan, SPR_IMG_BRIDGE);
+			case MER_REMOVE: return SPR_IMG_REMOVE;
+			case MER_RAISE: return MetroSprite(MetroSpriteId::IconElevRaise, SPR_IMG_TERRAFORM_UP);
+			case MER_LOWER: return MetroSprite(MetroSpriteId::IconElevLower, SPR_IMG_TERRAFORM_DOWN);
+			default: NOT_REACHED();
+		}
 	}
 
 	std::string GetRowText(int row, bool &available) const override
 	{
 		available = true;
+		const uint level = MetroElevatedToolLevel();
 		switch (row) {
-			case MER_LEVEL: return GetString(STR_METRO_ELEVATED_ROW_LEVEL, this->level);
-			case MER_BUILD: return GetString(STR_METRO_ELEVATED_ROW_BUILD, this->level);
-			case MER_LINE: return GetString(STR_METRO_ELEVATED_ROW_LINE, this->level, this->level);
-			case MER_RAISE: return GetString(STR_METRO_ELEVATED_ROW_RAISE, this->level, RailBuildCost(this->railtype) * METRO_ELEVATED_COST_PERCENT_PER_LEVEL / 100);
-			case MER_LOWER: return GetString(STR_METRO_ELEVATED_ROW_LOWER);
+			case MER_TRACK: return GetString(STR_METRO_ELEVATED_ROW_BUILD, RailBuildCost(this->railtype) * (100 + METRO_ELEVATED_COST_PERCENT_PER_LEVEL * level) / 100);
+			case MER_RAMP: return GetString(STR_METRO_ELEVATED_ROW_RAMP, level);
+			case MER_DEPOT: return GetString(STR_METRO_ELEVATED_ROW_DEPOT);
+			case MER_WAYPOINT: return GetString(STR_METRO_ELEVATED_ROW_WAYPOINT);
+			case MER_STATION: return GetString(STR_METRO_ELEVATED_ROW_STATION);
+			case MER_SIGNALS: return GetString(STR_METRO_ELEVATED_ROW_SIGNALS);
 			case MER_SPAN: return GetString(STR_METRO_ELEVATED_ROW_SPAN, METRO_ELEVATED_MAX_SPAN);
+			case MER_REMOVE: return GetString(STR_METRO_ELEVATED_ROW_REMOVE);
+			case MER_RAISE: return GetString(STR_METRO_ELEVATED_ROW_RAISE);
+			case MER_LOWER: return GetString(STR_METRO_ELEVATED_ROW_LOWER);
 			default: NOT_REACHED();
 		}
 	}
 
 	bool Click(Window *w, int row) override
 	{
-		if (row < 0 || row >= MER_COUNT) return false;
-		if (row == MER_LEVEL) {
-			this->level = this->level >= METRO_ELEVATED_MAX_LEVEL ? METRO_ELEVATED_MIN_LEVEL : this->level + 1;
-			return this->selected >= 0;
-		}
+		if (row != MER_LOWER) return this->selected >= 0; // The toolbar does the others.
 		if (this->selected == row) {
 			ResetObjectToPlace();
 			return false;
 		}
-		CursorID cursor = row == MER_LOWER ? SPR_CURSOR_DEMOLISH_FIRST : (row == MER_SPAN ? SPR_CURSOR_BRIDGE : SPR_CURSOR_NS_TRACK);
-		/* Lines show the rails to be built, areas show tiles. */
-		bool line = row == MER_BUILD || row == MER_LINE || row == MER_SPAN;
-		SetObjectToPlaceWnd(cursor, PAL_NONE, line ? HT_LINE | HT_DIR_X : HT_RECT, w);
+		SetObjectToPlaceWnd(SPR_CURSOR_LOWERLAND_FIRST, PAL_NONE, HT_RECT, w);
 		this->selected = row;
 		return true;
 	}
 
 	void PlaceObject(TileIndex tile) override
 	{
-		switch (this->selected) {
-			case MER_BUILD: VpStartPlaceSizing(tile, VPM_X_OR_Y, DDSP_METRO_ELEVATED_BUILD); break;
-			case MER_LINE: VpStartPlaceSizing(tile, VPM_X_OR_Y, DDSP_METRO_ELEVATED_LINE); break;
-			case MER_RAISE: VpStartPlaceSizing(tile, VPM_X_AND_Y, DDSP_METRO_ELEVATED_RAISE); break;
-			case MER_LOWER: VpStartPlaceSizing(tile, VPM_X_AND_Y, DDSP_METRO_ELEVATED_LOWER); break;
-			case MER_SPAN: VpStartPlaceSizing(tile, VPM_X_OR_Y, DDSP_METRO_ELEVATED_SPAN); break;
-			default: break;
-		}
+		if (this->selected == MER_LOWER) VpStartPlaceSizing(tile, VPM_X_AND_Y, DDSP_METRO_ELEVATED_LOWER);
 	}
 
 	bool PlaceMouseUp(ViewportDragDropSelectionProcess select_proc, TileIndex start_tile, TileIndex end_tile) override
 	{
 		switch (select_proc) {
-			case DDSP_METRO_ELEVATED_BUILD:
-				Command<Commands::MetroBuildElevatedLine>::Post(STR_METRO_ELEVATED_ERR_CANT_BUILD, end_tile, start_tile, this->level, this->railtype);
+			case DDSP_METRO_ELEVATED_RAISE: {
+				/* A straight stretch gets ramps where it meets track on the ground. */
+				const uint8_t level = MetroElevatedToolLevel();
+				if (start_tile != end_tile && (TileX(start_tile) == TileX(end_tile) || TileY(start_tile) == TileY(end_tile))) {
+					Command<Commands::MetroElevateLine>::Post(STR_METRO_ELEVATED_ERR_CANT_RAISE, CommandCallback::PlaySound_CONSTRUCTION_RAIL, end_tile, start_tile, level);
+				} else {
+					Command<Commands::MetroElevateRail>::Post(STR_METRO_ELEVATED_ERR_CANT_RAISE, CommandCallback::PlaySound_CONSTRUCTION_RAIL, end_tile, start_tile, level);
+				}
 				return true;
-			case DDSP_METRO_ELEVATED_LINE:
-				Command<Commands::MetroElevateLine>::Post(STR_METRO_ELEVATED_ERR_CANT_RAISE, end_tile, start_tile, this->level);
-				return true;
-			case DDSP_METRO_ELEVATED_RAISE:
-				Command<Commands::MetroElevateRail>::Post(STR_METRO_ELEVATED_ERR_CANT_RAISE, end_tile, start_tile, this->level);
-				return true;
+			}
 			case DDSP_METRO_ELEVATED_LOWER:
-				Command<Commands::MetroElevateRail>::Post(STR_METRO_ELEVATED_ERR_CANT_LOWER, end_tile, start_tile, 0);
+				Command<Commands::MetroElevateRail>::Post(STR_METRO_ELEVATED_ERR_CANT_LOWER, CommandCallback::PlaySound_CONSTRUCTION_RAIL, end_tile, start_tile, 0);
 				return true;
 			case DDSP_METRO_ELEVATED_SPAN:
-				Command<Commands::MetroBuildElevatedSpan>::Post(STR_METRO_ELEVATED_ERR_CANT_SPAN, end_tile, start_tile, this->level, this->railtype);
+				Command<Commands::MetroBuildElevatedSpan>::Post(STR_METRO_ELEVATED_ERR_CANT_SPAN, CommandCallback::PlaySound_CONSTRUCTION_RAIL, end_tile, start_tile, MetroElevatedToolLevel(), this->railtype);
 				return true;
 			default:
 				return false;
@@ -819,10 +1169,201 @@ static void ConsoleCommand(Targs... args)
 	}
 }
 
+/**
+ * For tests: build all kinds of elevated construction on a free flat square, compare the test run with the execution
+ * and check the result; everything is cleared afterwards. Prints one line per check.
+ */
+static void RunElevatedSelfTest()
+{
+	static constexpr int SIZE = 16;
+	const RailType mono = GetRailTypeByLabel(RAILTYPE_LABEL_MONO);
+	const DoCommandFlags test{DoCommandFlag::Auto, DoCommandFlag::NoWater};
+	const DoCommandFlags exec{DoCommandFlag::Auto, DoCommandFlag::NoWater, DoCommandFlag::Execute};
+	Backup<CompanyID> cur_company(_current_company, GetConsoleCompany(), FILE_LINE);
+
+	TileIndex origin = INVALID_TILE;
+	for (TileIndex t(0); t < Map::Size() && origin == INVALID_TILE; t++) {
+		if (TileX(t) < 4 || TileY(t) < 4 || TileX(t) + SIZE + 4 >= Map::MaxX() || TileY(t) + SIZE + 4 >= Map::MaxY()) continue;
+		bool good = true;
+		for (TileIndex a : TileArea(t, SIZE, SIZE)) {
+			good = (IsTileType(a, TileType::Clear) || IsTileType(a, TileType::Trees)) && GetTileSlope(a) == SLOPE_FLAT && GetTileZ(a) == GetTileZ(t) && !IsBridgeAbove(a);
+			if (!good) break;
+		}
+		if (good) origin = t;
+	}
+	if (origin == INVALID_TILE) {
+		IConsolePrint(CC_ERROR, "No free flat square.");
+		cur_company.Restore();
+		return;
+	}
+
+	uint passed = 0;
+	uint failed = 0;
+	auto at = [&](int x, int y) { return TileXY(TileX(origin) + x, TileY(origin) + y); };
+	auto check = [&](std::string_view name, bool ok) {
+		(ok ? passed : failed)++;
+		IConsolePrint(ok ? CC_INFO : CC_ERROR, "{}: {}", ok ? "ok" : "FAIL", name);
+	};
+	/* Run as test, then for real: both agree on success and price. */
+	auto run = [&](std::string_view name, bool expected, auto &&command) {
+		CommandCost a = command(test);
+		if (a.Failed()) {
+			if (expected) IConsolePrint(CC_ERROR, "  {}: {}", name, GetString(a.GetErrorMessage()));
+			check(name, !expected);
+			return;
+		}
+		CommandCost b = command(exec);
+		UpdateSignalsInBuffer();
+		if (b.Failed()) IConsolePrint(CC_ERROR, "  {} (executed): {}", name, GetString(b.GetErrorMessage()));
+		if (b.Succeeded() && a.GetCost() != b.GetCost()) IConsolePrint(CC_ERROR, "  {}: test {} but executed {}", name, a.GetCost(), b.GetCost());
+		check(name, expected && b.Succeeded() && a.GetCost() == b.GetCost());
+	};
+	auto clear = [&]() {
+		for (TileIndex t : TileArea(origin, SIZE, SIZE)) {
+			if (!IsTileType(t, TileType::Clear)) Command<Commands::LandscapeClear>::Do(DoCommandFlag::Execute, t);
+			UpdateSignalsInBuffer();
+		}
+		bool clean = true;
+		for (TileIndex t : TileArea(origin, SIZE, SIZE)) clean &= IsTileType(t, TileType::Clear) && !IsBridgeAbove(t);
+		check("  cleared", clean);
+	};
+	auto track = [&](TileIndex a, TileIndex b, uint8_t level, Track piece, bool remove = false) {
+		return [=](DoCommandFlags flags) { return Command<Commands::MetroBuildElevatedTrack>::Do(flags, b, a, level, mono, piece, remove); };
+	};
+	auto rail = [&](TileIndex a, TileIndex b, Track piece) {
+		return [=](DoCommandFlags flags) { return Command<Commands::BuildRailLong>::Do(flags, b, a, mono, piece, BuildRailTrackFlags{}, false); };
+	};
+	auto road = [&](TileIndex a, TileIndex b, Axis axis) {
+		return [=](DoCommandFlags flags) { return Command<Commands::BuildRoadLong>::Do(flags, b, a, ROADTYPE_ROAD, axis, DRD_NONE, false, false, false); };
+	};
+	auto ramp = [&](TileIndex low, uint8_t level, DiagDirection up) {
+		return [=](DoCommandFlags flags) { return Command<Commands::MetroBuildElevatedRamp>::Do(flags, low, level, mono, up); };
+	};
+	/* The track of both tiles meets at their common edge at the same height. */
+	auto joined = [&](TileIndex a, TileIndex b) {
+		DiagDirection dir = DiagdirBetweenTiles(a, b);
+		return GetRailTrackBitsAtEdge(a, dir) != TRACK_BIT_NONE && GetRailTrackBitsAtEdge(b, ReverseDiagDir(dir)) != TRACK_BIT_NONE &&
+				SameHeight(GetEdgePixelZ(a, dir), GetEdgePixelZ(b, ReverseDiagDir(dir)));
+	};
+	auto is_span = [&](TileIndex a, TileIndex b) { return IsBridgeTile(a) && GetOtherTunnelBridgeEnd(a) == b && IsMetroElevatedTile(a) && IsMetroElevatedTile(b); };
+
+	for (uint8_t level = METRO_ELEVATED_MIN_LEVEL; level <= METRO_ELEVATED_MAX_LEVEL; level++) {
+		for (bool along_x : {true, false}) {
+			/* Coordinates along and across the line. */
+			auto p = [&](int along, int across) { return along_x ? at(along, across) : at(across, along); };
+			const Track straight = along_x ? TRACK_X : TRACK_Y;
+			const Track across = along_x ? TRACK_Y : TRACK_X;
+			const Axis across_axis = along_x ? Axis::Y : Axis::X;
+			const DiagDirection forward = along_x ? DiagDirection::SW : DiagDirection::SE;
+			IConsolePrint(CC_DEFAULT, "--- level {}, along {}", level, along_x ? "x" : "y");
+
+			run("line", true, track(p(1, 5), p(9, 5), level, straight));
+			check("  its level", GetMetroElevation(p(1, 5)) == level && GetMetroElevation(p(9, 5)) == level && joined(p(4, 5), p(5, 5)));
+			run("the same again", false, track(p(1, 5), p(9, 5), level, straight));
+			run("longer", true, track(p(5, 5), p(12, 5), level, straight));
+			run("ground track across", true, rail(p(4, 1), p(4, 9), across));
+			check("  span over it", is_span(p(3, 5), p(5, 5)) && IsPlainRailTile(p(4, 5)) && !IsMetroElevatedTile(p(4, 5)) && joined(p(4, 4), p(4, 5)));
+			run("a second beside it", true, rail(p(5, 1), p(5, 9), across));
+			check("  one span over both", is_span(p(3, 5), p(6, 5)));
+			run("a road beside the span", true, road(p(7, 1), p(7, 9), across_axis));
+			check("  one span over all", is_span(p(3, 5), p(8, 5)));
+			run("a road further on", true, road(p(10, 1), p(10, 9), across_axis));
+			check("  its own span", is_span(p(9, 5), p(11, 5)) && is_span(p(3, 5), p(8, 5)));
+			run("track along under the line", false, rail(p(1, 5), p(2, 5), straight));
+			run("remove all", true, track(p(1, 5), p(12, 5), level, straight, true));
+			check("  the ground stays", IsPlainRailTile(p(4, 5)) && IsTileType(p(7, 5), TileType::Road) && IsTileType(p(9, 5), TileType::Clear) && !IsBridgeAbove(p(4, 5)));
+			run("line over track and roads", true, track(p(12, 5), p(1, 5), level, straight));
+			check("  spans", is_span(p(3, 5), p(8, 5)) && is_span(p(9, 5), p(11, 5)));
+			clear();
+
+			run("left part", true, track(p(1, 5), p(4, 5), level, straight));
+			run("right part", true, track(p(6, 5), p(9, 5), level, straight));
+			run("gap of one tile", true, track(p(5, 5), p(5, 5), level, straight));
+			check("  joined", joined(p(4, 5), p(5, 5)) && joined(p(5, 5), p(6, 5)));
+			run("remove one piece", true, track(p(5, 5), p(5, 5), level, straight, true));
+			run("road in the gap", true, road(p(5, 1), p(5, 9), across_axis));
+			run("gap over the road", true, track(p(5, 5), p(5, 5), level, straight));
+			check("  span", is_span(p(4, 5), p(6, 5)));
+			clear();
+
+			run("line for a junction", true, track(p(2, 5), p(10, 5), level, straight));
+			run("elevated line across", true, track(p(6, 1), p(6, 10), level, across));
+			check("  crossing", GetTrackBits(p(6, 5)) == TRACK_BIT_CROSS && GetMetroElevation(p(6, 5)) == level);
+			run("ground track under a junction", false, rail(p(6, 5), p(6, 5), across));
+			run("other height into it", false, track(p(11, 5), p(12, 5), level == 2 ? 3 : 2, straight));
+			run("ground track into its end", false, rail(p(11, 5), p(11, 5), straight));
+			clear();
+
+			run("line for ramps", true, track(p(5, 5), p(8, 5), level, straight));
+			run("ramp at its start", true, ramp(p(5 - level, 5), level, forward));
+			run("ramp at its end", true, ramp(p(8 + level, 5), level, ReverseDiagDir(forward)));
+			check("  joined", joined(p(4, 5), p(5, 5)) && joined(p(8, 5), p(9, 5)) && joined(p(3, 5), p(4, 5)));
+			run("ground track to the ramp", true, rail(p(4 - level, 5), p(4 - level, 5), straight));
+			check("  joined", joined(p(4 - level, 5), p(5 - level, 5)));
+			run("ramp the wrong way", false, ramp(p(8 + 2 * level, 5), level, ReverseDiagDir(forward)));
+			run("track on a ramp", false, rail(p(4, 5), p(4, 5), across));
+			run("remove with ramps", true, track(p(5 - level, 5), p(8 + level, 5), level, straight, true));
+			clear();
+			run("ground line", true, rail(p(1, 5), p(1 + level, 5), straight));
+			run("ramp out of ground track", true, ramp(p(2, 5), level, forward));
+			check("  joined", joined(p(1, 5), p(2, 5)) && IsMetroRamp(p(1 + level, 5)));
+			clear();
+
+			auto station = [&](TileIndex t, uint8_t tracks, uint8_t length) {
+				return [=](DoCommandFlags flags) { return Command<Commands::MetroBuildElevatedStation>::Do(flags, t, level, mono, OtherAxis(across_axis), tracks, length, STAT_CLASS_DFLT, 0, NEW_STATION, false); };
+			};
+			run("station", true, station(p(3, 5), 2, 4));
+			check("  its level", GetMetroElevation(p(3, 5)) == level && GetMetroElevation(p(6, 6)) == level);
+			run("track to it", true, track(p(7, 5), p(10, 5), level, straight));
+			check("  joined", joined(p(6, 5), p(7, 5)));
+			run("ground track to it", false, rail(p(7, 6), p(7, 6), straight));
+			run("remove a platform, keep the track", true, [&](DoCommandFlags flags) { return Command<Commands::RemoveFromRailStation>::Do(flags, p(3, 6), p(6, 6), true); });
+			check("  track stays up", IsPlainRailTile(p(4, 6)) && GetMetroElevation(p(4, 6)) == level);
+			run("waypoint", true, [&](DoCommandFlags flags) { return Command<Commands::BuildRailWaypoint>::Do(flags, p(8, 5), OtherAxis(across_axis), 1, 1, STAT_CLASS_WAYP, 0, NEW_STATION, false); });
+			check("  stays up", GetMetroElevation(p(8, 5)) == level && joined(p(7, 5), p(8, 5)) && joined(p(8, 5), p(9, 5)));
+			run("depot", true, [&](DoCommandFlags flags) { return Command<Commands::MetroBuildElevatedDepot>::Do(flags, p(11, 5), level, mono, ReverseDiagDir(forward)); });
+			check("  joined", GetMetroElevation(p(11, 5)) == level && joined(p(10, 5), p(11, 5)));
+			run("signal", true, [&](DoCommandFlags flags) { return Command<Commands::BuildSignal>::Do(flags, p(9, 5), straight, SignalType::PathOneWay, SignalVariant::Electric, 0, 0, BuildSignalFlags::None, SCG_CURRENT_GROUP, 0, 0); });
+			run("ground track under a signal", false, rail(p(9, 5), p(9, 5), across));
+			run("ground depot on elevated track", false, [&](DoCommandFlags flags) { return Command<Commands::BuildRailDepot>::Do(flags, p(10, 5), mono, forward); });
+			clear();
+
+			run("ground stretch", true, rail(p(1, 5), p(12, 5), straight));
+			run("raise its middle", true, [&](DoCommandFlags flags) { return Command<Commands::MetroElevateLine>::Do(flags, p(10, 5), p(3, 5), level); });
+			check("  with ramps", IsMetroRamp(p(3, 5)) && GetMetroElevation(p(6, 5)) == level && joined(p(2, 5), p(3, 5)) && joined(p(10, 5), p(11, 5)));
+			run("lower it", true, [&](DoCommandFlags flags) { return Command<Commands::MetroElevateRail>::Do(flags, p(12, 5), p(1, 5), 0); });
+			check("  on the ground", !IsMetroElevatedTile(p(3, 5)) && !IsMetroElevatedTile(p(6, 5)));
+			clear();
+
+			for (int i : {1, 2, 4, 6, 7}) Command<Commands::BuildRoadLong>::Do(exec, p(i, 5), p(i, 4), ROADTYPE_ROAD, across_axis, DRD_NONE, false, false, false);
+			run("from an obstacle to an obstacle", true, track(p(1, 5), p(7, 5), level, straight));
+			check("  span between single free tiles", is_span(p(3, 5), p(5, 5)) && IsTileType(p(2, 5), TileType::Road) && IsTileType(p(6, 5), TileType::Road));
+			run("on the road only", false, track(p(6, 5), p(7, 5), level, straight));
+			clear();
+
+			for (int i = 2; i <= 12; i++) Command<Commands::BuildRoadLong>::Do(exec, p(i, 5), p(i, 4), ROADTYPE_ROAD, across_axis, DRD_NONE, false, false, false);
+			run("over eleven tiles", true, track(p(0, 5), p(14, 5), level, straight));
+			check("  stops before them", GetMetroElevation(p(1, 5)) == level && !IsBridgeTile(p(1, 5)) && !IsMetroElevatedTile(p(13, 5)));
+			clear();
+		}
+		for (Track piece : {TRACK_UPPER, TRACK_LOWER, TRACK_LEFT, TRACK_RIGHT}) {
+			const bool horizontal = piece == TRACK_UPPER || piece == TRACK_LOWER;
+			TileIndex a = horizontal ? at(3, 10) : at(3, 3);
+			TileIndex b = horizontal ? at(9, 4) : at(9, 9);
+			run("diagonal", true, track(a, b, level, piece));
+			check("  its level", GetMetroElevation(a) == level && GetMetroElevation(b) == level);
+			run("remove it", true, track(a, b, level, piece, true));
+			clear();
+		}
+	}
+	cur_company.Restore();
+	IConsolePrint(failed == 0 ? CC_INFO : CC_ERROR, "Elevated self test: {} passed, {} failed.", passed, failed);
+}
+
 bool ConMetroElevated(std::span<std::string_view> argv)
 {
 	if (argv.size() < 2) {
-		IConsolePrint(CC_HELP, "Metro mod elevated monorail. Usage: metro_elevated info <x> <y> | raise <x1> <y1> <x2> <y2> <level 0/2/3> | build <x1> <y1> <x2> <y2> <level> | line <x1> <y1> <x2> <y2> <level> | span <x1> <y1> <x2> <y2> <level> | window");
+		IConsolePrint(CC_HELP, "Metro mod elevated monorail. Usage: metro_elevated info <x> <y> | raise <x1> <y1> <x2> <y2> <level 0/2/3> | build <x1> <y1> <x2> <y2> <level> | ramp <x low> <y low> <x high> <y high> <level> | line <x1> <y1> <x2> <y2> <level> | span <x1> <y1> <x2> <y2> <level> | trains | selftest | testline <x> <y> | testspan <town> | window");
 		return true;
 	}
 	std::string_view cmd = argv[1];
@@ -944,34 +1485,8 @@ bool ConMetroElevated(std::span<std::string_view> argv)
 		if (!done) IConsolePrint(CC_ERROR, "No span built.");
 		return true;
 	}
-	if (cmd == "testbuild" && argv.size() > 2) {
-		/* For tests: find a straight line near the town that the build-at-once tool accepts and that passes over a road or house; build it. */
-		auto id = ParseInteger<uint>(argv[2]);
-		const Town *town = id.has_value() ? Town::GetIfValid(*id) : nullptr;
-		if (town == nullptr) return false;
-		RailType rt = GetRailTypeByLabel(RAILTYPE_LABEL_MONO);
-		Backup<CompanyID> cur_company(_current_company, GetConsoleCompany(), FILE_LINE);
-		DoCommandFlags test{DoCommandFlag::Bankrupt};
-		bool done = false;
-		for (int dy = -12; dy <= 12 && !done; dy++) {
-			for (int dx = -24; dx <= 0 && !done; dx++) {
-				for (uint len = 14; len <= 24 && !done; len += 2) {
-					TileIndex a = TileAddWrap(town->xy, dx, dy);
-					TileIndex b = a == INVALID_TILE ? INVALID_TILE : TileAddWrap(a, len - 1, 0);
-					if (a == INVALID_TILE || b == INVALID_TILE) continue;
-					bool crosses = false;
-					for (TileIndex t : TileArea(a, b)) crosses |= IsTileType(t, TileType::Road) || IsTileType(t, TileType::House);
-					if (!crosses) continue;
-					if (Command<Commands::MetroBuildElevatedLine>::Do(test, b, a, static_cast<uint8_t>(METRO_ELEVATED_MIN_LEVEL), rt).Failed()) continue;
-					CommandCost ret = Command<Commands::MetroBuildElevatedLine>::Do(DoCommandFlags{DoCommandFlag::Execute, DoCommandFlag::Bankrupt}, b, a, static_cast<uint8_t>(METRO_ELEVATED_MIN_LEVEL), rt);
-					IConsolePrint(ret.Succeeded() ? CC_INFO : CC_ERROR, "line ({}, {})..({}, {}): {}", TileX(a), TileY(a), TileX(b), TileY(b), ret.Succeeded() ? "built" : GetString(ret.GetErrorMessage()));
-					if (ret.Succeeded()) ScrollMainWindowToTile(TileAddWrap(a, len / 2, 0), true);
-					done = true;
-				}
-			}
-		}
-		cur_company.Restore();
-		if (!done) IConsolePrint(CC_ERROR, "No line found.");
+	if (cmd == "selftest") {
+		RunElevatedSelfTest();
 		return true;
 	}
 	if (cmd == "trains") {
@@ -1005,7 +1520,12 @@ bool ConMetroElevated(std::span<std::string_view> argv)
 		return true;
 	}
 	if (cmd == "build" && argv.size() > 6) {
-		ConsoleCommand<Commands::MetroBuildElevatedLine>(*b, *a, static_cast<uint8_t>(ParseInteger<uint>(argv[6]).value_or(0)), GetRailTypeByLabel(RAILTYPE_LABEL_MONO));
+		ConsoleCommand<Commands::MetroBuildElevatedTrack>(*b, *a, static_cast<uint8_t>(ParseInteger<uint>(argv[6]).value_or(0)), GetRailTypeByLabel(RAILTYPE_LABEL_MONO), TileY(*a) == TileY(*b) ? TRACK_X : TRACK_Y, false);
+		return true;
+	}
+	if (cmd == "ramp" && argv.size() > 6) {
+		/* From the first tile towards the second. */
+		ConsoleCommand<Commands::MetroBuildElevatedRamp>(*a, static_cast<uint8_t>(ParseInteger<uint>(argv[6]).value_or(0)), GetRailTypeByLabel(RAILTYPE_LABEL_MONO), DiagdirBetweenTiles(*a, *b));
 		return true;
 	}
 	if (cmd == "line" && argv.size() > 6) {

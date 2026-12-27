@@ -47,7 +47,7 @@ enum class MetroSpriteId : uint16_t {
 	Tunnel,           ///< Walls of a tunnel along X, along Y, both with a lamp.
 	LandmarkMuseum, LandmarkTower, LandmarkPark, ///< Landmarks built by the player.
 	IconElevated, IconMetro, ///< Buttons of the main toolbar.
-	IconElevBuild, IconElevRaise, IconElevLower, IconElevSpan, IconElevLevel, IconElevArea, ///< Tools of the elevated level.
+	IconElevRaise, IconElevLower, IconElevSpan, IconElevRamp, ///< Tools of the elevated level.
 	IconMetroView, IconMetroLine, IconMetroIncline, IconMetroPlatform, IconMetroDepot, IconMetroTransformer,
 	IconMetroEntrance, IconMetroSidewalk, IconMetroUpgrade, IconMetroMall, IconMetroRemove, ///< Tools of the underground levels.
 	StationOutline,   ///< Red line along an edge of a station of the surface in the underground view, by #DiagDirection.
