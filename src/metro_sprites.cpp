@@ -59,6 +59,7 @@
 #endif /* WITH_PNG */
 
 #include <filesystem>
+#include <unordered_set>
 
 #include "safeguards.h"
 
@@ -138,6 +139,14 @@ void MetroSpritesLoad()
 #ifdef WITH_PNG
 	if (BlitterFactory::GetCurrentBlitter()->GetScreenDepth() == 32) _metro_sprite_dir = FindSpriteDir();
 	std::filesystem::path root = std::filesystem::u8path(_metro_sprite_dir);
+	/* One look into each folder is much faster than asking for thousands of files. */
+	std::unordered_set<std::string> files;
+	if (!_metro_sprite_dir.empty()) {
+		std::error_code ec;
+		for (auto it = std::filesystem::recursive_directory_iterator(root, ec); !ec && it != std::filesystem::recursive_directory_iterator(); it.increment(ec)) {
+			files.insert(PathString(it->path().parent_path().filename() / it->path().filename()));
+		}
+	}
 	for (uint i = 0; i < std::size(_metro_sprite_specs) && !_metro_sprite_dir.empty(); i++) {
 		const MetroSpriteSpec &spec = _metro_sprite_specs[i];
 		std::vector<MetroSpriteImage> images;
@@ -147,10 +156,9 @@ void MetroSpritesLoad()
 			img.anchor = spec.anchor;
 			static const uint zooms[] = { 1, 2, 4 };
 			for (uint z = 0; z < 3; z++) {
-				std::error_code ec;
-				std::filesystem::path file = root / spec.section / (ImageName(spec, image) + fmt::format("_{}x.png", zooms[z]));
-				if (std::filesystem::is_regular_file(file, ec)) {
-					img.files[z] = PathString(file);
+				std::filesystem::path file = std::filesystem::path(spec.section) / (ImageName(spec, image) + fmt::format("_{}x.png", zooms[z]));
+				if (files.contains(PathString(file))) {
+					img.files[z] = PathString(root / file);
 					any = true;
 				}
 			}

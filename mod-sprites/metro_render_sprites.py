@@ -662,12 +662,12 @@ def nuclear_plant(part):
         H = 21
         prof = [(6.9 * math.sqrt(.40 + .60 * ((q - .74) / .74) ** 2) * 1.0, q * H) for q in np.linspace(0, 1, 14)]
         def p(l):
-            cc = np.tile(c('d6d4cd'), (len(l), 1)); cc *= (1 + .035 * np.sign(np.sin(l[:, 0] * 22)))[:, None]
+            cc = np.tile(c('bab8b0'), (len(l), 1)); cc *= (1 + .05 * np.sign(np.sin(l[:, 0] * 22)))[:, None]
             cc[l[:, 2] > H * .96] = c('b9b7b0'); cc[l[:, 2] < 1.2] *= .6; return cc
         sc.lathe(8, 8, prof, p, 48, inner=c('8e8c86'))
     elif part == 2:
         def p(l):
-            cc = np.tile(c('dfe1df'), (len(l), 1)); cc[(np.abs(l[:, 2] - 6.4) < .3)] = c('c8322a'); cc[(np.abs(l[:, 0] / .42 % 1 - .5) > .46) & (l[:, 2] < 6)] *= .9; return cc
+            cc = np.tile(c('c6c8c6'), (len(l), 1)); cc[(np.abs(l[:, 2] - 6.4) < .3)] = c('c8322a'); cc[(np.abs(l[:, 0] / .42 % 1 - .5) > .46) & (l[:, 2] < 6)] *= .9; return cc
         sc.lathe(8, 7.5, [(5.6, 0), (5.6, 7)] + [(5.6 * math.cos(q), 7 + 5 * math.sin(q)) for q in np.linspace(.1, math.pi / 2, 9)], p, 44)
     else:
         sc.box(1, 1.5, 0, 14, 9.5, 6.5, windows('c4cbd0', 2.2, 2.6, 5.8, 1, wide=.65, tall=.75), c('74777a'))
@@ -811,10 +811,10 @@ def school():
 
 def hospital():
     """White hospital: a tall ward block and a lower one with the ambulance entrance, red crosses."""
-    sc = tile_scene(80); wh, red = c('eef1f2'), c('d8231f')
+    sc = tile_scene(80); wh, red = c('d0d4d5'), c('c02824')
     slab(sc, 'a9adb0', 4.0)
-    sc.box(1.6, 1.6, 0, 9.4, 14.2, 15.5, windows('eef1f2', 2.1, 1.4, 14.2, 5), c('7c7f80'))
-    sc.box(9.4, 1.6, 0, 14.4, 14.2, 6.2, windows('eef1f2', 2.1, 1.4, 5.4, 2), c('7c7f80'))
+    sc.box(1.6, 1.6, 0, 9.4, 14.2, 15.5, windows('d0d4d5', 2.1, 1.4, 14.2, 5), c('7c7f80'))
+    sc.box(9.4, 1.6, 0, 14.4, 14.2, 6.2, windows('d0d4d5', 2.1, 1.4, 5.4, 2), c('7c7f80'))
     sc.box(1.6, 1.6, 15.5, 9.4, 2.0, 16.2, wh); sc.box(1.6, 1.6, 15.5, 2.0, 14.2, 16.2, wh)
     sc.box(3.4, 4, 15.5, 6.8, 7.2, 17.6, c('d5dadd'), c('aeb5ba'))
     # Cross on the roof edge, on both visible fronts.
@@ -1015,99 +1015,155 @@ def sign(col, on):
 
 def metro_platform(flip, level, part):
     """
-    Platform of an underground station. part: 0 rear with the wall, 1 the same in the middle of the station, 2 rear without
-    a wall (another track behind), 3 the same in the middle, 4 front, 5 front in the middle.
+    Platform of an underground station. part: 0-2 rear with the wall, 3-5 rear without a wall (another track behind),
+    6-8 front; of each three the first two take turns along the platform, the third has the stairs. 9: the wall with the
+    mouth of the tunnel at the northern end.
     """
     k = METRO_LOOK[level]; sc = tile_scene(48); sc.town = False; a = Along(sc, flip)
     wall, low, cap, floor, edge, h = c(k['wall']), c(k['low']), c(k['cap']), c(k['floor']), c(k['edge']), k['h']
-    middle = part % 2 == 1; front = part >= 4; back = part < 2
-    y0, y1 = (11, 16) if front else (0, 5)
     side = .60 if flip else 1.0                                                              # Walls that look down-left lie in the shade.
+    warm = c('d8b070') if level < 3 else c('b8d0dc')
+    board = sign('787878' if flip else 'b0b0b0', True); band = '5c5c5c' if flip else '888888'
     def mottle(l, seed, amp):
         q = l[:, [0, 1, 2]].copy(); q[:, 1] += q[:, 2] * 1.7
         return (noise(seed, q, .55, amp) * noise(seed + 5, q, 2.2, amp * .7))[:, None]
+    def shade(col): return lambda l, ax: np.tile(c(col), (len(l), 1)) * {'x': .62, 'y': 1.0, 'z': 1.12}[('y' if ax == 'x' else 'x' if ax == 'y' else 'z') if flip else ax]
+    def box(x0, y0, z0, x1, y1, z1, col): a.box(x0, y0, z0, x1, y1, z1, col if callable(col) else shade(col), light=False)
+    if part == 9: return metro_portal(sc, box, mottle, flip, level, wall, low, cap, h)
+    group, kind = part // 3, part % 3
+    back, front, middle = group == 0, group == 2, kind == 2
+    y0, y1 = (11, 16) if front else (0, 5)
     def ground(l, ax):
         if ax != 'z': return np.tile(c('1a1a1a') if flip else c('303030'), (len(l), 1)) * mottle(l, 3, .25)
-        y = l[:, 1]; cc = np.tile(floor, (len(l), 1)) * mottle(l, 1, .16)
-        if level == 2: cc[((l[:, 0] % 4) < .5) | (np.abs(y - y0 - 2.5) < .25)] *= .84         # Slabs of stone.
-        if level == 3: cc[np.abs(y - y0 - 2.5) < .3] *= 1.35
-        lip = (y < 11.75) if front else (y > 4.25)
-        cc[(y < 12.6) if front else (y > 3.4)] *= 1.12
-        cc[lip] = edge
+        x, y = l[:, 0], l[:, 1]; cc = np.tile(floor, (len(l), 1)) * mottle(l, 1, .16)
+        near = (y - 11) if front else (5 - y)                                                 # Distance from the edge.
+        if level == 0: cc[(x % 8) < .4] *= .86                                                # Joints of the concrete.
+        if level == 1: cc[((x % 4) < .4) | (np.abs(near - 2.9) < .2)] *= .88
+        if level == 2: cc[((np.floor(x / 2) + np.floor(near / 1.25)) % 2) < .5] *= .82          # Slabs laid as a chessboard.
+        if level == 3: cc[(x % 5.333) < .4] *= .8; cc[np.abs(near - 3.4) < .25] *= 1.4
+        if not front: cc *= (1 + .20 * np.exp(-((x % 8 - 4) / 2.2) ** 2 - ((y - 2) / 1.6) ** 2))[:, None]   # Light of the lamps.
+        cc[near < 1.7] *= 1.1
+        dots = (near > 1.1) & (near < 1.65) & ((x % 1.0) < .55)                                # Studs for the blind.
+        cc[dots] = c('b09a50') if level != 2 else c('b0a890')
+        cc[near < .75] = edge
+        if front and middle:                                                                  # The stairs down to the passage.
+            hole = (x > 5.6) & (x < 15) & (y > 12.9) & (y < 15.3); t = np.clip((x - 5.6) / 9.4, 0, 1)
+            step = np.where((x % 1.0) < .5, 1.0, .62) * (.18 + .75 * t); cc[hole] = (c('8c8c8c') * step[:, None])[hole]
         return cc
     a.box(-.2, y0 - (0 if front else .3), 0, 16.3, y1, PLAT, ground, light=False)              # A little over the tile: no gaps.
     if back:
         def tiles(l, ax):
             if ax == 'z': return np.tile(cap * (.8 if flip else .95), (len(l), 1))
             u, z = l[:, 0], l[:, 2]; cc = np.tile(wall, (len(l), 1)) * mottle(l, 7, .16)
-            if level == 0:
-                cc[(u % 4) < .5] *= .74                                                       # Shallow piers, a dark band.
-                cc[np.abs(z - 3.5) < .25] *= .7
-            if level == 1:
-                cc[(u % 2) < .5] *= .84; cc[np.abs(z - 3.9) < .3] = cap * .8
+            if level == 0: cc[(u % 1.3 < .2) | ((z - PLAT) % .9 < .16)] *= .88                   # Old small tiles.
+            if level == 1: cc[(u % 2) < .3] *= .84
             if level == 2:                                                                    # Arcade: dark niches, a dim lamp in each.
                 v = np.abs(u % 5.333 - 2.667); r = np.sqrt(np.maximum(0, 1.8 ** 2 - v ** 2)) * .75
                 ring = (v < 2.2) & (z < 3.7 + np.sqrt(np.maximum(0, 2.2 ** 2 - v ** 2)) * .75); arch = (v < 1.8) & (z < 3.6 + r)
-                cc[ring] *= 1.2; cc[arch] = c('2a1812'); cc[arch & (v < .55) & (np.abs(z - 3.9) < .45)] = c('c89850') / side
+                cc[((z - PLAT) % .8 < .16)] *= .86
+                cc[ring] *= 1.25; cc[arch] = c('2a1812'); cc[arch & (v < .55) & (np.abs(z - 3.9) < .45)] = c('c89850') / side
             if level == 3:                                                                    # Dark panes between steel ribs.
-                v = u % 4; pane = (v > .6) & (z > 2.3) & (z < h - .9)
+                v = u % 4; pane = (v > .6) & (z > 2.3) & (z < h - 1.5)
                 cc[pane] = c('3c5070') * mottle(l[pane], 9, .2); cc[pane & (np.abs(v - 1.6 - (z - 2.3) * .3) < .35)] = c('6480a0')
                 cc[v <= .6] = c('8090a0')
             if level != 2: cc[z < PLAT + .8] = low
             else: cc[(z < PLAT + .6) & (np.abs(u % 5.333 - 2.667) >= 1.8)] = low
+            glow = np.exp(-((u % 8 - 4) / 1.7) ** 2 - ((z - (h - .9)) / 1.3) ** 2)                # Lamps under the cornice.
+            if level != 2: cc *= (1 + .55 * glow)[:, None]
             cc[z > h - .45] = cap
             return cc * side
         a.box(0, 0, 0, 16, .7, h, tiles, light=False)
-    def shade(col): return lambda l, ax: np.tile(c(col), (len(l), 1)) * {'x': .62, 'y': 1.0, 'z': 1.12}[('y' if ax == 'x' else 'x' if ax == 'y' else 'z') if flip else ax]
-    # Columns; none where the stairs are.
-    if not front and not (middle and level > 0):
+        if level != 2: box(0, .7, h - 1.35, 16, .8, h - 1.0, sign(band, True))                 # The line in the company colour.
+        for x in (4, 12):
+            if level != 2: a.box(x - .8, .7, h - .8, x + .8, 1.2, h - .5, lambda l, ax: np.tile(warm, (len(l), 1)) * side ** .5, light=False)
+        if level == 0:                                                                        # Piers and a cable along the wall.
+            for x in (0, 8): box(x, .7, PLAT, x + .8, 1.1, h - .45, '6c6454')
+            box(0, .8, PLAT + 1.0, 16, .95, PLAT + 1.2, '2c2824')
+        if not middle:
+            for x, cols in (((2.2, ('6c5a3c', '3c4c44')), (10.2, ('4c5464', '7c4434'))) if kind == 0 else ()):
+                if level == 2: continue
+                box(x, .8, PLAT + .9, x + 3.2, .95, h - 1.6, '2c2c2c')                         # Posters in dark frames.
+                box(x + .3, .95, PLAT + 1.2, x + 2.9, 1.0, h - 1.9, cols[0]); box(x + .3, 1.0, PLAT + 1.2, x + 2.9, 1.05, PLAT + 1.9, cols[1])
+            if kind == 1:
+                box(4, .8, PLAT + 1.5, 12, 1.1, PLAT + 2.5, board)                            # Name of the station over a bench.
+    # Columns and beams; none where the stairs are.
+    if not front and not middle:
         if level == 0:
-            if not back:
-                for x in (4, 12): a.box(x - .4, 2.2, PLAT, x + .4, 2.9, 4.2, shade('5c4630'), light=False)
-                a.box(0, 2.0, 4.2, 16, 3.0, 4.6, shade('6c665c'), light=False)
+            for x in (4, 12):
+                if back: continue
+                box(x - .4, 2.2, PLAT, x + .4, 2.9, 4.2, '5c4630'); box(x - 1.1, 2.3, 3.6, x + 1.1, 2.8, 4.2, '5c4630')
+            if not back: box(0, 2.0, 4.2, 16, 3.0, 4.6, '6c665c')
         else:
             for x in (4, 12):
-                w, col = {1: (.5, '8c949c'), 2: (.75, 'a09478'), 3: (.45, '788898')}[level]; y = 2.4
-                a.box(x - w, y - w, PLAT, x + w, y + w, h - .5, shade(col), light=False)
-                if level == 2:
-                    a.box(x - w - .3, y - w - .3, PLAT, x + w + .3, y + w + .3, PLAT + .6, shade('5c4c3c'), light=False)
-                    a.box(x - w - .3, y - w - .3, h - .9, x + w + .3, y + w + .3, h - .4, shade('b4a484'), light=False)
-                if level == 3: a.box(x - 1.6, y - .5, h - .6, x + 1.6, y + .8, h - .1, shade('90a4b4'), light=False)
+                w, col = {1: (.45, '8c949c'), 2: (.7, 'a09478'), 3: (.4, '788898')}[level]; y = 2.3
+                box(x - w, y - w, PLAT, x + w, y + w, h - .5, col); box(x - w - .3, y - w - .3, PLAT, x + w + .3, y + w + .3, PLAT + .5, '4c5058' if level != 2 else '5c4c3c')
+                box(x - w - .3, y - w - .3, h - .9, x + w + .3, y + w + .3, h - .4, '9ca4ac' if level != 2 else 'b4a484')
+                if level == 3: box(x - 1.8, y - .5, h - .6, x + 1.8, y + .8, h - .1, '90a4b4')
+                if level == 2: a.box(x - .25, y + w, 4.2, x + .25, y + w + .3, 4.9, lambda l, ax: np.tile(warm, (len(l), 1)) * side ** .5, light=False)
+        if not back and kind == 1: box(5, 2.2, h - 1.6 if level else 2.9, 11, 2.5, h - .7 if level else 3.8, board)     # Board that hangs between the columns.
+        if kind == 1:                                                                         # A bench with a back rest.
+            box(6, 1.5, PLAT + .4, 10, 2.2, PLAT + .6, '6c4c2c' if level in (0, 2) else '50607c'); box(6, 1.3, PLAT + .6, 10, 1.5, PLAT + 1.2, '5c4026' if level in (0, 2) else '46546c')
+            for x in (6.3, 9.4): box(x, 1.6, PLAT, x + .3, 2.1, PLAT + .4, '2c2c2c')
+        elif level >= 1:                                                                      # Machines for tickets and drinks.
+            for x, col in ((7.0, '7c3428'), (8.7, '3c5448')) if level != 2 else ((7.4, '5c4026'),):
+                box(x, 1.0, PLAT, x + 1.4, 2.0, PLAT + 2.0, col); box(x + .25, 2.0, PLAT + 1.0, x + 1.15, 2.05, PLAT + 1.7, 'a8b0a8')
     if not front and middle:
-        if level == 0:
-            zz = PLAT + 1.6; y = .8 if back else 3.1                                          # Name board and a bench.
-            a.box(4, y, zz, 12, y + .3, zz + .9, sign('787878' if flip else 'b0b0b0', True), light=False)
-            a.box(5, 2.0 if back else 3.6, PLAT, 11, 2.8 if back else 4.2, PLAT + .5, shade('5c4026'), light=False)
-        else: escalator(a, level, h, shade)
+        escalator(a, level, h, shade)
     if front:
-        if level < 2 and (middle or level == 1):
-            for x in ((3.5, 12.5) if level == 1 and middle else (8,)): a.box(x - 1.9, 13.6, PLAT, x + 1.9, 14.3, PLAT + .5, shade('5c4026' if level == 0 else '46546c'), light=False)
-        if level == 2 and not middle:
-            for x in (4, 12): a.box(x - .7, 13.3, PLAT, x + .7, 14.5, PLAT + .7, shade('6c5c48'), lambda l, ax: np.tile(c('44602c'), (len(l), 1)), light=False)
-        if level == 3:                                                                        # Doors of glass along the edge.
-            for x in range(0, 16, 4): a.box(x, 12.0, PLAT, x + .5, 12.4, PLAT + 1.6, shade('788898'), light=False)
-            a.box(0, 12.0, PLAT + 1.6, 16, 12.4, PLAT + 1.9, shade('90a4b4'), light=False)
-        if middle:                                                                            # Board on two posts, as in the base set.
-            for x in (5, 11): a.box(x - .2, 14.8, PLAT, x + .2, 15.1, PLAT + 1.4, shade('a8a8a8'), light=False)
-            a.box(4.4, 14.7, PLAT + 1.3, 11.6, 15.1, PLAT + 2.1, sign('787878' if flip else 'b0b0b0', True), light=False)
+        if kind == 0:                                                                         # A bench seen from behind and a bin.
+            box(5, 14.0, PLAT + .4, 10, 14.7, PLAT + .6, '6c4c2c' if level in (0, 2) else '50607c'); box(5, 14.7, PLAT + .5, 10, 14.9, PLAT + 1.2, '5c4026' if level in (0, 2) else '46546c')
+            box(12, 14.2, PLAT, 12.8, 15.0, PLAT + .9, '3c443c')
+        if kind == 1:
+            for x in (5, 11): box(x - .2, 14.8, PLAT, x + .2, 15.1, PLAT + 1.4, 'a8a8a8')       # Board on two posts, as in the base set.
+            box(4.4, 14.7, PLAT + 1.3, 11.6, 15.1, PLAT + 2.1, board)
+            for x in ((2, 14) if level >= 2 else ()):                                          # Plants.
+                box(x - .7, 14.0, PLAT, x + .7, 15.1, PLAT + .6, '6c5c48' if level == 2 else '707880'); box(x - .5, 14.2, PLAT + .6, x + .5, 14.9, PLAT + 1.3, '44602c')
+        if kind == 2:                                                                         # Railing around the stairs down.
+            for x in (5.3, 8.5, 11.7, 14.9): box(x - .12, 15.3, PLAT, x + .12, 15.55, PLAT + 1.0, 'a8a8a8')
+            a.bar((5.3, 15.4, PLAT + 1.05), (15, 15.4, PLAT + 1.05), .28, c('c0c0c0')); a.bar((5.3, 12.9, PLAT + 1.05), (5.3, 15.4, PLAT + 1.05), .28, c('c0c0c0') * .8)
+            box(5.1, 12.8, PLAT, 5.5, 13.1, PLAT + 1.0, 'a8a8a8')
+        if level == 3 and not middle:                                                         # Doors of glass along the edge.
+            for x in range(0, 16, 4): box(x, 11.8, PLAT, x + .4, 12.1, PLAT + 1.3, '788898')
+            a.bar((0, 11.95, PLAT + 1.4), (16, 11.95, PLAT + 1.4), .3, c('90a4b4'))
+    return sc.images(outline=False)
+
+
+def metro_portal(sc, box, mottle, flip, level, wall, low, cap, h):
+    """The wall across the end of a station with the dark mouth of the tunnel; the track runs through it."""
+    lit = 1.0 if flip else .60; top = h if level else 5.0; r = 2.9
+    def face(l, ax):
+        if ax == 'z': return np.tile(cap * .9, (len(l), 1))
+        y, z = l[:, 1], l[:, 2]; cc = np.tile(wall * .9, (len(l), 1)) * mottle(l, 11, .16)
+        if level in (0, 2): cc[(z % .9) < .18] *= .84
+        v = np.abs(y - 8); arch = lambda q: (v < q) & (z < 2.2 + np.sqrt(np.maximum(0, q ** 2 - v ** 2)) * .8)
+        cc[arch(r + .7)] = cap * .85; hole = arch(r); cc[hole] = c('0c0c0c') / lit
+        cc[hole & (z < .5)] = c('241c14') / lit
+        cc[(np.abs(v - r - 1.4) < .3) & (np.abs(z - 3.3) < .35)] = c('b03828') / lit             # Signal lamps beside it.
+        cc[z > top - .4] = cap
+        return cc * lit
+    box(-.1, 0, 0, .35, 16, top, face)
     return sc.images(outline=False)
 
 
 def escalator(a, level, h, shade):
-    """Moving stairs that rise along the wall to a lit passage: one flight, two at an interchange and a megahub."""
-    top = h - 1.9; xb, xt = 14.2, 4.6
-    lanes = [(1.3, 3.5)] if level == 1 else [(.9, 2.3), (2.8, 4.2)]
-    body = {1: '5c646c', 2: '5c4630', 3: '3c4c64'}[level]; lit = .62 if a.flip else 1.0
+    """Stairs that rise along the wall to a lit passage; moving ones from the second level, two flights from the third."""
+    top = h - (1.6 if level == 0 else 1.9); xb, xt = 14.2, 4.6
+    lanes = [(1.2, 3.3)] if level < 2 else [(.9, 2.2), (2.5, 3.6)]
+    body = {0: '6c6454', 1: '5c646c', 2: '5c4630', 3: '3c4c64'}[level]; lit = .62 if a.flip else 1.0
     ya, yb = lanes[0][0] - .25, lanes[-1][1] + .25
     a.box(1.2, ya, PLAT, xt, yb, top, shade(body), light=False)                               # Landing with the way out.
     a.quad([(xb, yb, PLAT), (xt, yb, PLAT), (xt, yb, top)], c(body) * lit, nrm=(0, 1, 0))
+    a.quad([(xb, yb + .02, PLAT), (xt, yb + .02, top - .5), (xt, yb + .02, top)], c(body) * lit * 1.35, nrm=(0, 1, 0))
+    light, dark = ('a09c90', '605c50') if level == 0 else ('8c9094', '4c5054')
     for y0, y1 in lanes:
         a.quad([(xb, y0, PLAT + .05), (xb, y1, PLAT + .05), (xt, y1, top), (xt, y0, top)],
-               lambda l, ax: np.where(((l[:, 0] % 1.0) < .5)[:, None], c('4c5054'), c('8c9094')))
+               lambda l, ax: np.where(((l[:, 0] % (1.4 if level == 0 else 1.0)) < .5)[:, None], c(dark), c(light)))
     for y in [ya] + ([(ya + yb) / 2] if len(lanes) == 2 else []) + [yb]:
-        a.bar((xb, y, PLAT + .7), (xt, y, top + .7), .3, c('24262a'))
-    a.box(1.8, .7, top, xt - .6, .9, h - .5, lambda l, ax: np.tile(c('d0a860'), (len(l), 1)), light=False)
-    a.box(xb, ya, PLAT, xb + .4, yb, PLAT + .5, shade('a8a8a8'), light=False)
+        a.bar((xb, y, PLAT + .7), (xt, y, top + .7), .3, c('24262a') if level else c('8c8878'))
+    a.box(1.4, .7, top, xt - .4, .9, h - .4, lambda l, ax: np.tile(c('d0a860'), (len(l), 1)), light=False)
+    a.box(1.2, yb - .15, top, 1.5, yb + .1, top + .8, shade('a8a8a8'), light=False)
+    a.bar((1.3, yb, top + .8), (xt, yb, top + .8), .25, c('a8a8a8') * lit)
+    if level: a.box(xb, ya, PLAT, xb + .4, yb, PLAT + .5, shade('a8a8a8'), light=False)
 
 
 # ------------------------------------------------------------------------------------------------- elevated beam
@@ -1273,9 +1329,9 @@ def rock_paint(kind):
             cc = c('94733f') * noise(k, l, .5, .16)[:, None]; q = np.abs((l[:, 0] + .8 * np.sin(l[:, 1] * .785)) % 4 - 2) < .28; cc[q] *= .82
             return cc
         if kind == 'granite':
-            cc = pick('7d7b80', '96949a', '6b6a72', '88807e') * g[:, None]; cc[side < -1.2] *= 1.18; cc[far - near < .45] = c('2c2b31'); return cc
+            cc = pick('67666b', '77757b', '5b5a61', '706b69') * g[:, None]; cc[side < -1.2] *= 1.12; cc[far - near < .4] = c('3c3b41'); return cc
         if kind == 'magma':
-            cc = c('2b1a18') * g[:, None]; e = far - near; cc[e < 1.5] = c('a02a10'); cc[e < 1.0] = c('ee6a14'); cc[e < .45] = c('ffd84a'); return cc
+            cc = c('2b1a18') * g[:, None]; e = far - near; cc[e < 1.1] = c('5c2014'); cc[e < .7] = c('a83c14'); cc[e < .32] = c('e88c28'); return cc
         if kind == 'water':
             cc = c('1c3a5c') * noise(3, l, 1, .16)[:, None]
             u, v = l[:, 0] + l[:, 1], l[:, 0] - l[:, 1]; w = (u + .7 * np.sin(v * np.pi / 4)) % 4; far = np.sin(v * np.pi / 8 + np.floor(u / 4) % 2 * np.pi)
@@ -1851,7 +1907,7 @@ def jobs():
     yield 'metro/entrance_escalators', lambda: metro_pavilion_glass(False)
     yield 'metro/entrance_megahub', lambda: metro_pavilion_glass(True)
     yield 'city/landmark_tower', tv_tower
-    for i in range(48): yield f'metro/platform_{i}', lambda i=i: metro_platform(i // 24 == 1, i // 6 % 4, i % 6)
+    for i in range(80): yield f'metro/platform_{i}', lambda i=i: metro_platform(i // 40 == 1, i // 10 % 4, i % 10)
     for i, d in enumerate(('NE', 'SE', 'SW', 'NW')): yield f'metro/portal_{i}', lambda d=d: portal(d)
     for i, k in enumerate(BEAMS): yield f'transport/beam_{i}', lambda k=k: beam(k)
     for i in range(3): yield f'transport/pillar_{i}', lambda i=i: pillar()[i]

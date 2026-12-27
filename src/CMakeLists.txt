@@ -306,6 +306,10 @@ add_files(
     metro_town.cpp
     metro_town.h
     metro_town_gui.cpp
+    metro_people.cpp
+    metro_people.h
+    metro_places.cpp
+    metro_places.h
     metro_traffic.cpp
     metro_traffic.h
     metro_elevated.cpp

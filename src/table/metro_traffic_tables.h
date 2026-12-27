@@ -19,16 +19,13 @@ static constexpr uint32_t METRO_CARS_POPULATION_PER_CAR = 60;   ///< One car per
 static constexpr uint METRO_CARS_COVERAGE_CUT_PERCENT = 70;     ///< Good transport (all passengers carried) cuts the cars by this much.
 static constexpr uint METRO_CARS_MAX_PER_TOWN = 120;            ///< Most cars of a town.
 static constexpr uint METRO_CARS_MAX_TOTAL = 600;               ///< Most cars simulated at once (performance).
-static constexpr uint METRO_CARS_SPAWN_PER_TICK = 2;            ///< Cars spawned per tick at most.
-static constexpr uint METRO_CARS_MAX_TILES = 40;                ///< A car disappears after this many tiles without reaching its target.
+static constexpr uint METRO_CARS_SPAWN_PER_TICK = 4;            ///< Cars that set out at once at most, see METRO_CARS_SPAWN_TICKS.
 static constexpr uint METRO_CARS_ADVANCE_PER_PIXEL = 192;       ///< Speed units (0.5 km/h) accumulated per pixel, as for road vehicles along a road.
 static constexpr uint METRO_CARS_FALLBACK_SPEED = 112;          ///< Speed when no bus is available (56 km/h).
-static constexpr uint32_t METRO_CARS_ACCELERATION = 28000;     ///< Gain per tick (1/256 speed units) is this by the speed, as a bus of 250 hp and 12 t.
-static constexpr uint32_t METRO_CARS_MAX_ACCELERATION = 384;   ///< Largest gain per tick.
+static constexpr uint32_t METRO_CARS_ACCELERATION = 90000;     ///< Gain per tick (1/256 speed units) is this by the speed: a car is quicker than a bus.
+static constexpr uint32_t METRO_CARS_MAX_ACCELERATION = 1400;   ///< Largest gain per tick.
 static constexpr uint METRO_CARS_QUEUE_SPEED = 40;             ///< Speed units left while waiting at the edge of a tile.
-static constexpr uint METRO_CARS_MAX_WAIT = 16;                ///< A car waits at most one to two times this many pixels of driving, then goes on.
 static constexpr int METRO_CARS_LANE_OFFSET = 3;                ///< Distance of the lane from the middle of the road, in pixels.
-static constexpr uint METRO_CARS_TILE_CAPACITY = 2;             ///< Cars on one road tile and lane before the next has to wait.
 static constexpr uint METRO_CARS_VIEW_MARGIN_TILES = 8;         ///< Cars are simulated in the viewports plus this margin.
 
 /* Congestion: slows the player's road vehicles on town roads of active towns. */
@@ -57,22 +54,50 @@ static const MetroCarSprite _metro_car_sprites[] = {
 /** Colours of the cars (recolour palettes of the companies). */
 static constexpr uint METRO_CAR_COLOUR_COUNT = 16;
 
+/* Collisions of the cars: every quarter of a road tile holds one car, see metro_traffic.cpp. */
+static constexpr uint METRO_CARS_MIN_TILES = 4;                 ///< Shorter ways are walked.
+static constexpr uint METRO_CARS_ROAD_SHARE_PERCENT = 45;       ///< At most this many cars per 100 road tiles of the town.
+static constexpr uint METRO_CARS_SPAWN_TICKS = 16;              ///< New cars set out this often.
+static constexpr uint METRO_CARS_STUCK_TICKS = 600;             ///< A car that cannot go on for so long parks (disappears).
+static constexpr uint METRO_CARS_BRAKE_PER_PIXEL = 14;          ///< Speed units a car may have for each pixel left to the place where it has to stop.
+static constexpr int METRO_CARS_TURN_SMOOTHING = 3;             ///< Pixels before and after a corner that are rounded.
+
+/* Places of a town. */
+static constexpr uint METRO_PLACES_REFRESH_TICKS = 2048;        ///< The places of a town are looked up this often.
+static constexpr uint METRO_PLACES_FIELD_TICKS = 8192;          ///< The distances around a popular place are worked out this often.
+static constexpr uint METRO_PLACES_FORGET_TICKS = 16384;        ///< What is not used for so long is forgotten.
+static constexpr uint METRO_PLACES_FIELD_MAX_TILES = 4000;      ///< Roads around a popular place at most.
+static constexpr uint METRO_PLACES_GOODS_WEIGHT = 12;           ///< Popularity per eighth of accepted goods.
+static constexpr uint METRO_PLACES_SIGHT_POPULATION = 5;        ///< Houses with so few people are parks and statues.
+static constexpr uint METRO_PLACES_SIGHT_WEIGHT = 40;
+static constexpr uint METRO_PLACES_LANDMARK_WEIGHT = 200;
+static constexpr uint METRO_PLACES_STADIUM_WEIGHT = 80;
+static constexpr uint METRO_PLACES_STATION_WEIGHT = 40;
+static constexpr uint METRO_PLACES_STATION_MAX_WEIGHT = 400;
+
+/* People in the metro. */
+static constexpr uint METRO_PEOPLE_METRO_PERCENT = 55;          ///< Share of the trips made by metro where there is a line.
+static constexpr uint METRO_PEOPLE_ENTRANCE_RADIUS = 14;        ///< People come to an entrance from within this many tiles.
+static constexpr uint METRO_PEOPLE_LINES_TICKS = 512;           ///< The lines of the metro are looked up this often.
+static constexpr uint METRO_PEOPLE_TRAIN_SCAN_TICKS = 8;        ///< Trains at the platforms are looked for this often.
+static constexpr uint METRO_PEOPLE_STROLL_ONE_IN = 40;          ///< Somebody who waits walks up and down in one of so many looks for the train.
+static constexpr uint METRO_PEOPLE_MAX_WAIT_STEPS = 3000;       ///< Then a passenger gives up and goes home.
+static constexpr uint METRO_PEOPLE_MAX_RIDE_STEPS = 6000;
+static constexpr uint METRO_PEOPLE_WAITING_PER_PERSON = 6;      ///< Passengers waiting at a station on screen per person on its platforms.
+static constexpr uint METRO_PEOPLE_MIN_AT_STATION = 3;
+static constexpr uint METRO_PEOPLE_MAX_PER_PLATFORM_TILE = 4;
+static constexpr uint METRO_PEOPLE_MAX_TOTAL = 600;             ///< People on the streets, at the platforms and in the trains.
+
 /* Pedestrians: visual only, not saved, drawn only at a close zoom. */
 static constexpr uint32_t METRO_PEDESTRIANS_POPULATION_PER_PERSON = 80; ///< One pedestrian per this many residents.
 static constexpr uint METRO_PEDESTRIANS_FLOW_PER_PERSON = 40;           ///< One more per this many passengers of the town's stations last month.
 static constexpr uint METRO_PEDESTRIANS_MAX_PER_TOWN = 60;
-static constexpr uint METRO_PEDESTRIANS_MAX_TOTAL = 400;
-static constexpr uint METRO_PEDESTRIANS_RIDE_STEPS = 60; ///< Typical steps between diving into a metro entrance and coming out of another.
-static constexpr uint METRO_PEDESTRIANS_STATION_RADIUS = 8;    ///< Pedestrians walk to stations within this many tiles.
 static constexpr uint METRO_PEDESTRIANS_STEP_TICKS = 4;        ///< Ticks per pixel of walking.
 static constexpr int METRO_PEDESTRIANS_SIDEWALK_OFFSET = 6;    ///< Distance of the sidewalk from the middle of the road, in pixels.
-static constexpr uint METRO_PEDESTRIANS_MAX_STEPS = 400;       ///< A pedestrian disappears after this many pixels.
-static constexpr uint METRO_PEDESTRIANS_SPAWN_PER_STEP = 1;    ///< Pedestrians spawned per town and walking step at most.
 
 /* Stadium on match day (only the day of the match): more cars, jams and a crowd around the stadium. */
 static constexpr uint METRO_MATCH_AREA_TILES = 5;               ///< Jams and the crowd within this many tiles of the stadium.
 static constexpr uint METRO_MATCH_TO_STADIUM_PERCENT = 50;      ///< Share of the town's cars and pedestrians driving to or from the stadium.
-static constexpr uint METRO_MATCH_SPAWN_PER_STEP = 4;           ///< Pedestrians spawned per walking step while a crowd gathers.
 
 /** Effect of a match on the town traffic, indexed by #MetroMatchLevel. */
 struct MetroMatchTrafficSpec {

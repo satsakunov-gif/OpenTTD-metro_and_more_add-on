@@ -24,7 +24,7 @@ struct MetroWalkerChoice {
 	bool umbrella;
 };
 
-MetroWalkerChoice MetroWalkerChoose(TileIndex tile, uint32_t id, uint8_t colour);
+MetroWalkerChoice MetroWalkerChoose(TileIndex tile, uint32_t id, uint8_t colour, bool indoors = false);
 bool MetroWalkerDraw(uint index, std::vector<uint8_t> &pixels, uint &width, uint &height);
 void MetroWalkersResetPalette();
 uint MetroWalkersDump(const std::string &dir);

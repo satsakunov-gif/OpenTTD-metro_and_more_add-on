@@ -1301,7 +1301,7 @@ static void ChangeTileOwner_Object(TileIndex tile, Owner old_owner, Owner new_ow
 	bool do_clear = false;
 
 	ObjectType type = GetObjectType(tile);
-	if ((type == OBJECT_OWNED_LAND || type >= NEW_OBJECT_OFFSET || IsMetroServiceObject(type) || IsMetroEntranceObject(type)) && new_owner != INVALID_OWNER) {
+	if ((type == OBJECT_OWNED_LAND || type >= NEW_OBJECT_OFFSET || IsMetroServiceObject(type) || IsMetroPowerObject(type) || IsMetroEntranceObject(type)) && new_owner != INVALID_OWNER) {
 		SetTileOwner(tile, new_owner);
 		if (GetWaterClass(tile) == WaterClass::Canal) {
 			Company::Get(old_owner)->infrastructure.water--;

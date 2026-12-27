@@ -82,6 +82,7 @@ void MetroPowerReset();
 void MetroPowerAfterLoad();
 void MetroPowerThinOutLines();
 void MetroPowerMarkDirty();
+void MetroPowerChangeOwner(Owner old_owner, Owner new_owner);
 
 /* Buildings. */
 bool IsMetroPowerObject(ObjectType type);

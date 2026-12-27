@@ -157,7 +157,7 @@ bool MetroWalkerDraw(uint index, std::vector<uint8_t> &pixels, uint &width, uint
 }
 
 /** Look of a pedestrian by the date, the place and its number. */
-MetroWalkerChoice MetroWalkerChoose(TileIndex tile, uint32_t id, uint8_t colour)
+MetroWalkerChoice MetroWalkerChoose(TileIndex tile, uint32_t id, uint8_t colour, bool indoors)
 {
 	int year = CalTime::CurYear().base();
 	uint month = CalTime::CurMonth();
@@ -173,7 +173,7 @@ MetroWalkerChoice MetroWalkerChoose(TileIndex tile, uint32_t id, uint8_t colour)
 	bool winter = (climate == LandscapeType::Arctic && GetTileZ(tile) > GetSnowLine()) ||
 			(climate == LandscapeType::Temperate && (month == 11 || month <= 1));
 	if (winter) style = MetroWalkerStyle::Winter;
-	bool rainy = !winter && ((climate == LandscapeType::Temperate && (month == 2 || month == 3 || month == 9 || month == 10)) ||
+	bool rainy = !indoors && !winter && ((climate == LandscapeType::Temperate && (month == 2 || month == 3 || month == 9 || month == 10)) ||
 			(climate == LandscapeType::Tropic && GetTropicZone(tile) == TropicZone::Rainforest));
 
 	/* Mix the number so neighbours differ in body, skin and umbrella. */

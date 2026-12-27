@@ -2525,6 +2525,11 @@ STR_METRO_ROCK_GOLD                                             :Золото
 STR_METRO_ROCK_DIAMONDS                                         :Алмазы
 STR_METRO_ROCK_MAGMA                                            :Магма
 STR_METRO_ROCK_TOOLTIP                                          :{BLACK}{STRING}: копать стоит {NUM}% от обычного ({CURRENCY_LONG} за кусок пути)
+STR_METRO_PERSON_HOME                                           :дом: {RAW_STRING}, {RAW_STRING}
+STR_METRO_PERSON_BUILDING                                       :{RAW_STRING}, {RAW_STRING}
+STR_METRO_PERSON_SIGHT                                          :достопримечательность
+STR_METRO_PERSON_TOOLTIP                                        :{BLACK}Откуда: {RAW_STRING}{}Куда: {RAW_STRING}
+STR_METRO_PERSON_TOOLTIP_METRO                                  :{BLACK}Откуда: {RAW_STRING}{}Куда: {RAW_STRING}{}На метро: {RAW_STRING} - {RAW_STRING}
 STR_METRO_UNDERGROUND_ROW_LAYER                                 :Слой: {STRING} (щёлкните, чтобы сменить)
 STR_METRO_UNDERGROUND_ROW_LAYER_CLOSED                          :Слой: {STRING} — откроется в {NUM} (щёлкните, чтобы сменить)
 STR_METRO_UNDERGROUND_ROW_LINE                                  :Путь, протянуть в любую сторону ({CURRENCY_LONG} за кусок)

@@ -143,6 +143,7 @@
 
 #include "metro_city.h"
 #include "metro_power.h"
+#include "metro_people.h"
 #include "metro_traffic.h"
 #include "metro_underground.h"
 #include "error.h"
@@ -2060,6 +2061,7 @@ static void ViewportAddLandscape()
 						_vd.last_foundation_child[FoundationPart::Halftile] = NO_CHILD_STORE;
 						std::tie(_cur_ti.tileh, _cur_ti.z) = GetTilePixelSlope(_cur_ti.tile);
 						MetroUndergroundDrawTile(&_cur_ti);
+						MetroPeopleDrawTile(&_cur_ti);
 					}
 					if (_metro_underground_view) DrawTileSelection(&_cur_ti); // Metro mod: over the earth of the layer.
 					MetroStationsDrawTile(&_cur_ti);

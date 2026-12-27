@@ -322,7 +322,9 @@ void ShowTooltipForTile(Window *w, const TileIndex tile)
 	extern void ShowDepotTooltip(Window *w, const TileIndex tile);
 	extern void ShowIndustryTooltip(Window *w, const TileIndex tile);
 	extern bool MetroShowUndergroundTooltip(Window *w, TileIndex tile);
+	extern bool MetroPeopleShowTooltip(Window *w, TileIndex tile);
 
+	if (MetroPeopleShowTooltip(w, tile)) return; // Metro mod: where somebody goes.
 	if (MetroShowUndergroundTooltip(w, tile)) return; // Metro mod: the rock of the layer.
 
 	switch (GetTileType(tile)) {

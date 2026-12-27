@@ -32,6 +32,7 @@
 #include "date_func.h"
 #include "economy_func.h"
 #include "industry.h"
+#include "industry_cmd.h"
 #include "industry_map.h"
 #include "landscape_cmd.h"
 #include "news_func.h"
@@ -794,6 +795,24 @@ void MetroPowerMarkDirty()
 	_topology_dirty = true;
 }
 
+/** The lines of a company go to the one that has bought it, or away. */
+void MetroPowerChangeOwner(Owner old_owner, Owner new_owner)
+{
+	MetroPowerMarkDirty();
+	_metro_power_companies.erase(old_owner.base());
+	for (auto it = _metro_power_lines.begin(); it != _metro_power_lines.end();) {
+		if (LineOwner(it->second) != old_owner.base()) {
+			++it;
+		} else if (new_owner == INVALID_OWNER) {
+			MarkTileDirtyByTile(TileIndex{it->first});
+			it = _metro_power_lines.erase(it);
+		} else {
+			it->second = static_cast<uint8_t>((it->second & ~METRO_POWER_LINE_OWNER_MASK) | new_owner.base());
+			++it;
+		}
+	}
+}
+
 /** Find the networks: flood fill over the lines, grid buildings and power stations touching each other. */
 static void RebuildNetworks()
 {
@@ -1033,7 +1052,8 @@ static void UpdatePower()
 		free_power.emplace_back(front, free);
 	}
 
-	/* Feed the consumers of each network by priority. */
+	/* Feed the consumers of each network by priority. A power station may feed several networks, or none any more. */
+	for (MetroPowerPlantState &state : _metro_power_plants) state.used_kw = 0;
 	uint32_t year = CalTime::CurYear().base();
 	for (size_t n = 0; n < _networks.size(); n++) {
 		PowerNetwork &net = _networks[n];
@@ -1066,7 +1086,7 @@ static void UpdatePower()
 
 		/* The load of the plants decides the fuel they burn. */
 		auto set_used = [&](MetroPowerPlantState &state, uint32_t capacity) {
-			state.used_kw = net.capacity_kw == 0 ? 0 : static_cast<uint32_t>(static_cast<uint64_t>(net.supplied_kw) * capacity / net.capacity_kw);
+			state.used_kw += net.capacity_kw == 0 ? 0 : static_cast<uint32_t>(static_cast<uint64_t>(net.supplied_kw) * capacity / net.capacity_kw);
 		};
 		for (uint32_t object : net.plants) {
 			MetroPowerPlantState &state = GetObjectPlantState(Object::Get(object));
@@ -1599,6 +1619,8 @@ static void RunPowerSelfTest()
 	}
 	Backup<CompanyID> cur_company(_current_company, company, FILE_LINE);
 	const bool old_priority = IsTracksFirst(company);
+	const Money old_money = Company::Get(company)->money;
+	Company::Get(company)->money = std::max<Money>(old_money, 1000000000);
 
 	uint passed = 0;
 	uint failed = 0;
@@ -1776,6 +1798,81 @@ static void RunPowerSelfTest()
 		clear();
 	}
 
+	/* A coal power station that feeds two networks. */
+	IndustryType coal_station = IT_INVALID;
+	for (IndustryType type = 0; type < NEW_INDUSTRYOFFSET; type++) {
+		if (type == METRO_VANILLA_POWER_STATION && GetIndustrySpec(type)->enabled) coal_station = type;
+	}
+	if (coal_station != IT_INVALID) {
+		IConsolePrint(CC_DEFAULT, "--- coal power station");
+		CommandCost ret = Command<Commands::BuildIndustry>::Do(exec, at(7, 7), coal_station, 0, true, 1);
+		/* Its layout may leave the corner free: look for a row of its own tiles. */
+		TileIndex found = INVALID_TILE;
+		for (TileIndex t : square) {
+			if (found == INVALID_TILE && IsTileType(t, TileType::Industry)) found = t;
+		}
+		if (found == INVALID_TILE) {
+			IConsolePrint(CC_DEFAULT, "  left out{}{}", ret.Failed() ? ": " : "", ret.Failed() ? GetString(ret.GetErrorMessage()) : std::string{});
+		} else {
+			const Industry *ind = Industry::GetByTile(found);
+			const uint32_t id = ind->index.base();
+			const int row = TileY(found) - TileY(origin);
+			auto state = [&]() -> MetroPowerPlantState & { return GetIndustryPlantState(Industry::Get(id)); };
+			const int x = TileX(ind->location.tile) - TileX(origin), y = TileY(ind->location.tile) - TileY(origin);
+			auto is_station = [&](int cx, int cy) { return IsTileType(at(cx, cy), TileType::Industry); };
+			int west = TileX(found) - TileX(origin), east = west;
+			while (is_station(west - 1, row)) west--;
+			while (is_station(east + 1, row)) east++;
+			check(fmt::format("station at {}, {}", x, y), west > 3 && east < SIZE - 4);
+			for (int side : {0, 1}) {
+				int sub = side == 0 ? 0 : SIZE - 1;
+				check(side == 0 ? "network on the left" : "network on the right", build(MetroPowerBuilding::Substation, at(sub, row)) && build(MetroPowerBuilding::VentShaft, at(sub, row + 2)) &&
+						(side == 0 ? line(at(1, row), at(west - 1, row)) : line(at(east + 1, row), at(SIZE - 2, row))));
+			}
+			const TileIndex left = at(0, row), right = at(SIZE - 1, row);
+			check("  they stay apart", (UpdatePower(), GetNetworkAt(left) >= 0 && GetNetworkAt(right) >= 0 && (GetNetworkAt(left) == GetNetworkAt(right) || _industry_networks[id] == 2)));
+			check("  no coal, no power", net_of(left)->capacity_kw == 0 && state().used_kw == 0);
+			state().fuel = 100;
+			state().output = 1000;
+			UpdatePower();
+			const uint networks = _industry_networks[id];
+			check("  coal: each gets its share", net_of(left)->capacity_kw == METRO_POWER_COAL_STATION_KW / networks && net_of(right)->capacity_kw == METRO_POWER_COAL_STATION_KW / networks);
+			check(fmt::format("  coal is burnt for both ({} kW)", state().used_kw), IsInsideMM(state().used_kw, 798, 801));
+			line(at(SIZE - 2, row), at(east + 1, row), true);
+			UpdatePower();
+			check(fmt::format("  the right one is cut off ({} kW)", state().used_kw), IsInsideMM(state().used_kw, 399, 401) && net_of(left)->capacity_kw == METRO_POWER_COAL_STATION_KW);
+			line(at(west - 1, row), at(1, row), true);
+			UpdatePower();
+			check("  nobody left: no coal is burnt", state().used_kw == 0);
+			const uint32_t before = state().fuel;
+			for (int i = 0; i < 60; i++) UpdatePlantsDaily();
+			check("  the stock stays", state().fuel == before);
+			line(at(1, row), at(west - 1, row));
+			UpdatePower();
+			check("  joined again", net_of(left)->capacity_kw == METRO_POWER_COAL_STATION_KW);
+			delete Industry::Get(id);
+			UpdatePower();
+			check("  the station is closed: no power, no crash", net_of(left)->capacity_kw == 0 && FindPlantState(1, id) != nullptr);
+			UpdatePlantsDaily();
+			check("  its state is forgotten", FindPlantState(1, id) == nullptr);
+			clear();
+		}
+	}
+
+	/* The company is bought by another one. */
+	for (const Company *other : Company::Iterate()) {
+		if (other->index == company || std::ranges::any_of(_metro_power_lines, [&](const auto &l) { return LineOwner(l.second) == other->index.base(); })) continue;
+		IConsolePrint(CC_DEFAULT, "--- sale of the company");
+		line(at(1, 1), at(9, 1));
+		const std::map<uint32_t, uint8_t> kept = _metro_power_lines;
+		MetroPowerChangeOwner(company, other->index);
+		check("the lines belong to the buyer", LineOwner(_metro_power_lines[at(1, 1).base()]) == other->index.base() && GetSpanLength(at(1, 1), Axis::X, 1, other->index.base()) > 0);
+		MetroPowerChangeOwner(other->index, company);
+		check("  and back", _metro_power_lines == kept);
+		clear();
+		break;
+	}
+
 	IConsolePrint(CC_DEFAULT, "--- random lines");
 	uint32_t seed = 12345;
 	auto rnd = [&](uint n) {
@@ -1829,6 +1926,7 @@ static void RunPowerSelfTest()
 	check(fmt::format("no pylon on a building ({} bad)", bad_pylon), bad_pylon == 0);
 
 	Command<Commands::MetroSetPowerPriority>::Do(exec, old_priority);
+	Company::Get(company)->money = old_money;
 	cur_company.Restore();
 	UpdatePower();
 	IConsolePrint(failed == 0 ? CC_INFO : CC_ERROR, "Power self test: {} passed, {} failed.", passed, failed);

@@ -12,6 +12,7 @@
 #include "misc/history_func.hpp"
 #include "clear_map.h"
 #include "industry.h"
+#include "metro_power.h"
 #include "station_base.h"
 #include "landscape.h"
 #include "landscape_cmd.h"
@@ -147,6 +148,7 @@ const IndustryTileSpec *GetIndustryTileSpec(IndustryGfx gfx)
 Industry::~Industry()
 {
 	if (CleaningPool()) return;
+	MetroPowerMarkDirty(); // Metro mod: a power station may leave the grid.
 
 	/* Industry can also be destroyed when not fully initialized.
 	 * This means that we do not have to clear tiles either.

@@ -16,15 +16,20 @@
 #include <vector>
 
 #include <span>
+#include <unordered_map>
 #include <string_view>
 
 struct TileInfo;
 struct RoadVehicle;
+struct Town;
 
 void MetroTrafficReset();
 void MetroTrafficDrawTile(const TileInfo *ti);
 int MetroTrafficAdjustRoadVehicleSpeed(const RoadVehicle *v, int max_speed);
 uint MetroTrafficGetJamPercent(TileIndex tile);
+const std::unordered_map<uint16_t, bool> &MetroTownsInView();
+uint MetroTownMatchCrowd(const Town *t);
+uint32_t MetroNextActorID();
 
 /** A private car or pedestrian, for the cinema camera. */
 struct MetroTrafficActor {

@@ -43,6 +43,19 @@ struct MetroExtraEntrance {
 extern std::map<uint16_t, uint8_t> _metro_station_levels;              ///< Underground station -> level (absent = basic).
 extern std::map<uint32_t, MetroExtraEntrance> _metro_extra_entrances;  ///< Tile -> sidewalk or basement entrance.
 
+/** A platform track under the ground: a row of tiles. */
+struct MetroPlatform {
+	TileIndex start = INVALID_TILE; ///< Northern end.
+	Axis axis = Axis::X;
+	uint8_t layer = 0;
+	uint8_t length = 0;             ///< In tiles.
+
+	/** The stairs: in the middle, on long platforms on every fourth tile. */
+	inline bool HasStairs(uint i) const { return i % 4 == std::min<uint>(this->length / 2, 2); }
+};
+
+bool MetroGetPlatformAt(TileIndex tile, MetroPlatform &platform);
+Owner GetMetroEntranceOwner(TileIndex tile);
 void MetroStationsReset();
 uint8_t GetMetroStationLevel(StationID station);
 uint8_t MetroEntranceStationLevel(TileIndex entrance);

@@ -2844,6 +2844,11 @@ STR_METRO_ROCK_GOLD                                             :Gold
 STR_METRO_ROCK_DIAMONDS                                         :Diamonds
 STR_METRO_ROCK_MAGMA                                            :Magma
 STR_METRO_ROCK_TOOLTIP                                          :{BLACK}{STRING}: digging costs {NUM}% ({CURRENCY_LONG} per piece of track)
+STR_METRO_PERSON_HOME                                           :home, {RAW_STRING} in {RAW_STRING}
+STR_METRO_PERSON_BUILDING                                       :{RAW_STRING} in {RAW_STRING}
+STR_METRO_PERSON_SIGHT                                          :a sight
+STR_METRO_PERSON_TOOLTIP                                        :{BLACK}From: {RAW_STRING}{}To: {RAW_STRING}
+STR_METRO_PERSON_TOOLTIP_METRO                                  :{BLACK}From: {RAW_STRING}{}To: {RAW_STRING}{}By metro: {RAW_STRING} - {RAW_STRING}
 STR_METRO_UNDERGROUND_ROW_LAYER                                 :Layer: {STRING} (click to switch)
 STR_METRO_UNDERGROUND_ROW_LAYER_CLOSED                          :Layer: {STRING} - opens in {NUM} (click to switch)
 STR_METRO_UNDERGROUND_ROW_LINE                                  :Track, drag in any direction ({CURRENCY_LONG} per piece)
