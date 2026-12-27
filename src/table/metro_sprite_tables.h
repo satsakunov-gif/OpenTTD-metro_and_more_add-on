@@ -118,9 +118,10 @@ static const MetroSpriteSpec _metro_sprite_specs[] = {
 	{ "transport", "icon_elev_raise", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
 	{ "transport", "icon_elev_lower", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
 	{ "transport", "icon_elev_span", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
+	{ "transport", "icon_elev_level", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
+	{ "transport", "icon_elev_area", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
 	{ "metro", "icon_view", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
 	{ "metro", "icon_line", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
-	{ "metro", "icon_corner", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
 	{ "metro", "icon_incline", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
 	{ "metro", "icon_platform", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
 	{ "metro", "icon_depot", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
@@ -129,6 +130,7 @@ static const MetroSpriteSpec _metro_sprite_specs[] = {
 	{ "metro", "icon_sidewalk", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
 	{ "metro", "icon_upgrade", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
 	{ "metro", "icon_mall", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
+	{ "metro", "icon_remove", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
 };
 static_assert(std::size(_metro_sprite_specs) == to_underlying(MetroSpriteId::End));
 

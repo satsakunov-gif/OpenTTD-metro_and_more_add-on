@@ -43,6 +43,8 @@ enum MetroPowerToolbarWidgets : WidgetID {
 	WID_MPT_LINE_REMOVE,    ///< Remove a power line.
 	WID_MPT_BUILDING_FIRST, ///< First building (substation); the others follow.
 	WID_MPT_BUILDING_LAST = WID_MPT_BUILDING_FIRST + METRO_POWER_BUILDING_COUNT - 1,
+	WID_MPT_HELP,           ///< Unfold the descriptions.
+	WID_MPT_INFO_SEL,       ///< Shows the descriptions.
 	WID_MPT_INFO,           ///< The chosen tool: price, power, year; and the hint.
 };
 
@@ -62,8 +64,8 @@ static std::unique_ptr<NWidgetBase> MakeMetroPowerButtons()
 	auto hor = std::make_unique<NWidgetHorizontal>();
 	auto add = [&](WidgetID widget, SpriteID sprite, StringID tip) {
 		auto leaf = std::make_unique<NWidgetLeaf>(WWT_IMGBTN, Colours::DarkGreen, widget, WidgetData{.sprite = sprite}, tip);
-		leaf->SetMinimalSize(22, 22);
-		leaf->SetFill(0, 1);
+		leaf->SetToolbarMinimalSize(1);
+		leaf->SetFill(1, 1);
 		hor->Add(std::move(leaf));
 	};
 	/* Own icons from PNG files where they exist (stage 10.1), else vanilla. */
@@ -72,10 +74,6 @@ static std::unique_ptr<NWidgetBase> MakeMetroPowerButtons()
 	for (uint i = 0; i < METRO_POWER_BUILDING_COUNT; i++) {
 		add(WID_MPT_BUILDING_FIRST + i, MetroPowerToolSprite(WID_MPT_BUILDING_FIRST + i), STR_METRO_POWER_TOOLTIP_BUILDING);
 	}
-	auto filler = std::make_unique<NWidgetBackground>(WWT_PANEL, Colours::DarkGreen, -1);
-	filler->SetFill(1, 1);
-	filler->SetResize(1, 0);
-	hor->Add(std::move(filler));
 	return hor;
 }
 
@@ -87,8 +85,13 @@ static constexpr std::initializer_list<NWidgetPart> _nested_metro_power_toolbar_
 		NWidget(WWT_STICKYBOX, Colours::DarkGreen),
 	EndContainer(),
 	NWidgetFunction(MakeMetroPowerButtons),
-	NWidget(WWT_PANEL, Colours::DarkGreen, WID_MPT_INFO), SetMinimalSize(340, 0), SetFill(1, 1), SetResize(1, 0), EndContainer(),
+	NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_MPT_HELP), SetFill(1, 0), SetStringTip(STR_METRO_LEVEL_HELP_BUTTON, STR_METRO_LEVEL_HELP_BUTTON_TOOLTIP),
+	NWidget(NWID_SELECTION, Colours::Invalid, WID_MPT_INFO_SEL),
+		NWidget(WWT_PANEL, Colours::DarkGreen, WID_MPT_INFO), SetMinimalSize(340, 0), SetFill(1, 1), EndContainer(),
+	EndContainer(),
 };
+
+static bool _metro_power_help_open = false; ///< The descriptions of the tools are unfolded.
 
 /** Construction of the grid: click a tool button, then the map. */
 struct MetroPowerToolbarWindow : Window {
@@ -96,8 +99,17 @@ struct MetroPowerToolbarWindow : Window {
 
 	MetroPowerToolbarWindow(WindowDesc &desc, WindowNumber window_number) : Window(desc)
 	{
-		this->InitNested(window_number);
+		this->CreateNestedTree();
+		this->ApplyHelp();
+		this->FinishInitNested(window_number);
 		this->UpdateDisabled();
+	}
+
+	/** Show or hide the descriptions. */
+	void ApplyHelp()
+	{
+		this->GetWidget<NWidgetStacked>(WID_MPT_INFO_SEL)->SetDisplayedPlane(_metro_power_help_open ? 0 : SZSP_NONE);
+		this->SetWidgetLoweredState(WID_MPT_HELP, _metro_power_help_open);
 	}
 
 	/** Text of a tool; @p available tells whether it can be used now. */
@@ -155,6 +167,12 @@ struct MetroPowerToolbarWindow : Window {
 
 	void OnClick([[maybe_unused]] Point pt, WidgetID widget, [[maybe_unused]] int click_count) override
 	{
+		if (widget == WID_MPT_HELP) {
+			_metro_power_help_open = !_metro_power_help_open;
+			this->ApplyHelp();
+			this->ReInit();
+			return;
+		}
 		if (widget == WID_MPT_INFO) {
 			/* A row of the list works like its button. */
 			int row = this->GetRowFromWidget(pt.y, WID_MPT_INFO, WidgetDimensions::scaled.framerect.top, MetroToolRowHeight());

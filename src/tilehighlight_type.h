@@ -31,7 +31,6 @@ enum HighLightStyle : uint16_t {
 	HT_DRAG_MASK = 0x0F8, ///< Mask for the tile drag-type modes.
 	HT_TUNNEL    = 0x1000,///< tunnel highlight hint
 	HT_MAP       = 0x2000,///< Allow in viewport map mode
-	HT_FIXED_PIECE = 0x4000, ///< Metro mod: with #HT_LINE, always the piece of the lower bits, wherever the cursor is in the tile
 
 	/* lower bits (used with HT_LINE and HT_RAIL):
 	 * (see ASCII art in table/autorail.h for a visual interpretation) */

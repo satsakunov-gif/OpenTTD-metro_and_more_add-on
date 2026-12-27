@@ -3454,7 +3454,7 @@ void Train::PlayLeaveStationSound(bool force) const
 		SND_41_DEPARTURE_MAGLEV
 	};
 
-	if (PlayVehicleSound(this, VSE_START, force)) return;
+	if (PlayVehicleSound(this, VehicleSoundEvent::Start, force)) return;
 
 	SndPlayVehicleFx(sfx[to_underlying(RailVehInfo(this->engine_type)->engclass)], this);
 }
@@ -6546,8 +6546,8 @@ static void DeleteLastWagon(Train *v)
 	delete v;
 	v = nullptr; // make sure nobody will try to read 'v' anymore
 
-	Track track = TrackBitsToTrack(trackbits);
 	if (HasReservedTracks(tile, trackbits)) {
+		Track track = TrackBitsToTrack(trackbits);
 		UnreserveRailTrack(tile, track);
 
 		/* If there are still crashed vehicles on the tile, give the track reservation to them */
@@ -6581,6 +6581,7 @@ static void DeleteLastWagon(Train *v)
 	if ((orig_trackbits & TRACK_BIT_WORMHOLE) || IsRailDepotTile(tile)) {
 		UpdateSignalsOnSegment(tile, DiagDirection::Invalid, owner);
 	} else {
+		Track track = TrackBitsToTrack(trackbits);
 		SetSignalsOnBothDir(tile, track, owner);
 	}
 }
@@ -7190,7 +7191,7 @@ void Train::OnPeriodic()
 			DirtyVehicleListWindowForVehicle(this);
 		}
 	}
-	if (IsEngine() || IsMultiheaded()) {
+	if (this->IsEngine() || this->IsMultiheaded()) {
 		CheckVehicleBreakdown(this);
 	}
 }

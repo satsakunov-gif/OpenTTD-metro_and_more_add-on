@@ -27,10 +27,18 @@ struct Window;
  * The toolbar forwards clicks on the list and the placement events of the tool to these.
  */
 struct MetroLevelTools {
+	static constexpr int MAX_ROWS = 11; ///< Buttons that the rail toolbar has for the tools.
+
 	int selected = -1; ///< Row of the active tool, or -1.
 
 	virtual ~MetroLevelTools() = default;
 	virtual int RowCount() const = 0;
+	/** Whether the button of a row is pressed. */
+	virtual bool IsRowActive(int row) const { return row == this->selected; }
+	/** Number written on the button (chosen height), or -1. */
+	virtual int RowNumber([[maybe_unused]] int row) const { return -1; }
+	/** #DiagDirection of the arrow on the button (exit of a depot), or -1. */
+	virtual int RowDirection([[maybe_unused]] int row) const { return -1; }
 	/** Text of a row; @p available false draws it grey. */
 	virtual std::string GetRowText(int row, bool &available) const = 0;
 	/** Small icon of what the row does, drawn left of its text. */

@@ -44,9 +44,9 @@ enum class MetroSpriteId : uint16_t {
 	Decoration,       ///< Things in the earth of the underground view.
 	LandmarkMuseum, LandmarkTower, LandmarkPark, ///< Landmarks built by the player.
 	IconElevated, IconMetro, ///< Buttons of the main toolbar.
-	IconElevBuild, IconElevRaise, IconElevLower, IconElevSpan, ///< Tools of the elevated level.
-	IconMetroView, IconMetroLine, IconMetroCorner, IconMetroIncline, IconMetroPlatform, IconMetroDepot, IconMetroTransformer,
-	IconMetroEntrance, IconMetroSidewalk, IconMetroUpgrade, IconMetroMall, ///< Tools of the underground levels.
+	IconElevBuild, IconElevRaise, IconElevLower, IconElevSpan, IconElevLevel, IconElevArea, ///< Tools of the elevated level.
+	IconMetroView, IconMetroLine, IconMetroIncline, IconMetroPlatform, IconMetroDepot, IconMetroTransformer,
+	IconMetroEntrance, IconMetroSidewalk, IconMetroUpgrade, IconMetroMall, IconMetroRemove, ///< Tools of the underground levels.
 	End,
 };
 

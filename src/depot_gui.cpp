@@ -704,6 +704,9 @@ struct DepotWindow : Window {
 		MetroUndergroundScope metro_scope(IsMetroOverlayTile(TileIndex{static_cast<uint32_t>(this->window_number)})); // Metro mod: underground depot.
 		this->cell_size = GetVehicleImageCellSize(this->type, EngineImageType::InDepot);
 		this->flag_size = maxdim(GetScaledSpriteSize(SPR_FLAG_VEH_STOPPED), GetScaledSpriteSize(SPR_FLAG_VEH_RUNNING));
+		if (this->hscroll != nullptr) {
+			this->hscroll->SetStepSize(GetCharacterHeight(FontSize::Normal)); // Speed up horizontal scrollbar
+		}
 	}
 
 	void UpdateWidgetSize(WidgetID widget, Dimension &size, [[maybe_unused]] const Dimension &padding, [[maybe_unused]] Dimension &fill, [[maybe_unused]] Dimension &resize) override

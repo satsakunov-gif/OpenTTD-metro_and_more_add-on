@@ -735,15 +735,11 @@ uint MetroEntranceCatchmentMargin()
 void MetroAddEntranceCatchment(Station *st)
 {
 	uint r = st->GetCatchmentRadius();
-	/* Within the initialized catchment rectangle only. */
-	Rect bounds = st->GetCatchmentRectUsingRadius(r + METRO_ENTRANCE_PLATFORM_RADIUS);
+	/* Within the initialized catchment area only. */
+	TileArea bounds = TileArea{st->spread}.Expand(r + METRO_ENTRANCE_PLATFORM_RADIUS);
 	MetroForEachEntranceNear(st->train_station, METRO_ENTRANCE_PLATFORM_RADIUS, st->owner, [&](TileIndex t) {
-		TileArea area(t, 1, 1);
-		area.Expand(r);
-		for (TileIndex c : area) {
-			int x = static_cast<int>(TileX(c));
-			int y = static_cast<int>(TileY(c));
-			if (x >= bounds.left && x <= bounds.right && y >= bounds.top && y <= bounds.bottom) st->catchment_tiles.SetTile(c);
+		for (TileIndex c : TileArea(t, 1, 1).Expand(r)) {
+			if (bounds.Contains(c)) st->catchment_tiles.SetTile(c);
 		}
 	});
 }
@@ -913,8 +909,7 @@ void MetroUndergroundDrawTile(const TileInfo *ti)
 /** Rows of the underground tools. */
 enum MetroUndergroundRow : int {
 	MUR_VIEW,   ///< View "surface / underground" (Ctrl+U).
-	MUR_LINE,   ///< Straight track, dragged along X or Y.
-	MUR_CORNER, ///< A corner piece (click to switch which one), then a tile.
+	MUR_LINE,   ///< Track, dragged in any direction as with the autorail tool.
 	MUR_INCLINE, ///< Incline to the next deeper layer, dragged from the upper end.
 	MUR_STATION, ///< Underground platform, dragged along X or Y.
 	MUR_DEPOT,  ///< Underground depot (click again to turn the exit).
@@ -932,31 +927,26 @@ static const StringID _metro_corner_names[] = { STR_METRO_UNDERGROUND_CORNER_N, 
 
 /** Construction of the metro (levels -1..-3 of the rail toolbar); the layer is the one shown in the underground view. */
 struct MetroUndergroundTools : MetroLevelTools {
-	uint8_t corner = 0;
 	uint8_t depot_dir = 0; ///< Exit of the depot: index in the corner names (north, east, south, west = NE, SE, SW, NW).
 
 	uint8_t Layer() const { return _metro_underground_view_layer; }
 
-	/** Selection of the corner tool: the piece itself (the lower bits of the style are the track). */
-	static HighLightStyle CornerHighlight(uint8_t corner)
-	{
-		return HT_LINE | HT_FIXED_PIECE | static_cast<HighLightStyle>(_metro_corner_tracks[corner]);
-	}
-
 	int RowCount() const override { return MUR_COUNT; }
+	bool IsRowActive(int row) const override { return row == MUR_VIEW ? _metro_underground_view : row == this->selected; }
+	int RowDirection(int row) const override { return row == MUR_DEPOT || row == MUR_TRANSFORMER ? this->depot_dir : -1; }
 	StringID Hint() const override { return STR_METRO_UNDERGROUND_TOOLBAR_HINT; }
 
 	SpriteID GetRowSprite(int row) const override
 	{
 		static const SpriteID sprites[MUR_COUNT] = {
-			SPR_IMG_SHOW_COUNTOURS, SPR_IMG_RAIL_NE, SPR_IMG_RAIL_NS, SPR_IMG_TERRAFORM_DOWN, SPR_IMG_RAIL_STATION, SPR_IMG_DEPOT_RAIL,
+			SPR_IMG_SHOW_COUNTOURS, SPR_IMG_RAIL_NE, SPR_IMG_TERRAFORM_DOWN, SPR_IMG_RAIL_STATION, SPR_IMG_DEPOT_RAIL,
 			SPR_IMG_TUNNEL_RAIL, SPR_IMG_DYNAMITE, SPR_IMG_TOWN, SPR_IMG_SIGN, SPR_IMG_SUBSIDIES, SPR_IMG_COMPANY_FINANCE,
 		};
 		static const MetroSpriteId own[MUR_COUNT] = {
-			MetroSpriteId::IconMetroView, MetroSpriteId::IconMetroLine, MetroSpriteId::IconMetroCorner, MetroSpriteId::IconMetroIncline, MetroSpriteId::IconMetroPlatform, MetroSpriteId::IconMetroDepot,
-			MetroSpriteId::IconMetroTransformer, MetroSpriteId::End, MetroSpriteId::IconMetroEntrance, MetroSpriteId::IconMetroSidewalk, MetroSpriteId::IconMetroUpgrade, MetroSpriteId::IconMetroMall,
+			MetroSpriteId::IconMetroView, MetroSpriteId::IconMetroLine, MetroSpriteId::IconMetroIncline, MetroSpriteId::IconMetroPlatform, MetroSpriteId::IconMetroDepot,
+			MetroSpriteId::IconMetroTransformer, MetroSpriteId::IconMetroRemove, MetroSpriteId::IconMetroEntrance, MetroSpriteId::IconMetroSidewalk, MetroSpriteId::IconMetroUpgrade, MetroSpriteId::IconMetroMall,
 		};
-		return own[row] == MetroSpriteId::End ? sprites[row] : MetroSprite(own[row], sprites[row]);
+		return MetroSprite(own[row], sprites[row]);
 	}
 
 	std::string GetRowText(int row, bool &available) const override
@@ -973,7 +963,6 @@ struct MetroUndergroundTools : MetroLevelTools {
 					return GetString(STR_METRO_UNDERGROUND_ROW_INCLINE_NONE);
 				}
 				return GetString(STR_METRO_UNDERGROUND_ROW_INCLINE, _metro_layer_specs[this->Layer() - 1].name, _metro_layer_specs[this->Layer()].name);
-			case MUR_CORNER: return GetString(STR_METRO_UNDERGROUND_ROW_CORNER, _metro_corner_names[this->corner]);
 			case MUR_STATION: return GetString(STR_METRO_UNDERGROUND_ROW_STATION);
 			case MUR_TRANSFORMER:
 				available = IsMetroLayerAvailable(1);
@@ -1004,13 +993,6 @@ struct MetroUndergroundTools : MetroLevelTools {
 			this->depot_dir = (this->depot_dir + 1) % 4;
 			return true;
 		}
-		if (row == MUR_CORNER && this->selected == MUR_CORNER) {
-			uint8_t next = (this->corner + 1) % std::size(_metro_corner_tracks);
-			SetObjectToPlaceWnd(SPR_CURSOR_NS_TRACK, PAL_NONE, CornerHighlight(next), w); // Raises the tool first.
-			this->corner = next;
-			this->selected = MUR_CORNER;
-			return true;
-		}
 		if (this->selected == row) {
 			ResetObjectToPlace();
 			return false;
@@ -1020,7 +1002,6 @@ struct MetroUndergroundTools : MetroLevelTools {
 		HighLightStyle style = HT_RECT;
 		if (row == MUR_LINE || row == MUR_REMOVE) style = HT_RAIL;
 		if (row == MUR_INCLINE) style = HT_LINE | HT_DIR_X;
-		if (row == MUR_CORNER) style = CornerHighlight(this->corner);
 		SetObjectToPlaceWnd(cursor, PAL_NONE, style, w);
 		this->selected = row;
 		return true;
@@ -1033,9 +1014,6 @@ struct MetroUndergroundTools : MetroLevelTools {
 			case MUR_REMOVE: VpStartPlaceSizing(tile, VPM_RAILDIRS, DDSP_METRO_UNDERGROUND_REMOVE); break;
 			case MUR_INCLINE: VpStartPlaceSizing(tile, VPM_X_OR_Y, DDSP_METRO_UNDERGROUND_INCLINE); break;
 			case MUR_STATION: VpStartPlaceSizing(tile, VPM_X_OR_Y, DDSP_METRO_UNDERGROUND_STATION); break;
-			case MUR_CORNER:
-				Command<Commands::MetroBuildUndergroundTrack>::Post(STR_METRO_UNDERGROUND_ERR_CANT_BUILD, tile, tile, this->Layer(), _metro_corner_tracks[this->corner], false);
-				break;
 			case MUR_DEPOT:
 				Command<Commands::MetroBuildUndergroundDepot>::Post(STR_METRO_UNDERGROUND_ERR_CANT_DEPOT, tile, this->Layer(), static_cast<DiagDirection>(this->depot_dir), _ctrl_pressed);
 				break;

@@ -17,9 +17,9 @@ extern uint32_t _road_layout_change_counter;
 
 using RoadTypeLabel = Label<struct RoadTypeLabelTag>;
 
-static const RoadTypeLabel ROADTYPE_LABEL_ROAD{"ROAD"};
-static const RoadTypeLabel ROADTYPE_LABEL_TRAM{"ELRL"};
-static const RoadTypeLabel ROADTYPE_LABEL_METRO_TRAM{"MDTR"}; ///< Metro mod: dedicated tram track.
+static constexpr RoadTypeLabel ROADTYPE_LABEL_ROAD{"ROAD"};
+static constexpr RoadTypeLabel ROADTYPE_LABEL_TRAM{"ELRL"};
+static constexpr RoadTypeLabel ROADTYPE_LABEL_METRO_TRAM{"MDTR"}; ///< Metro mod: dedicated tram track.
 
 /**
  * The different roadtypes we support

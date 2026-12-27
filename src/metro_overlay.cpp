@@ -216,7 +216,7 @@ void MetroOverlayAfterLoadStationRects()
 	for (const auto &[tile, o] : _metro_overlay) {
 		if (GB(o.m.type, 4, 4) != to_underlying(TileType::Station)) continue;
 		BaseStation *bst = BaseStation::GetIfValid(StationID{o.m.m2});
-		if (bst != nullptr) bst->rect.BeforeAddTile(TileIndex{tile}, StationRect::ADD_FORCE);
+		if (bst != nullptr) bst->spread.Add(TileIndex{tile});
 	}
 }
 

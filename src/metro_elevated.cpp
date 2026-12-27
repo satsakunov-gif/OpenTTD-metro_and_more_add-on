@@ -690,12 +690,13 @@ struct MetroElevatedTools : MetroLevelTools {
 	explicit MetroElevatedTools(RailType railtype) : railtype(railtype) {}
 
 	int RowCount() const override { return MER_COUNT; }
+	int RowNumber(int row) const override { return row == MER_LEVEL ? this->level : -1; }
 	StringID Hint() const override { return STR_METRO_ELEVATED_TOOLBAR_HINT; }
 
 	SpriteID GetRowSprite(int row) const override
 	{
 		static const SpriteID sprites[MER_COUNT] = { SPR_IMG_TERRAFORM_UP, SPR_IMG_AUTORAIL, SPR_IMG_RAIL_NE, SPR_IMG_LEVEL_LAND, SPR_IMG_TERRAFORM_DOWN, SPR_IMG_BRIDGE };
-		static const MetroSpriteId own[MER_COUNT] = { MetroSpriteId::IconElevRaise, MetroSpriteId::IconElevBuild, MetroSpriteId::IconElevRaise, MetroSpriteId::IconElevRaise, MetroSpriteId::IconElevLower, MetroSpriteId::IconElevSpan };
+		static const MetroSpriteId own[MER_COUNT] = { MetroSpriteId::IconElevLevel, MetroSpriteId::IconElevBuild, MetroSpriteId::IconElevRaise, MetroSpriteId::IconElevArea, MetroSpriteId::IconElevLower, MetroSpriteId::IconElevSpan };
 		return MetroSprite(own[row], sprites[row]);
 	}
 

@@ -70,9 +70,10 @@ transport,icon_elev_build,single,icon,20,20,Эстакада: строить
 transport,icon_elev_raise,single,icon,20,20,Эстакада: выше
 transport,icon_elev_lower,single,icon,20,20,Эстакада: ниже
 transport,icon_elev_span,single,icon,20,20,Эстакада: пролёт
+transport,icon_elev_level,single,icon,20,20,Эстакада: высота
+transport,icon_elev_area,single,icon,20,20,Эстакада: поднять область
 metro,icon_view,single,icon,20,20,Метро: вид под землёй
 metro,icon_line,single,icon,20,20,Метро: путь
-metro,icon_corner,single,icon,20,20,Метро: поворот
 metro,icon_incline,single,icon,20,20,Метро: наклонный тоннель
 metro,icon_platform,single,icon,20,20,Метро: платформа
 metro,icon_depot,single,icon,20,20,Метро: депо
@@ -81,3 +82,4 @@ metro,icon_entrance,single,icon,20,20,Метро: павильон входа
 metro,icon_sidewalk,single,icon,20,20,Метро: вход на тротуаре
 metro,icon_upgrade,single,icon,20,20,Метро: улучшить станцию
 metro,icon_mall,single,icon,20,20,Метро: ТЦ
+metro,icon_remove,single,icon,20,20,Метро: снос путей

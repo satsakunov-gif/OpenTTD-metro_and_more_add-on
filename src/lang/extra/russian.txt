@@ -655,9 +655,6 @@ STR_CONFIG_SETTING_ALLOW_CONVERT_TOWN_ROAD_NO_HOUSES_HELPTEXT   :Могут ли
 STR_CONFIG_SETTING_PURCHASED_LAND_CLEAR_GROUND                  :Использовать чистую клетку грунта для приобретенной земли: {STRING}
 STR_CONFIG_SETTING_PURCHASED_LAND_CLEAR_GROUND_HELPTEXT         :Если эта функция включена, то купленная земля будет отображаться с использованием того же типа грунта, что и клетки чистой земли, то емть голая земля - трава, побережье, снег, пустыня и так далее.
 
-STR_CONFIG_SETTING_SPAWN_PRIMARY_INDUSTRY_ONLY                  :Генерировать только сырьевые предприятия: {STRING}
-STR_CONFIG_SETTING_SPAWN_PRIMARY_INDUSTRY_ONLY_HELPTEXT         :Если включено, то при создании карты и во время игры будут появляться только сырьевые предприятия.
-
 STR_CONFIG_SETTING_INDUSTRY_EVENT_RATE                          :Частота событий на предприятиях: {STRING}
 STR_CONFIG_SETTING_INDUSTRY_EVENT_RATE_HELPTEXT                 :Установите количество событий на предприятиях за экономический период времени в системе отчёта времени «Реальное время», или за месяц/год в системе отчёта времени «Календарь». Это включает в себя изменения в производстве, открытие и закрытие предприятий.
 
@@ -2511,8 +2508,10 @@ STR_METRO_TRAM_AERO                                             :Аэротра�
 STR_METRO_UNDERGROUND_RAIL_BUTTON                               :{BLACK}Метро
 STR_METRO_UNDERGROUND_RAIL_BUTTON_TOOLTIP                       :{BLACK}Мод «Метро»: подземка — пути на слоях −1..−3 и входы
 STR_METRO_LEVEL_BUTTON                                          :{BLACK}Уровень: {STRING1}
-STR_METRO_LEVEL_BUTTON_TOOLTIP                                  :{BLACK}Мод «Метро»: уровень стройки — +1 эстакада (только монорельс), 0 земля, −1…−3 слои метро (открываются по годам). Инструменты уровня появляются под кнопками
-STR_METRO_LEVEL_LIST_TOOLTIP                                    :{BLACK}Выберите инструмент и щёлкните или протяните по карте. Повторный щелчок по углу, депо или трансформатору поворачивает их
+STR_METRO_LEVEL_BUTTON_TOOLTIP                                  :{BLACK}Мод «Метро»: уровень стройки — +1 эстакада (только монорельс), 0 земля, −1…−3 слои метро (открываются по годам). Кнопки меняются на инструменты уровня
+STR_METRO_LEVEL_LIST_TOOLTIP                                    :{BLACK}Выберите инструмент и щёлкните или протяните по карте. Повторный щелчок по депо или трансформатору поворачивает их
+STR_METRO_LEVEL_HELP_BUTTON                                     :{BLACK}Описание
+STR_METRO_LEVEL_HELP_BUTTON_TOOLTIP                             :{BLACK}Показать или скрыть описания инструментов под кнопками. Описание одного инструмента видно и при наведении на его кнопку
 STR_METRO_LEVEL_SHORT_ELEVATED                                  :+{NUM} эстакада
 STR_METRO_LEVEL_SHORT_GROUND                                    :{NUM} земля
 STR_METRO_LEVEL_SHORT_UNDERGROUND                               :−{NUM} метро
@@ -2527,7 +2526,6 @@ STR_METRO_UNDERGROUND_TOOLBAR_HINT                              :{BLACK}Слой
 STR_METRO_UNDERGROUND_ROW_LAYER                                 :Слой: {STRING} (щёлкните, чтобы сменить)
 STR_METRO_UNDERGROUND_ROW_LAYER_CLOSED                          :Слой: {STRING} — откроется в {NUM} (щёлкните, чтобы сменить)
 STR_METRO_UNDERGROUND_ROW_LINE                                  :Путь, протянуть в любую сторону ({CURRENCY_LONG} за кусок)
-STR_METRO_UNDERGROUND_ROW_CORNER                                :Поворот: {STRING} (щёлкните ещё раз, чтобы повернуть)
 STR_METRO_UNDERGROUND_ROW_REMOVE                                :Убрать путь по линии
 STR_METRO_UNDERGROUND_ROW_ENTRANCE                              :Павильон входа ({CURRENCY_LONG})
 STR_METRO_UNDERGROUND_CORNER_N                                  :северный

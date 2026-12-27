@@ -15,14 +15,14 @@
 
 using RailTypeLabel = Label<struct RailTypeLabelTag>;
 
-static const RailTypeLabel RAILTYPE_LABEL_RAIL{"RAIL"};
-static const RailTypeLabel RAILTYPE_LABEL_ELECTRIC{"ELRL"};
-static const RailTypeLabel RAILTYPE_LABEL_MONO{"MONO"};
-static const RailTypeLabel RAILTYPE_LABEL_MAGLEV{"MGLV"};
-static const RailTypeLabel RAILTYPE_LABEL_METRO_1{"MTR1"}; ///< Metro mod.
-static const RailTypeLabel RAILTYPE_LABEL_METRO_2{"MTR2"}; ///< Metro mod.
-static const RailTypeLabel RAILTYPE_LABEL_METRO_3{"MTR3"}; ///< Metro mod.
-static const RailTypeLabel RAILTYPE_LABEL_METRO_X{"MTRX"}; ///< Metro mod.
+static constexpr RailTypeLabel RAILTYPE_LABEL_RAIL{"RAIL"};
+static constexpr RailTypeLabel RAILTYPE_LABEL_ELECTRIC{"ELRL"};
+static constexpr RailTypeLabel RAILTYPE_LABEL_MONO{"MONO"};
+static constexpr RailTypeLabel RAILTYPE_LABEL_MAGLEV{"MGLV"};
+static constexpr RailTypeLabel RAILTYPE_LABEL_METRO_1{"MTR1"}; ///< Metro mod.
+static constexpr RailTypeLabel RAILTYPE_LABEL_METRO_2{"MTR2"}; ///< Metro mod.
+static constexpr RailTypeLabel RAILTYPE_LABEL_METRO_3{"MTR3"}; ///< Metro mod.
+static constexpr RailTypeLabel RAILTYPE_LABEL_METRO_X{"MTRX"}; ///< Metro mod.
 
 /**
  * Enumeration for all possible railtypes.
