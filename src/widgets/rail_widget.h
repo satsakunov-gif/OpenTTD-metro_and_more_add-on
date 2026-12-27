@@ -34,14 +34,17 @@ enum RailToolbarWidgets : WidgetID {
 	WID_RAT_METRO_POWER,    ///< Metro mod: open the power grid construction window.
 	WID_RAT_METRO_LEVEL,    ///< Metro mod: level of construction (+1 elevated, 0 ground, -1..-3 underground).
 	WID_RAT_METRO_SEL,      ///< Metro mod: shows the tools of the level (hidden on the ground).
-	WID_RAT_METRO_TRACK_SEL, ///< Metro mod: track buttons of the ground (hidden on other levels).
-	WID_RAT_METRO_BUILD_SEL, ///< Metro mod: other construction buttons of the ground (hidden on other levels).
+	WID_RAT_METRO_TRACK_SEL, ///< Metro mod: track buttons of the ground (hidden on the elevated level).
+	WID_RAT_METRO_BUILD_SEL, ///< Metro mod: other construction buttons of the ground (hidden on the elevated level).
 	WID_RAT_METRO_HELP_SEL, ///< Metro mod: shows the description button (hidden on the ground).
 	WID_RAT_METRO_HELP,     ///< Metro mod: unfolds the descriptions of the tools.
 	WID_RAT_METRO_TOOL_FIRST, ///< Metro mod: buttons of the tools of the level.
-	WID_RAT_METRO_TOOL_LAST = WID_RAT_METRO_TOOL_FIRST + 11,
+	WID_RAT_METRO_TOOL_LAST = WID_RAT_METRO_TOOL_FIRST + 7,
 	WID_RAT_METRO_TOOL_SEL_FIRST, ///< Metro mod: hide the unused ones of these buttons.
-	WID_RAT_METRO_TOOL_SEL_LAST = WID_RAT_METRO_TOOL_SEL_FIRST + 11,
+	WID_RAT_METRO_TOOL_SEL_LAST = WID_RAT_METRO_TOOL_SEL_FIRST + 7,
+	WID_RAT_METRO_EXTRA_SEL, ///< Metro mod: shows the extra tools of the metro (hidden on other levels).
+	WID_RAT_METRO_EXTRA_FIRST, ///< Metro mod: extra tools of the metro in the second line.
+	WID_RAT_METRO_EXTRA_LAST = WID_RAT_METRO_EXTRA_FIRST + 3,
 	WID_RAT_METRO_LIST,     ///< Metro mod: tools of the level, one per row with an icon.
 	WID_RAT_METRO_INFO,     ///< Metro mod: hint for the tools of the level.
 };
@@ -129,6 +132,7 @@ enum BuildRailDepotWidgets : WidgetID {
 	WID_BRAD_DEPOT_SE, ///< Build a depot with the entrance in the south east.
 	WID_BRAD_DEPOT_SW, ///< Build a depot with the entrance in the south west.
 	WID_BRAD_DEPOT_NW, ///< Build a depot with the entrance in the north west.
+	WID_BRAD_CAPTION, ///< Metro mod: caption of the window.
 };
 
 /** Widgets of the #BuildRailWaypointWindow class. */

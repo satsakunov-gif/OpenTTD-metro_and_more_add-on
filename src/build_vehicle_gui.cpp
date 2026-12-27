@@ -1700,7 +1700,7 @@ struct BuildVehicleWindow : BuildVehicleWindowBase {
 				if (this->listview_mode || this->virtual_train_mode) {
 					this->filter.railtype = INVALID_RAILTYPE;
 				} else {
-					MetroUndergroundScope metro_scope(IsMetroOverlayTile(TileIndex(this->window_number))); // Metro mod: underground depot.
+					MetroUndergroundScope metro_scope(this->vehicle_type == VehicleType::Train && IsMetroOverlayTile(TileIndex(this->window_number))); // Metro mod: underground depot.
 					this->filter.railtype = GetRailType(TileIndex(this->window_number));
 				}
 				break;
@@ -2040,7 +2040,7 @@ struct BuildVehicleWindow : BuildVehicleWindowBase {
 		} else {
 			CommandCallback callback = (this->vehicle_type == VehicleType::Train && RailVehInfo(sel_eng)->railveh_type == RailVehicleType::Wagon)
 					? CommandCallback::BuildWagon : CommandCallback::BuildPrimaryVehicle;
-			MetroUndergroundScope metro_scope(IsMetroOverlayTile(TileIndex(this->window_number))); // Metro mod: underground depot.
+			MetroUndergroundScope metro_scope(this->vehicle_type == VehicleType::Train && IsMetroOverlayTile(TileIndex(this->window_number))); // Metro mod: underground depot.
 			Command<Commands::BuildVehicle>::Post(GetCmdBuildVehMsg(this->vehicle_type), callback, TileIndex(this->window_number), sel_eng, true, cargo, ClientID::Invalid);
 		}
 
@@ -2585,8 +2585,6 @@ struct BuildVehicleWindowTrainAdvanced final : BuildVehicleWindowBase {
 		this->wagon.descending_sort_order = _last_sort_order_wagon;
 		this->wagon.show_hidden           = _engine_sort_show_hidden_wagons;
 
-		this->railtype = (tile == INVALID_TILE) ? RAILTYPE_END : GetRailType(tile);
-
 		this->UpdateFilterByTile();
 
 		this->CreateNestedTree();
@@ -2661,9 +2659,9 @@ struct BuildVehicleWindowTrainAdvanced final : BuildVehicleWindowBase {
 	void UpdateFilterByTile()
 	{
 		if (this->listview_mode || this->virtual_train_mode) {
-			this->railtype = INVALID_RAILTYPE;
+			this->railtype = RAILTYPE_END;
 		} else {
-			MetroUndergroundScope metro_scope(IsMetroOverlayTile(TileIndex(this->window_number))); // Metro mod: underground depot.
+			MetroUndergroundScope metro_scope(this->vehicle_type == VehicleType::Train && IsMetroOverlayTile(TileIndex(this->window_number))); // Metro mod: underground depot.
 			this->railtype = GetRailType(TileIndex(this->window_number));
 		}
 	}
@@ -2844,8 +2842,6 @@ struct BuildVehicleWindowTrainAdvanced final : BuildVehicleWindowBase {
 		/* Update filter type in case the rail type of the depot got converted */
 		this->UpdateFilterByTile();
 
-		this->railtype = (this->listview_mode || this->virtual_train_mode) ? RAILTYPE_END : GetRailType(TileIndex(this->window_number));
-
 		this->loco.eng_list.clear();
 		this->wagon.eng_list.clear();
 
@@ -2873,7 +2869,7 @@ struct BuildVehicleWindowTrainAdvanced final : BuildVehicleWindowBase {
 			} else {
 				CommandCallback callback = (this->vehicle_type == VehicleType::Train && RailVehInfo(selected)->railveh_type == RailVehicleType::Wagon)
 						? CommandCallback::BuildWagon : CommandCallback::BuildPrimaryVehicle;
-				MetroUndergroundScope metro_scope(IsMetroOverlayTile(TileIndex(this->window_number))); // Metro mod: underground depot.
+				MetroUndergroundScope metro_scope(this->vehicle_type == VehicleType::Train && IsMetroOverlayTile(TileIndex(this->window_number))); // Metro mod: underground depot.
 				Command<Commands::BuildVehicle>::Post(GetCmdBuildVehMsg(this->vehicle_type), callback, TileIndex(this->window_number), selected, true, cargo, ClientID::Invalid);
 			}
 

@@ -215,6 +215,21 @@ StationID MetroFindEntranceJoinStation(const TileArea &platforms, Owner owner)
 	return found;
 }
 
+/** The nearest platform tile of the metro that an entrance of the company on the tile leads to, or #INVALID_TILE. */
+TileIndex MetroPlatformOfEntrance(TileIndex tile, Owner owner)
+{
+	if (!IsMetroEntranceTileOf(tile, owner)) return INVALID_TILE;
+	TileIndex best = INVALID_TILE;
+	TileArea around(tile, 1, 1);
+	around.Expand(METRO_ENTRANCE_PLATFORM_RADIUS);
+	for (TileIndex t : around) {
+		const Station *st = Station::GetIfValid(MetroOverlayStationIndex(t));
+		if (st == nullptr || st->owner != owner) continue;
+		if (best == INVALID_TILE || DistanceManhattan(t, tile) < DistanceManhattan(best, tile)) best = t;
+	}
+	return best;
+}
+
 /** Recompute the catchment of the underground stations an entrance on the tile serves. */
 void MetroStationsRecomputeNear(TileIndex tile)
 {

@@ -49,6 +49,8 @@
 #include "table/strings.h"
 
 #include "metro_heatmap.h"
+#include "metro_overlay.h"
+#include "metro_stations.h"
 
 #include "safeguards.h"
 
@@ -1493,6 +1495,30 @@ static Order GetOrderCmdFromTile(const Vehicle *v, TileIndex tile)
 	/* not found */
 	order.Free();
 	return order;
+}
+
+/**
+ * Metro mod: the order for a click on a tile, with the metro under it. A train finds the platforms and depots under
+ * the ground first; an entrance pavilion stands for its station.
+ * @param v Vehicle involved.
+ * @param tile Tile being queried.
+ * @return The order, or an empty one.
+ */
+static Order GetOrderCmdFromTileOrMetro(const Vehicle *v, TileIndex tile)
+{
+	if (v->type == VehicleType::Train) {
+		if (IsMetroOverlayTile(tile)) {
+			MetroUndergroundScope metro_scope;
+			Order order = GetOrderCmdFromTile(v, tile);
+			if (!order.IsType(OT_NOTHING)) return order;
+		}
+		TileIndex platform = MetroPlatformOfEntrance(tile, v->owner);
+		if (platform != INVALID_TILE) {
+			MetroUndergroundScope metro_scope;
+			return GetOrderCmdFromTile(v, platform);
+		}
+	}
+	return GetOrderCmdFromTile(v, tile);
 }
 
 /** Hotkeys for order window. */
@@ -4045,14 +4071,24 @@ public:
 	void OnPlaceObject([[maybe_unused]] Point pt, TileIndex tile) override
 	{
 		if (this->goto_type == OPOS_GOTO) {
-			const Order cmd = GetOrderCmdFromTile(this->vehicle, tile);
+			const Order cmd = GetOrderCmdFromTileOrMetro(this->vehicle, tile);
 			if (cmd.IsType(OT_NOTHING)) return;
 
 			if (this->InsertNewOrder(cmd)) {
 				/* With quick goto the Go To button stays active */
 				if (!_settings_client.gui.quick_goto) ResetObjectToPlace();
 			}
-		} else if (this->goto_type == OPOS_COND_VIA || this->goto_type == OPOS_COND_STATION) {
+			return;
+		}
+
+		/* Metro mod: the station under the ground. */
+		if (this->vehicle->type == VehicleType::Train && !IsMetroOverlayTile(tile)) {
+			TileIndex platform = MetroPlatformOfEntrance(tile, this->vehicle->owner);
+			if (platform != INVALID_TILE) tile = platform;
+		}
+		MetroUndergroundScope metro_scope(this->vehicle->type == VehicleType::Train && MetroOverlayStationIndex(tile) != StationID::Invalid());
+
+		if (this->goto_type == OPOS_COND_VIA || this->goto_type == OPOS_COND_STATION) {
 			if (IsTileType(tile, TileType::Station) || IsTileType(tile, TileType::Industry)) {
 				const Station *st = nullptr;
 

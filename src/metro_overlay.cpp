@@ -17,6 +17,10 @@
 #include "company_gui.h"
 #include "rail.h"
 #include "rail_map.h"
+#include "rail_cmd.h"
+#include "command_func.h"
+#include "company_func.h"
+#include "core/backup_type.hpp"
 #include "tile_cmd.h"
 #include "train.h"
 #include "pathfinder/yapf/yapf_cache.h"
@@ -147,6 +151,14 @@ bool MetroOverlayAddTrack(TileIndex tile, uint8_t owner, uint8_t bits, RailType 
 bool MetroOverlayRemoveTrack(TileIndex tile, uint8_t bits)
 {
 	if (!IsMetroOverlayTile(tile)) return false;
+	if (MetroOverlayHasSignals(tile)) {
+		MetroUndergroundScope scope;
+		Backup<CompanyID> cur_company(_current_company, GetTileOwner(tile), FILE_LINE);
+		for (Track track : SetTrackBitIterator(GetTrackBits(tile) & static_cast<TrackBits>(bits))) {
+			if (HasSignals(tile) && HasSignalOnTrack(tile, track)) Command<Commands::RemoveSignal>::Do(DoCommandFlag::Execute, tile, track, RemoveSignalFlags::None);
+		}
+		cur_company.Restore();
+	}
 	bool ok = true;
 	EditOverlayTile(tile, [&](TileIndex t) {
 		if (!IsTileType(t, TileType::Railway) || !IsPlainRail(t)) {
@@ -199,6 +211,13 @@ bool MetroOverlayIsDepot(TileIndex tile)
 	return it != _metro_overlay.end() && GB(it->second.m.type, 4, 4) == to_underlying(TileType::Railway) && GB(it->second.m.m5, 6, 2) == 3;
 }
 
+/** Whether the underground tile has signals. */
+bool MetroOverlayHasSignals(TileIndex tile)
+{
+	auto it = _metro_overlay.find(tile.base());
+	return it != _metro_overlay.end() && GB(it->second.m.type, 4, 4) == to_underlying(TileType::Railway) && GB(it->second.m.m5, 6, 2) == 1;
+}
+
 /** Whether a train of the underground is on the tile. */
 bool MetroOverlayHasTrainOn(TileIndex tile)
 {
@@ -230,6 +249,12 @@ StationID MetroOverlayStationIndex(TileIndex tile)
 bool MetroIsUndergroundVehicleTile(TileIndex tile)
 {
 	return IsMetroOverlayTile(tile) && !IsMetroOverlayActive();
+}
+
+/** Whether the vehicle is a train of the metro: its tile is in the underground. */
+bool MetroIsUndergroundTrain(const Vehicle *v)
+{
+	return v != nullptr && v->type == VehicleType::Train && IsMetroOverlayTile(v->tile);
 }
 
 /** After loading: the trains of the metro run on flat ground at height 0 (in older saves they followed the land above). */

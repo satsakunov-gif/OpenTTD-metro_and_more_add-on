@@ -120,6 +120,7 @@ static CommandCost GetRefitCost(const Vehicle *v, EngineID engine_type, CargoTyp
  */
 CommandCost CmdBuildVehicle(DoCommandFlags flags, TileIndex tile, EngineID eid, bool use_free_vehicles, CargoType cargo, ClientID client_id)
 {
+	MetroUndergroundScope metro_scope(Engine::IsValidID(eid) && Engine::Get(eid)->type == VehicleType::Train && IsMetroOverlayTile(tile)); // Metro mod: trains under the ground.
 	/* Elementary check for valid location. */
 	if (!IsDepotTile(tile)) return CMD_ERROR;
 
@@ -261,6 +262,7 @@ CommandCost CmdSellRailWagon(DoCommandFlags flags, Vehicle *t, bool sell_chain, 
  */
 CommandCost CmdSellVehicle(DoCommandFlags flags, TileIndex tile, VehicleID v_id, SellVehicleFlags sell_flags, ClientID client_id)
 {
+	MetroUndergroundScope metro_scope(MetroIsUndergroundTrain(Vehicle::GetIfValid(v_id))); // Metro mod: trains under the ground.
 	Vehicle *v = Vehicle::GetIfValid(v_id);
 	if (v == nullptr || !IsCompanyBuildableVehicleType(v)) return CMD_ERROR;
 	if (v->tile != tile) return CMD_ERROR;
@@ -532,6 +534,7 @@ static CommandCost RefitVehicle(Vehicle *v, bool only_this, uint8_t num_vehicles
  */
 CommandCost CmdRefitVehicle(DoCommandFlags flags, VehicleID veh_id, CargoType new_cid, uint8_t new_subtype, bool auto_refit, bool only_this, uint8_t num_vehicles)
 {
+	MetroUndergroundScope metro_scope(MetroIsUndergroundTrain(Vehicle::GetIfValid(veh_id))); // Metro mod: trains under the ground.
 	Vehicle *v = Vehicle::GetIfValid(veh_id);
 	if (v == nullptr) return CMD_ERROR;
 
@@ -628,6 +631,7 @@ CommandCost CmdRefitVehicle(DoCommandFlags flags, VehicleID veh_id, CargoType ne
  */
 CommandCost CmdStartStopVehicle(DoCommandFlags flags, VehicleID veh_id, bool evaluate_startstop_cb)
 {
+	MetroUndergroundScope metro_scope(MetroIsUndergroundTrain(Vehicle::GetIfValid(veh_id))); // Metro mod: trains under the ground.
 	/* Disable the effect of evaluate_startstop_cb, when DoCommandFlag::AutoReplace is not set */
 	if (!flags.Test(DoCommandFlag::AutoReplace)) evaluate_startstop_cb = true;
 
@@ -735,6 +739,7 @@ CommandCost CmdStartStopVehicle(DoCommandFlags flags, VehicleID veh_id, bool eva
  */
 CommandCost CmdMassStartStopVehicle(DoCommandFlags flags, TileIndex tile, bool do_start, bool vehicle_list_window, VehicleListIdentifier vli, CargoType cargo_filter)
 {
+	MetroUndergroundScope metro_scope(!vehicle_list_window && vli.vtype == VehicleType::Train && IsMetroOverlayTile(tile)); // Metro mod: trains under the ground.
 	VehicleList list;
 
 	if (!IsCompanyBuildableVehicleType(vli.vtype)) return CMD_ERROR;
@@ -768,6 +773,7 @@ CommandCost CmdMassStartStopVehicle(DoCommandFlags flags, TileIndex tile, bool d
  */
 CommandCost CmdDepotSellAllVehicles(DoCommandFlags flags, TileIndex tile, VehicleType vehicle_type)
 {
+	MetroUndergroundScope metro_scope(vehicle_type == VehicleType::Train && IsMetroOverlayTile(tile)); // Metro mod: trains under the ground.
 	VehicleList list;
 
 	CommandCost cost(ExpensesType::NewVehicles);
@@ -803,6 +809,7 @@ CommandCost CmdDepotSellAllVehicles(DoCommandFlags flags, TileIndex tile, Vehicl
  */
 CommandCost CmdDepotMassAutoReplace(DoCommandFlags flags, TileIndex tile, VehicleType vehicle_type)
 {
+	MetroUndergroundScope metro_scope(vehicle_type == VehicleType::Train && IsMetroOverlayTile(tile)); // Metro mod: trains under the ground.
 	VehicleList list;
 	CommandCost cost = CommandCost(ExpensesType::NewVehicles);
 
@@ -1370,6 +1377,7 @@ CommandCost CmdDeleteTemplateReplacement(DoCommandFlags flags, GroupID group_id)
  */
 CommandCost CmdCloneVehicle(DoCommandFlags flags, TileIndex tile, VehicleID veh_id, bool share_orders)
 {
+	MetroUndergroundScope metro_scope(Vehicle::GetIfValid(veh_id) != nullptr && Vehicle::Get(veh_id)->type == VehicleType::Train && IsMetroOverlayTile(tile)); // Metro mod: trains under the ground.
 	CommandCost total_cost(ExpensesType::NewVehicles);
 
 	Vehicle *v = Vehicle::GetIfValid(veh_id);
@@ -1564,6 +1572,7 @@ CommandCost CmdCloneVehicle(DoCommandFlags flags, TileIndex tile, VehicleID veh_
  */
 CommandCost CmdCloneVehicleFromTemplate(DoCommandFlags flags, TileIndex tile, TemplateID template_id)
 {
+	MetroUndergroundScope metro_scope(IsMetroOverlayTile(tile)); // Metro mod: trains under the ground.
 	TemplateVehicle *tv = TemplateVehicle::GetIfValid(template_id);
 
 	if (tv == nullptr) {

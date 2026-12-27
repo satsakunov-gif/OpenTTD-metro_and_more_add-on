@@ -15,6 +15,7 @@
 #include "group_cmd.h"
 #include "order_cmd.h"
 #include "rail_cmd.h"
+#include "metro_underground_cmd.h"
 #include "road_cmd.h"
 #include "station_cmd.h"
 #include "tbtr_template_vehicle_cmd.h"
@@ -139,6 +140,7 @@ DEF_CB_RES_TILE(BuildRailTunnel)
 DEF_CB_RES_TILE(BuildWagon)
 DEF_CB_RES_TILE_TUPLE(RoadDepot, Commands::BuildRoadDepot)
 DEF_CB_RES_TILE_TUPLE(RailDepot, Commands::BuildRailDepot)
+DEF_CB_RES_TILE_TUPLE(MetroDepot, Commands::MetroBuildUndergroundDepot)
 DEF_CB_RES(PlaceSign)
 DEF_CB_RES_TILE(PlaySound_EXPLOSION)
 DEF_CB_RES_TILE(PlaySound_CONSTRUCTION_OTHER)

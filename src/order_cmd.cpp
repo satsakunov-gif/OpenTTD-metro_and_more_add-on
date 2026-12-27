@@ -10,6 +10,7 @@
 #include "stdafx.h"
 #include "debug.h"
 #include "command_func.h"
+#include "metro_overlay.h"
 #include "company_func.h"
 #include "news_func.h"
 #include "strings_func.h"
@@ -1122,6 +1123,7 @@ static CommandCost PreInsertOrderCheck(Vehicle *v, const Order &new_order, CmdIn
 
 					if (dp == nullptr) return CMD_ERROR;
 
+					MetroUndergroundScope metro_scope(v->type == VehicleType::Train && IsMetroOverlayTile(dp->xy)); // Metro mod: underground depot.
 					CommandCost ret = CheckInfraUsageAllowed(v->type, GetTileOwner(dp->xy), dp->xy);
 					if (ret.Failed()) return ret;
 
@@ -1660,6 +1662,7 @@ void DeleteOrder(Vehicle *v, VehicleOrderID sel_ord)
  */
 CommandCost CmdSkipToOrder(DoCommandFlags flags, VehicleID veh_id, VehicleOrderID sel_ord)
 {
+	MetroUndergroundScope metro_scope(MetroIsUndergroundTrain(Vehicle::GetIfValid(veh_id))); // Metro mod: trains under the ground.
 	Vehicle *v = Vehicle::GetIfValid(veh_id);
 
 	if (v == nullptr || !IsCompanyBuildableVehicleType(v) || !v->IsPrimaryVehicle() || sel_ord == v->cur_implicit_order_index || sel_ord >= v->GetNumOrders() || v->GetNumOrders() < 2) return CMD_ERROR;

@@ -2229,6 +2229,7 @@ CommandCost CmdMoveVirtualRailVehicle(DoCommandFlags flags, VehicleID src_veh, V
  */
 CommandCost CmdMoveRailVehicle(DoCommandFlags flags, VehicleID src_veh, VehicleID dest_veh, MoveRailVehicleFlags move_flags)
 {
+	MetroUndergroundScope metro_scope(MetroIsUndergroundTrain(Vehicle::GetIfValid(src_veh))); // Metro mod: trains under the ground.
 	bool move_chain = HasFlag(move_flags, MoveRailVehicleFlags::MoveChain);
 	bool new_head = HasFlag(move_flags, MoveRailVehicleFlags::NewHead);
 
@@ -3302,6 +3303,7 @@ static void ReverseTrainDirection(Train *consist)
  */
 CommandCost CmdReverseTrainDirection(DoCommandFlags flags, VehicleID veh_id, bool reverse_single_veh)
 {
+	MetroUndergroundScope metro_scope(MetroIsUndergroundTrain(Vehicle::GetIfValid(veh_id))); // Metro mod: trains under the ground.
 	Train *v = Train::GetIfValid(veh_id);
 	if (v == nullptr) return CMD_ERROR;
 
@@ -3400,6 +3402,7 @@ static TrainForceProceeding DetermineNextTrainForceProceeding(const Train *t)
  */
 CommandCost CmdForceTrainProceed(DoCommandFlags flags, VehicleID veh_id)
 {
+	MetroUndergroundScope metro_scope(MetroIsUndergroundTrain(Vehicle::GetIfValid(veh_id))); // Metro mod: trains under the ground.
 	Train *t = Train::GetIfValid(veh_id);
 	if (t == nullptr) return CMD_ERROR;
 
@@ -7849,6 +7852,7 @@ static CommandCost CmdTemplateReplaceVehicle(DoCommandFlags flags, Train *incomi
 */
 CommandCost CmdTemplateReplaceVehicle(DoCommandFlags flags, VehicleID veh_id)
 {
+	MetroUndergroundScope metro_scope(MetroIsUndergroundTrain(Vehicle::GetIfValid(veh_id))); // Metro mod: trains under the ground.
 	Train *incoming = Train::GetIfValid(veh_id);
 
 	if (incoming == nullptr || !incoming->IsPrimaryVehicle() || !incoming->IsChainInDepot()) {

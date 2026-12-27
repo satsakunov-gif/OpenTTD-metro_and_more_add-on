@@ -783,6 +783,7 @@ enum class Commands : uint16_t {
 	MetroBuildIncline,                      ///< Metro mod: build an incline between metro layers
 	MetroBuildUndergroundDepot,             ///< Metro mod: build or remove an underground depot
 	MetroBuildUndergroundStation,           ///< Metro mod: build an underground station platform
+	MetroRemoveUndergroundStation,          ///< Metro mod: remove platforms of underground stations
 	MetroBuildTransformer,                  ///< Metro mod: build a transformer between the metro and the surface
 	MetroUpgradeStation,                    ///< Metro mod: upgrade an underground station (escalators, interchange, megahub)
 	MetroBuildExtraEntrance,                ///< Metro mod: build or remove a metro entrance on a sidewalk or in a basement
@@ -840,6 +841,7 @@ enum class CommandCallback : uint8_t {
 	/* rail_gui.cpp */
 	PlaySound_CONSTRUCTION_RAIL,
 	RailDepot,
+	MetroDepot, ///< Metro mod: underground depot.
 	Station,
 	BuildRailTunnel,
 

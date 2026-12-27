@@ -9,6 +9,8 @@
 
 #include "stdafx.h"
 #include "metro_malls.h"
+#include "metro_level_tools.h"
+#include "metro_overlay.h"
 #include "debug.h"
 #include "gui.h"
 #include "querystring_gui.h"
@@ -2508,6 +2510,7 @@ static void AddNearbyStation(TileIndex tile, TileArea *ctx)
 template <class T>
 static void FindStationsNearby(TileArea ta, bool distant_join)
 {
+	MetroUndergroundScope metro_scope(MetroIsBuildingUnderground()); // Metro mod: join platforms under the ground.
 	TileArea ctx = ta;
 
 	_stations_nearby_list.clear();

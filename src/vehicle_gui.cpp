@@ -62,6 +62,7 @@
 #include "table/strings.h"
 
 #include "metro_cinema.h"
+#include "metro_overlay.h"
 #include "metro_dispatcher.h"
 
 #include "safeguards.h"
@@ -2771,6 +2772,7 @@ public:
 
 	virtual void OnPlaceObject(Point pt, TileIndex tile) override
 	{
+		MetroUndergroundScope metro_scope(this->vli.vtype == VehicleType::Train && IsMetroOverlayTile(tile)); // Metro mod: stations and depots under the ground.
 		/* check depot first */
 		if (IsDepotTile(tile) && GetDepotVehicleType(tile) == this->vli.vtype) {
 			if (this->vli.type != VehicleListType::Depot) return;
@@ -4625,6 +4627,7 @@ public:
 	virtual void OnPlaceObject(Point pt, TileIndex tile) override
 	{
 		const Vehicle *v = Vehicle::Get(this->window_number);
+		MetroUndergroundScope metro_scope(v->type == VehicleType::Train && IsMetroOverlayTile(tile)); // Metro mod: depots under the ground.
 		if (IsDepotTile(tile) && GetDepotVehicleType(tile) == v->type && IsInfraTileUsageAllowed(v->type, v->owner, tile)) {
 			if (v->type == VehicleType::Road && (GetPresentRoadTypes(tile) & RoadVehicle::From(v)->compatible_roadtypes).None()) return;
 			if (v->type == VehicleType::Train && !Train::From(v)->compatible_railtypes.Test(GetRailType(tile))) return;

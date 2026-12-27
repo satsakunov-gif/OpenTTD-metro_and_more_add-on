@@ -98,3 +98,9 @@ metro,blocked,single,slope,64,48,"Клетка, где метро не прох�
 metro,icon_blocked,single,icon,20,20,Метро: показать непроходимые клетки
 electricity,pylon,numbered3,deck,64,64,"Опора ЛЭП: линия вдоль X, вдоль Y, обе"
 electricity,wire,numbered42,deck,64,64,"Провода ЛЭП на полтайла: 21 наклон (-10..10) вдоль X, потом вдоль Y"
+metro,icon_track_ns,single,icon,20,20,Метро: путь вдоль экрана (вертикальный)
+metro,icon_track_x,single,icon,20,20,Метро: путь по X
+metro,icon_track_ew,single,icon,20,20,Метро: путь поперёк экрана (горизонтальный)
+metro,icon_track_y,single,icon,20,20,Метро: путь по Y
+metro,icon_auto,single,icon,20,20,Метро: автопуть
+metro,icon_signals,single,icon,20,20,Метро: сигналы

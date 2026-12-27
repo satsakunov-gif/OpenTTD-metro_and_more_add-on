@@ -65,6 +65,8 @@
 #include "object_map.h"
 #include "rail.h"
 #include "toolbar_gui.h"
+#include "station_gui.h"
+#include "widgets/rail_widget.h"
 #include "station_map.h"
 #include "tunnelbridge_map.h"
 #include "road_map.h"
@@ -543,6 +545,10 @@ CommandCost CmdMetroBuildUndergroundTrack(DoCommandFlags flags, TileIndex tile, 
 				continue;
 			}
 		}
+		if (MetroOverlayHasSignals(t) && TracksOverlap(static_cast<TrackBits>(MetroOverlayTrackBits(t) | bit))) {
+			last_error = CommandCost(STR_ERROR_MUST_REMOVE_SIGNALS_FIRST);
+			continue;
+		}
 		CommandCost ret = MetroCheckUndergroundSurface(t, layer);
 		if (ret.Succeeded()) ret = CheckOtherLayers(t, layer, bit);
 		if (ret.Succeeded()) ret = CheckSurfaceJoin(t, bit);
@@ -799,26 +805,32 @@ static bool HasEntranceNear(TileIndex tile, Owner owner)
 }
 
 /**
- * Build an underground station platform on a layer (step 4): a straight platform of one track from @p start to
- * @p tile, joined to a touching station as in vanilla. An entrance of the company must stand within 3 tiles of it.
+ * Build platforms of an underground station: the vanilla railway station, built while the underground is swapped into
+ * the map. Straight track of the company in the way becomes a platform, as on the surface.
  * @param flags type of operation
- * @param tile end of the platform
- * @param start start of the platform
+ * @param tile northern corner
  * @param layer 1..3
+ * @param axis direction of the tracks
+ * @param numtracks number of tracks
+ * @param plat_len length of the platforms
+ * @param to_join station to join, NEW_STATION, or StationID::Invalid() to choose by the entrance and the neighbours
  */
-CommandCost CmdMetroBuildUndergroundStation(DoCommandFlags flags, TileIndex tile, TileIndex start, uint8_t layer)
+CommandCost CmdMetroBuildUndergroundStation(DoCommandFlags flags, TileIndex tile, uint8_t layer, Axis axis, uint8_t numtracks, uint8_t plat_len, StationID to_join)
 {
-	if (start >= Map::Size() || layer < 1 || layer > METRO_LAYER_COUNT || !Company::IsValidID(_current_company)) return CMD_ERROR;
+	if (layer < 1 || layer > METRO_LAYER_COUNT || !IsValidAxis(axis) || numtracks == 0 || plat_len == 0 || !Company::IsValidID(_current_company)) return CMD_ERROR;
 	if (!IsMetroLayerAvailable(layer)) return CommandCostWithParam(STR_METRO_UNDERGROUND_ERR_LAYER_CLOSED, GetMetroLayerYear(layer));
-	if (TileX(start) != TileX(tile) && TileY(start) != TileY(tile)) return CommandCost(STR_METRO_UNDERGROUND_ERR_STRAIGHT);
-	Axis axis = (start == tile || TileY(start) == TileY(tile)) ? Axis::X : Axis::Y;
-	TrackBits bit = AxisToTrackBits(axis);
-	TileArea area(start, tile);
-	if (std::max(area.w, area.h) > _settings_game.station.station_spread) return CommandCost(STR_ERROR_STATION_TOO_SPREAD_OUT);
+	if (std::max(numtracks, plat_len) > _settings_game.station.station_spread) return CommandCost(STR_ERROR_STATION_TOO_SPREAD_OUT);
+	const uint w = axis == Axis::X ? plat_len : numtracks;
+	const uint h = axis == Axis::X ? numtracks : plat_len;
+	if (TileX(tile) + w >= Map::SizeX() || TileY(tile) + h >= Map::SizeY()) return CommandCost(STR_ERROR_TOO_CLOSE_TO_EDGE_OF_MAP);
+	const TrackBits bit = AxisToTrackBits(axis);
+	const TileArea area(tile, w, h);
 
 	bool entrance = false;
 	for (TileIndex t : area) {
-		if (IsMetroOverlayTile(t) || _metro_underground.contains(MetroUndergroundKey(t, layer))) return CommandCost(STR_METRO_UNDERGROUND_ERR_PLATFORM_FREE);
+		const MetroUndergroundTile *ut = GetMetroUndergroundTile(t, layer);
+		const bool own_track = ut != nullptr && ut->depot == 0 && !ut->IsIncline() && ut->tracks == bit && MetroOverlayTrackBits(t) == bit && Owner{ut->owner} == _current_company;
+		if (!own_track && (ut != nullptr || IsMetroOverlayTile(t))) return CommandCost(STR_METRO_UNDERGROUND_ERR_PLATFORM_FREE);
 		CommandCost ret = MetroCheckUndergroundSurface(t, layer);
 		if (ret.Succeeded()) ret = CheckOtherLayers(t, layer, bit);
 		if (ret.Succeeded()) ret = CheckSurfaceJoin(t, bit);
@@ -828,14 +840,13 @@ CommandCost CmdMetroBuildUndergroundStation(DoCommandFlags flags, TileIndex tile
 	if (!entrance) return CommandCost(STR_METRO_UNDERGROUND_ERR_NO_ENTRANCE);
 
 	/* An entrance near the platform that touches a station of the company joins the platform to it (DESIGN.md "Вход"). */
-	StationID join = MetroFindEntranceJoinStation(area, _current_company);
+	const StationID join = to_join == StationID::Invalid() ? MetroFindEntranceJoinStation(area, _current_company) : to_join;
 	for (TileIndex t : area) MetroOverlayPrepareBlank(t);
 	CommandCost ret;
 	{
 		MetroUndergroundScope scope;
-		uint8_t length = static_cast<uint8_t>(std::max(area.w, area.h));
-		if (join != StationID::Invalid()) ret = Command<Commands::BuildRailStation>::Do(flags, area.tile, GetMetroLayerRailType(layer), axis, 1, length, STAT_CLASS_DFLT, 0, join, false);
-		if (join == StationID::Invalid() || ret.Failed()) ret = Command<Commands::BuildRailStation>::Do(flags, area.tile, GetMetroLayerRailType(layer), axis, 1, length, STAT_CLASS_DFLT, 0, StationID::Invalid(), false);
+		ret = Command<Commands::BuildRailStation>::Do(flags, area.tile, GetMetroLayerRailType(layer), axis, numtracks, plat_len, STAT_CLASS_DFLT, 0, join, false);
+		if (to_join != join && ret.Failed()) ret = Command<Commands::BuildRailStation>::Do(flags, area.tile, GetMetroLayerRailType(layer), axis, numtracks, plat_len, STAT_CLASS_DFLT, 0, StationID::Invalid(), false);
 	}
 	for (TileIndex t : area) MetroOverlayDropIfClear(t);
 	if (ret.Failed()) return ret;
@@ -852,10 +863,56 @@ CommandCost CmdMetroBuildUndergroundStation(DoCommandFlags flags, TileIndex tile
 	return ret;
 }
 
+/**
+ * Remove the platforms of the company on a layer of an area.
+ * @param flags type of operation
+ * @param tile end tile of the area
+ * @param start start tile of the area
+ * @param layer 1..3
+ * @param keep_rail leave the track of the platforms
+ */
+CommandCost CmdMetroRemoveUndergroundStation(DoCommandFlags flags, TileIndex tile, TileIndex start, uint8_t layer, bool keep_rail)
+{
+	if (start >= Map::Size() || layer < 1 || layer > METRO_LAYER_COUNT || !Company::IsValidID(_current_company)) return CMD_ERROR;
+	CommandCost cost(ExpensesType::Construction);
+	CommandCost last_error(STR_ERROR_THERE_IS_NO_STATION);
+	bool done = false;
+	for (TileIndex t : TileArea(start, tile)) {
+		auto it = _metro_underground.find(MetroUndergroundKey(t, layer));
+		if (it == _metro_underground.end() || it->second.depot != METRO_UNDERGROUND_PLATFORM) continue;
+		CommandCost ret;
+		{
+			MetroUndergroundScope scope;
+			ret = Command<Commands::RemoveFromRailStation>::Do(flags, t, t, keep_rail);
+		}
+		if (ret.Failed()) {
+			last_error = std::move(ret);
+			continue;
+		}
+		cost.AddCost(ret.GetCost());
+		done = true;
+		if (flags.Test(DoCommandFlag::Execute)) {
+			if (MetroOverlayTrackBits(t) != 0) {
+				it->second.depot = 0;
+			} else {
+				MetroOverlayDropIfClear(t);
+				_metro_underground.erase(it);
+			}
+			MarkTileDirtyByTile(t);
+		}
+	}
+	return done ? cost : last_error;
+}
+
 /** A click on a tile in the underground view: opens the window of an underground depot. */
 bool MetroClickUndergroundTile(TileIndex tile)
 {
-	if (!_metro_underground_view || !MetroOverlayIsDepot(tile)) return false;
+	if (!_metro_underground_view) return false;
+	if (StationID st = MetroOverlayStationIndex(tile); st != StationID::Invalid()) {
+		ShowStationViewWindow(st);
+		return true;
+	}
+	if (!MetroOverlayIsDepot(tile)) return false;
 	ShowDepotWindow(tile, VehicleType::Train);
 	return true;
 }
@@ -1162,45 +1219,59 @@ static void DrawUndergroundLayers(const TileInfo *ti)
 
 /** Rows of the underground tools. */
 enum MetroUndergroundRow : int {
+	MUR_LINE,   ///< Track, dragged in any direction with the autorail tool.
+	MUR_DEPOT,  ///< Underground depot.
+	MUR_ENTRANCE, ///< Entrance pavilion.
+	MUR_STATION, ///< Underground platforms.
+	MUR_SIGNALS, ///< Signals.
+	MUR_INCLINE, ///< Incline to the next deeper layer, dragged from the upper end.
+	MUR_TRANSFORMER, ///< Transformer to the surface.
+	MUR_REMOVE, ///< Switch the tools to removal.
+	MUR_UPGRADE, ///< Upgrade an underground station (click a platform).
 	MUR_VIEW,   ///< View "surface / underground" (Ctrl+U).
 	MUR_BLOCKED, ///< Paint the tiles where the layer cannot pass.
-	MUR_LINE,   ///< Track, dragged in any direction as with the autorail tool.
-	MUR_INCLINE, ///< Incline to the next deeper layer, dragged from the upper end.
-	MUR_STATION, ///< Underground platform, dragged along X or Y.
-	MUR_DEPOT,  ///< Underground depot (click again to turn the exit).
-	MUR_TRANSFORMER, ///< Transformer to the surface (click again to turn).
-	MUR_REMOVE, ///< Remove track along a line.
-	MUR_ENTRANCE, ///< Entrance pavilion.
 	MUR_EXTRA_ENTRANCE, ///< Entrance on a sidewalk (road tile) or in a basement (house); Ctrl removes.
-	MUR_UPGRADE, ///< Upgrade an underground station (click a platform).
 	MUR_MALLS,   ///< Window of the underground malls.
 	MUR_COUNT,
 };
 
 static const Track _metro_corner_tracks[] = { TRACK_UPPER, TRACK_RIGHT, TRACK_LOWER, TRACK_LEFT };
-static const StringID _metro_corner_names[] = { STR_METRO_UNDERGROUND_CORNER_N, STR_METRO_UNDERGROUND_CORNER_E, STR_METRO_UNDERGROUND_CORNER_S, STR_METRO_UNDERGROUND_CORNER_W };
 
 /** Construction of the metro (levels -1..-3 of the rail toolbar); the layer is the one shown in the underground view. */
 struct MetroUndergroundTools : MetroLevelTools {
-	uint8_t depot_dir = 0; ///< Exit of the depot: index in the corner names (north, east, south, west = NE, SE, SW, NW).
-
 	uint8_t Layer() const { return _metro_underground_view_layer; }
 
 	int RowCount() const override { return MUR_COUNT; }
 	bool IsRowActive(int row) const override { return row == MUR_VIEW ? _metro_underground_view : (row == MUR_BLOCKED ? _metro_show_blocked : row == this->selected); }
-	int RowDirection(int row) const override { return row == MUR_DEPOT || row == MUR_TRANSFORMER ? this->depot_dir : -1; }
+	/** Most tools are the ordinary buttons of the rail toolbar. */
+	WidgetID RowWidget(int row) const override
+	{
+		switch (row) {
+			case MUR_LINE:        return WID_RAT_AUTORAIL;
+			case MUR_DEPOT:       return WID_RAT_BUILD_DEPOT;
+			case MUR_ENTRANCE:    return WID_RAT_BUILD_WAYPOINT;
+			case MUR_STATION:     return WID_RAT_BUILD_STATION;
+			case MUR_SIGNALS:     return WID_RAT_BUILD_SIGNALS;
+			case MUR_INCLINE:     return WID_RAT_BUILD_BRIDGE;
+			case MUR_TRANSFORMER: return WID_RAT_BUILD_TUNNEL;
+			case MUR_REMOVE:      return WID_RAT_REMOVE;
+			case MUR_UPGRADE:     return WID_RAT_CONVERT_RAIL;
+			default:              return INVALID_WIDGET;
+		}
+	}
 	StringID Hint() const override { return STR_METRO_UNDERGROUND_TOOLBAR_HINT; }
 
 	SpriteID GetRowSprite(int row) const override
 	{
 		static const SpriteID sprites[MUR_COUNT] = {
-			SPR_IMG_SHOW_COUNTOURS, SPR_IMG_SHOW_VEHICLES, SPR_IMG_RAIL_NE, SPR_IMG_TERRAFORM_DOWN, SPR_IMG_RAIL_STATION, SPR_IMG_DEPOT_RAIL,
-			SPR_IMG_TUNNEL_RAIL, SPR_IMG_DYNAMITE, SPR_IMG_TOWN, SPR_IMG_SIGN, SPR_IMG_SUBSIDIES, SPR_IMG_COMPANY_FINANCE,
+			SPR_IMG_AUTORAIL, SPR_IMG_DEPOT_RAIL, SPR_IMG_TOWN, SPR_IMG_RAIL_STATION, SPR_IMG_RAIL_SIGNALS, SPR_IMG_TERRAFORM_DOWN,
+			SPR_IMG_TUNNEL_RAIL, SPR_IMG_REMOVE, SPR_IMG_SUBSIDIES, SPR_IMG_SHOW_COUNTOURS, SPR_IMG_SHOW_VEHICLES, SPR_IMG_SIGN, SPR_IMG_COMPANY_FINANCE,
 		};
 		static const MetroSpriteId own[MUR_COUNT] = {
-			MetroSpriteId::IconMetroView, MetroSpriteId::IconMetroBlocked, MetroSpriteId::IconMetroLine, MetroSpriteId::IconMetroIncline, MetroSpriteId::IconMetroPlatform, MetroSpriteId::IconMetroDepot,
-			MetroSpriteId::IconMetroTransformer, MetroSpriteId::IconMetroRemove, MetroSpriteId::IconMetroEntrance, MetroSpriteId::IconMetroSidewalk, MetroSpriteId::IconMetroUpgrade, MetroSpriteId::IconMetroMall,
+			MetroSpriteId::IconMetroAuto, MetroSpriteId::IconMetroDepot, MetroSpriteId::IconMetroEntrance, MetroSpriteId::IconMetroPlatform, MetroSpriteId::IconMetroSignals, MetroSpriteId::IconMetroIncline,
+			MetroSpriteId::IconMetroTransformer, MetroSpriteId::End, MetroSpriteId::IconMetroUpgrade, MetroSpriteId::IconMetroView, MetroSpriteId::IconMetroBlocked, MetroSpriteId::IconMetroSidewalk, MetroSpriteId::IconMetroMall,
 		};
+		if (own[row] == MetroSpriteId::End) return sprites[row];
 		return MetroSprite(own[row], sprites[row]);
 	}
 
@@ -1222,8 +1293,9 @@ struct MetroUndergroundTools : MetroLevelTools {
 			case MUR_STATION: return GetString(STR_METRO_UNDERGROUND_ROW_STATION);
 			case MUR_TRANSFORMER:
 				available = IsMetroLayerAvailable(1);
-				return GetString(STR_METRO_UNDERGROUND_ROW_TRANSFORMER, _metro_corner_names[this->depot_dir], GetUndergroundPiecePrice(1) * METRO_TRANSFORMER_COST_FACTOR);
-			case MUR_DEPOT: return GetString(STR_METRO_UNDERGROUND_ROW_DEPOT, _metro_corner_names[this->depot_dir]);
+				return GetString(STR_METRO_UNDERGROUND_ROW_TRANSFORMER, GetUndergroundPiecePrice(1) * METRO_TRANSFORMER_COST_FACTOR);
+			case MUR_DEPOT: return GetString(STR_METRO_UNDERGROUND_ROW_DEPOT);
+			case MUR_SIGNALS: return GetString(STR_METRO_UNDERGROUND_ROW_SIGNALS);
 			case MUR_REMOVE: available = true; return GetString(STR_METRO_UNDERGROUND_ROW_REMOVE);
 			case MUR_ENTRANCE: return GetString(STR_METRO_UNDERGROUND_ROW_ENTRANCE, _price[Price::BuildRail] * METRO_ENTRANCE_COST_FACTOR);
 			case MUR_EXTRA_ENTRANCE: return GetString(STR_METRO_UNDERGROUND_ROW_EXTRA_ENTRANCE, _price[Price::BuildRail] * METRO_ENTRANCE_COST_FACTOR, _price[Price::BuildRail] * METRO_ENTRANCE_COST_FACTOR * 5);
@@ -1250,76 +1322,22 @@ struct MetroUndergroundTools : MetroLevelTools {
 			ShowMetroMallsWindow();
 			return this->selected >= 0;
 		}
-		if (row == MUR_INCLINE && this->Layer() >= METRO_LAYER_COUNT) return this->selected >= 0;
-		if ((row == MUR_DEPOT || row == MUR_TRANSFORMER) && this->selected == row) {
-			this->depot_dir = (this->depot_dir + 1) % 4;
-			return true;
-		}
+		if (row != MUR_EXTRA_ENTRANCE) return this->selected >= 0; // The toolbar does the others.
 		if (this->selected == row) {
 			ResetObjectToPlace();
 			return false;
 		}
-		CursorID cursor = row == MUR_REMOVE ? SPR_CURSOR_DEMOLISH_FIRST : ((row == MUR_ENTRANCE || row == MUR_EXTRA_ENTRANCE) ? SPR_CURSOR_TRANSMITTER : (row == MUR_UPGRADE ? SPR_CURSOR_QUERY : (row == MUR_LINE ? SPR_CURSOR_AUTORAIL : SPR_CURSOR_NS_TRACK)));
-		/* Track shows the rails to be built, other tools the whole tile. */
-		HighLightStyle style = HT_RECT;
-		if (row == MUR_LINE || row == MUR_REMOVE) style = HT_RAIL;
-		if (row == MUR_INCLINE) style = HT_LINE | HT_DIR_X;
-		SetObjectToPlaceWnd(cursor, PAL_NONE, style, w);
+		SetObjectToPlaceWnd(SPR_CURSOR_TRANSMITTER, PAL_NONE, HT_RECT, w);
 		this->selected = row;
 		return true;
 	}
 
 	void PlaceObject(TileIndex tile) override
 	{
-		switch (this->selected) {
-			case MUR_LINE: VpStartPlaceSizing(tile, VPM_RAILDIRS, DDSP_METRO_UNDERGROUND_LINE); break;
-			case MUR_REMOVE: VpStartPlaceSizing(tile, VPM_RAILDIRS, DDSP_METRO_UNDERGROUND_REMOVE); break;
-			case MUR_INCLINE: VpStartPlaceSizing(tile, VPM_X_OR_Y, DDSP_METRO_UNDERGROUND_INCLINE); break;
-			case MUR_STATION: VpStartPlaceSizing(tile, VPM_X_OR_Y, DDSP_METRO_UNDERGROUND_STATION); break;
-			case MUR_DEPOT:
-				Command<Commands::MetroBuildUndergroundDepot>::Post(STR_METRO_UNDERGROUND_ERR_CANT_DEPOT, tile, this->Layer(), static_cast<DiagDirection>(this->depot_dir), _ctrl_pressed);
-				break;
-			case MUR_TRANSFORMER:
-				Command<Commands::MetroBuildTransformer>::Post(STR_METRO_UNDERGROUND_ERR_CANT_TRANSFORMER, tile, static_cast<DiagDirection>(this->depot_dir));
-				break;
-			case MUR_ENTRANCE:
-				Command<Commands::MetroBuildEntrance>::Post(STR_METRO_UNDERGROUND_ERR_CANT_ENTRANCE, tile, this->Layer());
-				break;
-			case MUR_EXTRA_ENTRANCE:
-				Command<Commands::MetroBuildExtraEntrance>::Post(STR_METRO_UNDERGROUND_ERR_CANT_ENTRANCE, tile, _ctrl_pressed);
-				break;
-			case MUR_UPGRADE:
-				Command<Commands::MetroUpgradeStation>::Post(STR_METRO_STATION_ERR_CANT_UPGRADE, tile);
-				break;
-			default: break;
-		}
+		if (this->selected == MUR_EXTRA_ENTRANCE) Command<Commands::MetroBuildExtraEntrance>::Post(STR_METRO_UNDERGROUND_ERR_CANT_ENTRANCE, tile, _ctrl_pressed);
 	}
 
-	bool PlaceMouseUp(ViewportDragDropSelectionProcess select_proc, TileIndex start_tile, TileIndex end_tile) override
-	{
-		switch (select_proc) {
-			case DDSP_METRO_UNDERGROUND_STATION:
-				Command<Commands::MetroBuildUndergroundStation>::Post(STR_METRO_UNDERGROUND_ERR_CANT_STATION, end_tile, start_tile, this->Layer());
-				return true;
-			case DDSP_METRO_UNDERGROUND_INCLINE:
-				Command<Commands::MetroBuildIncline>::Post(STR_METRO_UNDERGROUND_ERR_CANT_INCLINE, end_tile, start_tile, this->Layer());
-				return true;
-			case DDSP_METRO_UNDERGROUND_LINE:
-			case DDSP_METRO_UNDERGROUND_REMOVE: {
-				bool remove = select_proc == DDSP_METRO_UNDERGROUND_REMOVE;
-				Track track = static_cast<Track>(_thd.drawstyle & HT_DIR_MASK); // As the autorail tool does.
-				if (remove && start_tile == end_tile) {
-					/* A click removes what is there, even when the cursor points at another piece. */
-					auto it = _metro_underground.find(MetroUndergroundKey(end_tile, this->Layer()));
-					if (it != _metro_underground.end() && it->second.tracks != 0 && !HasBit(it->second.tracks, track)) track = static_cast<Track>(FindFirstBit(it->second.tracks));
-				}
-				Command<Commands::MetroBuildUndergroundTrack>::Post(remove ? STR_METRO_UNDERGROUND_ERR_CANT_REMOVE : STR_METRO_UNDERGROUND_ERR_CANT_BUILD, end_tile, start_tile, this->Layer(), track, remove);
-				return true;
-			}
-			default:
-				return false;
-		}
-	}
+	bool PlaceMouseUp(ViewportDragDropSelectionProcess, TileIndex, TileIndex) override { return false; }
 };
 
 std::unique_ptr<MetroLevelTools> MetroMakeUndergroundTools()
@@ -1622,7 +1640,7 @@ bool ConMetroUnderground(std::span<std::string_view> argv)
 				if (Command<Commands::MetroBuildUndergroundTrack>::Do(test, t(15), t(10), layer, TRACK_X, false).Failed()) continue;
 				if (Command<Commands::MetroBuildUndergroundDepot>::Do(test, t(-1), layer, DiagDirection::SW, false).Failed()) continue;
 				bool ok = Command<Commands::MetroBuildEntrance>::Do(exec, entrance, layer).Succeeded();
-				CommandCost ret = Command<Commands::MetroBuildUndergroundStation>::Do(exec, t(9), t(5), layer);
+				CommandCost ret = Command<Commands::MetroBuildUndergroundStation>::Do(exec, t(5), layer, Axis::X, 1, 5, StationID::Invalid());
 				if (ret.Failed()) {
 					IConsolePrint(CC_ERROR, "platform at ({}, {}): {}", TileX(t(5)), TileY(t(5)), GetString(ret.GetErrorMessage()));
 					continue;
@@ -1632,7 +1650,7 @@ bool ConMetroUnderground(std::span<std::string_view> argv)
 				ok &= Command<Commands::MetroBuildUndergroundDepot>::Do(exec, t(-1), layer, DiagDirection::SW, false).Succeeded();
 				if (two && ok) {
 					ok &= Command<Commands::MetroBuildEntrance>::Do(exec, entrance2, layer).Succeeded();
-					CommandCost ret2 = Command<Commands::MetroBuildUndergroundStation>::Do(exec, t(20), t(16), layer);
+					CommandCost ret2 = Command<Commands::MetroBuildUndergroundStation>::Do(exec, t(16), layer, Axis::X, 1, 5, StationID::Invalid());
 					if (ret2.Failed()) IConsolePrint(CC_ERROR, "second platform: {}", GetString(ret2.GetErrorMessage()));
 					ok &= ret2.Succeeded();
 				}
@@ -1658,7 +1676,10 @@ bool ConMetroUnderground(std::span<std::string_view> argv)
 		auto a = ParseConsoleTile(argv[2], argv[3]);
 		auto b = ParseConsoleTile(argv[4], argv[5]);
 		if (!a.has_value() || !b.has_value()) return false;
-		ConsoleCommand<Commands::MetroBuildUndergroundStation>(*b, *a, static_cast<uint8_t>(ParseInteger<uint>(argv[6]).value_or(0)));
+		TileArea area(*a, *b);
+		Axis axis = area.w >= area.h ? Axis::X : Axis::Y;
+		ConsoleCommand<Commands::MetroBuildUndergroundStation>(area.tile, static_cast<uint8_t>(ParseInteger<uint>(argv[6]).value_or(0)), axis,
+				static_cast<uint8_t>(std::min(area.w, area.h)), static_cast<uint8_t>(std::max(area.w, area.h)), StationID::Invalid());
 		return true;
 	}
 	if (cmd == "stations") {

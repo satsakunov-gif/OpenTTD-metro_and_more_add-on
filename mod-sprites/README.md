@@ -101,6 +101,8 @@ mod-sprites/
 | `metro/outline` | Красный контур станции, 4 стороны | 4 кадра |
 | `metro/blocked` | Синий тайл «здесь нельзя» | 64×32 |
 | `metro/icon_blocked` | Инструмент: показать, где нельзя строить | 20×20 |
+| `metro/icon_track_ns`, `_x`, `_ew`, `_y`, `metro/icon_auto` | Панель метро: путь в четыре стороны и автопуть | 20×20 |
+| `metro/icon_signals` | Панель метро: сигналы | 20×20 |
 | `electricity/icon_line` | Инструмент: ЛЭП | 20×20 |
 | `electricity/icon_line_remove` | Инструмент: убрать ЛЭП | 20×20 |
 | `electricity/icon_substation` | Инструмент: подстанция | 20×20 |

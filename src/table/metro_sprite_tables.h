@@ -144,6 +144,12 @@ static const MetroSpriteSpec _metro_sprite_specs[] = {
 	{ "metro", "outline", MetroSpriteKind::Numbered, MetroSpriteAnchor::Slope, 4 },
 	{ "metro", "blocked", MetroSpriteKind::Single, MetroSpriteAnchor::Slope },
 	{ "metro", "icon_blocked", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
+	{ "metro", "icon_track_ns", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
+	{ "metro", "icon_track_x", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
+	{ "metro", "icon_track_ew", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
+	{ "metro", "icon_track_y", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
+	{ "metro", "icon_auto", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
+	{ "metro", "icon_signals", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
 	{ "electricity", "pylon", MetroSpriteKind::Numbered, MetroSpriteAnchor::Deck, 3 },
 	{ "electricity", "wire", MetroSpriteKind::Numbered, MetroSpriteAnchor::Deck, 42 },
 };

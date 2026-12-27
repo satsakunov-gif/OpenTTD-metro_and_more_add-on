@@ -13,6 +13,7 @@
 #include "command_type.h"
 #include "track_type.h"
 #include "direction_type.h"
+#include "station_type.h"
 
 CommandCost CmdMetroUpgradeStation(DoCommandFlags flags, TileIndex tile);
 CommandCost CmdMetroBuildExtraEntrance(DoCommandFlags flags, TileIndex tile, bool remove);
@@ -21,7 +22,8 @@ DEF_CMD_TUPLE(Commands::MetroBuildUndergroundTrack, CmdMetroBuildUndergroundTrac
 DEF_CMD_TUPLE(Commands::MetroClearUnderground,     CmdMetroClearUnderground,      CMD_NO_TEST,             CommandType::LandscapeConstruction, CmdDataT<TileIndex, uint8_t, bool>) // pieces removed together make the cost of test and execution differ
 DEF_CMD_TUPLE(Commands::MetroBuildIncline,          CmdMetroBuildIncline,          CMD_AUTO,                CommandType::LandscapeConstruction, CmdDataT<TileIndex, uint8_t>)
 DEF_CMD_TUPLE(Commands::MetroBuildUndergroundDepot, CmdMetroBuildUndergroundDepot, CMD_AUTO,                CommandType::LandscapeConstruction, CmdDataT<uint8_t, DiagDirection, bool>)
-DEF_CMD_TUPLE(Commands::MetroBuildUndergroundStation, CmdMetroBuildUndergroundStation, CMD_AUTO,              CommandType::LandscapeConstruction, CmdDataT<TileIndex, uint8_t>)
+DEF_CMD_TUPLE(Commands::MetroBuildUndergroundStation, CmdMetroBuildUndergroundStation, CMD_AUTO,              CommandType::LandscapeConstruction, CmdDataT<uint8_t, Axis, uint8_t, uint8_t, StationID>)
+DEF_CMD_TUPLE(Commands::MetroRemoveUndergroundStation, CmdMetroRemoveUndergroundStation, CMD_AUTO,            CommandType::LandscapeConstruction, CmdDataT<TileIndex, uint8_t, bool>)
 DEF_CMD_TUPLE(Commands::MetroBuildTransformer,  CmdMetroBuildTransformer,  CMD_AUTO,                CommandType::LandscapeConstruction, CmdDataT<DiagDirection>)
 DEF_CMD_TUPLE(Commands::MetroUpgradeStation,    CmdMetroUpgradeStation,    {},                      CommandType::LandscapeConstruction, CmdDataT<>)
 DEF_CMD_TUPLE(Commands::MetroBuildExtraEntrance, CmdMetroBuildExtraEntrance, {},                    CommandType::LandscapeConstruction, CmdDataT<bool>)

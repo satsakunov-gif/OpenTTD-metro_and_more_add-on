@@ -11,6 +11,7 @@
 #include "company_func.h"
 #include "train.h"
 #include "command_func.h"
+#include "metro_overlay.h"
 #include "engine_func.h"
 #include "vehicle_func.h"
 #include "autoreplace_cmd.h"
@@ -933,6 +934,7 @@ static CommandCost ReplaceChain(Vehicle **chain, DoCommandFlags flags, bool wago
  */
 CommandCost CmdAutoreplaceVehicle(DoCommandFlags flags, VehicleID veh_id, bool same_type_only)
 {
+	MetroUndergroundScope metro_scope(MetroIsUndergroundTrain(Vehicle::GetIfValid(veh_id))); // Metro mod: trains under the ground.
 	Vehicle *v = Vehicle::GetIfValid(veh_id);
 	if (v == nullptr || !IsCompanyBuildableVehicleType(v)) return CMD_ERROR;
 

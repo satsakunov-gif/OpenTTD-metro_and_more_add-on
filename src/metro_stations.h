@@ -46,6 +46,7 @@ void MetroStationsReset();
 uint8_t GetMetroStationLevel(StationID station);
 uint8_t MetroEntranceStationLevel(TileIndex entrance);
 bool IsMetroEntranceTileOf(TileIndex tile, Owner owner);
+TileIndex MetroPlatformOfEntrance(TileIndex tile, Owner owner);
 void MetroForEachEntranceNear(const TileArea &area, uint radius, Owner owner, const std::function<void(TileIndex)> &f);
 int MetroStationRatingModifier(const Station *st);
 StationID MetroFindEntranceJoinStation(const TileArea &platforms, Owner owner);

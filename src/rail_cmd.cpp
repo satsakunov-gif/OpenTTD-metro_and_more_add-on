@@ -10,6 +10,7 @@
 #include "stdafx.h"
 #include "metro_underground.h"
 #include "metro_elevated.h"
+#include "metro_overlay.h"
 #include "viewport_func.h"
 #include "command_func.h"
 #include "depot_base.h"
@@ -1582,6 +1583,7 @@ static void SetupBridgeTunnelSignalSimulation(TileIndex entrance, TileIndex exit
 CommandCost CmdBuildSingleSignal(DoCommandFlags flags, TileIndex tile, Track track, SignalType sigtype, SignalVariant sigvar, uint8_t signal_style,
 		uint8_t signal_spacing, BuildSignalFlags build_flags, SignalCycleGroups which_signals, uint8_t num_dir_cycle, uint8_t signals_copy)
 {
+	MetroUndergroundScope metro_scope(IsMetroOverlayTile(tile)); // Metro mod: signals under the ground, where the surface has no track.
 	const bool ctrl_pressed = HasFlag(build_flags, BuildSignalFlags::CtrlPressed); // was the CTRL button pressed
 	const bool convert_signal = HasFlag(build_flags, BuildSignalFlags::Convert); // convert button pressed
 
@@ -2405,6 +2407,7 @@ static CommandCost CmdSignalTrackHelper(DoCommandFlags flags, TileIndex tile, Ti
  */
 CommandCost CmdBuildSignalTrack(DoCommandFlags flags, TileIndex tile, TileIndex end_tile, Track track, SignalType sigtype, SignalVariant sigvar, uint8_t signal_style, bool mode, SignalDragFlags drag_flags, uint8_t signal_density)
 {
+	MetroUndergroundScope metro_scope(IsMetroOverlayTile(tile)); // Metro mod: signals under the ground, where the surface has no track.
 	SignalTrackHelperBuildParams params{ {}, sigtype, sigvar, signal_style, mode };
 	return CmdSignalTrackHelper(flags, tile, end_tile, track, false, drag_flags, signal_density, params);
 }
@@ -2419,6 +2422,7 @@ CommandCost CmdBuildSignalTrack(DoCommandFlags flags, TileIndex tile, TileIndex 
  */
 CommandCost CmdRemoveSingleSignal(DoCommandFlags flags, TileIndex tile, Track track, RemoveSignalFlags remove_flags)
 {
+	MetroUndergroundScope metro_scope(IsMetroOverlayTile(tile)); // Metro mod: signals under the ground, where the surface has no track.
 	Money cost = _price[Price::ClearSignals];
 
 	if (IsTileType(tile, TileType::TunnelBridge)) {
@@ -2539,6 +2543,7 @@ CommandCost CmdRemoveSingleSignal(DoCommandFlags flags, TileIndex tile, Track tr
  */
 CommandCost CmdRemoveSignalTrack(DoCommandFlags flags, TileIndex tile, TileIndex end_tile, Track track, SignalDragFlags drag_flags, RemoveSignalFlags remove_flags)
 {
+	MetroUndergroundScope metro_scope(IsMetroOverlayTile(tile)); // Metro mod: signals under the ground, where the surface has no track.
 	SignalTrackHelperRemoveParams params{ {}, remove_flags };
 	return CmdSignalTrackHelper(flags, tile, end_tile, track, true, drag_flags, 1, params);
 }
