@@ -20,6 +20,7 @@
 #include "stdafx.h"
 #include "metro_town.h"
 #include "metro_city.h"
+#include "metro_stations.h"
 #include "cargotype.h"
 #include "company_base.h"
 #include "console_func.h"
@@ -216,12 +217,14 @@ uint32_t MetroTownGetJobs(const Town *t)
 	return MetroTownGetDistrictStats(t)[to_underlying(MetroDistrictType::Business)].population * METRO_COMMUTE_JOB_PERCENT / 100;
 }
 
-/** Whether a metro station is near the tile; until the metro exists (stage 8): a rail station of a human player. */
+/** Whether an underground station of a human player is near the tile. */
 static bool IsNearMetroStation(TileIndex tile)
 {
 	for (const Station *st : Station::Iterate()) {
 		if (!Company::IsValidHumanID(st->owner) || !st->facilities.Test(StationFacility::Train)) continue;
-		if (DistanceMax(st->xy, tile) <= METRO_BUSINESS_STATION_RADIUS) return true;
+		TileArea near = st->train_station;
+		near.Expand(METRO_BUSINESS_STATION_RADIUS);
+		if (near.Contains(tile) && MetroStationIsUnderground(st)) return true;
 	}
 	return false;
 }
@@ -350,7 +353,7 @@ static uint ComputeAttractiveness(const Town *t)
 
 	uint allowed = 0;
 	uint built = 0;
-	for (uint i = 0; i < METRO_SERVICE_COUNT; i++) {
+	for (uint i = 0; i < METRO_CIVIC_SERVICE_COUNT; i++) {
 		MetroServiceType type = static_cast<MetroServiceType>(i);
 		if (t->cache.population < GetMetroServiceMinPopulation(type)) continue;
 		allowed++;

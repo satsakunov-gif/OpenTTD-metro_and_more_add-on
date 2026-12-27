@@ -127,6 +127,20 @@ static const IntervalTimer<TimerGameCalendar> _metro_malls_monthly({TimerGameCal
 	PayMalls();
 });
 
+/** Lines about the metro in the window of a station: its level and mall; empty for stations of the surface. */
+std::vector<std::string> MetroGetStationViewLines(const Station *st)
+{
+	std::vector<std::string> lines;
+	if (!MetroStationIsUnderground(st)) return lines;
+	static const StringID levels[] = { STR_METRO_STATION_LEVEL_BASIC, STR_METRO_STATION_LEVEL_ESCALATORS, STR_METRO_STATION_LEVEL_INTERCHANGE, STR_METRO_STATION_LEVEL_MEGAHUB };
+	lines.push_back(GetString(STR_METRO_STATION_VIEW_LEVEL, levels[std::min<size_t>(GetMetroStationLevel(st->index), std::size(levels) - 1)]));
+	if (auto it = _metro_malls.find(st->index.base()); it != _metro_malls.end()) {
+		const MetroMall &m = it->second;
+		lines.push_back(GetString(STR_METRO_STATION_VIEW_MALL, _metro_mall_specs[m.size - 1].name, m.last_flow, m.last_income, m.last_upkeep));
+	}
+	return lines;
+}
+
 void MetroMallsConsoleList()
 {
 	for (const auto &[station, mall] : _metro_malls) {

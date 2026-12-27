@@ -2341,11 +2341,12 @@ STR_METRO_AI_TOWN_INACTIVE                                      :{SILVER}Гор�
 STR_METRO_CITY_TOWN_ACTIVE                                      :{GREEN}Активен{BLACK} с {DATE_LONG}
 STR_METRO_CITY_TOWN_INACTIVE                                    :{SILVER}Не активен: перевезите пассажиров или груз со станции или на станцию в городе, чтобы открыть службы, туристов и матчи
 STR_METRO_CITY_TOWN_SERVICES                                    :{BLACK}Школ: {NUM}, больниц: {NUM}, университетов: {NUM}
+STR_METRO_CITY_TOWN_LANDMARKS                                   :{BLACK}Музеев: {NUM}, телебашен: {NUM}, парков: {NUM}
 STR_METRO_CITY_TOWN_NO_SCHOOL                                   :{ORANGE}Нет школы: город растёт медленнее
 STR_METRO_CITY_TOWN_TOURISTS                                    :{BLACK}Туристов за прошлый месяц: {NUM}, доп. доход: {CURRENCY_LONG}
 STR_METRO_CITY_TOWN_MATCH                                       :{BLACK}Следующий матч: {STRING}, {DATE_LONG}
 STR_METRO_CITY_SERVICES_BUTTON                                  :{BLACK}Службы
-STR_METRO_CITY_SERVICES_TOOLTIP                                 :{BLACK}Строить школы, больницы и университеты в этом городе
+STR_METRO_CITY_SERVICES_TOOLTIP                                 :{BLACK}Строить школы, больницы, университеты и достопримечательности в этом городе
 STR_METRO_CITY_LANDMARKS_BUTTON                                 :{BLACK}Достопримечательности
 STR_METRO_CITY_LANDMARKS_TOOLTIP                                :{BLACK}Показать зелёную рамку вокруг достопримечательностей активных городов
 STR_METRO_CITY_SERVICES_CAPTION                                 :{WHITE}{TOWN}: службы
@@ -2357,10 +2358,14 @@ STR_METRO_CITY_SERVICES_LIST_TOOLTIP                            :{BLACK}Нажм
 STR_METRO_SERVICE_SCHOOL                                        :Школа
 STR_METRO_SERVICE_HOSPITAL                                      :Больница
 STR_METRO_SERVICE_UNIVERSITY                                    :Университет
-STR_METRO_OBJECT_RETIRED                                        :Бывшая пожарная часть
+STR_METRO_SERVICE_MUSEUM                                        :Музей
+STR_METRO_SERVICE_TOWER                                         :Телебашня
+STR_METRO_SERVICE_PARK                                          :Парк
+STR_METRO_OBJECT_LANDMARK                                       :Достопримечательность
 STR_METRO_SERVICE_EFFECT_SCHOOL                                 :{BLACK}Ученики ездят в школу и обратно. Без школы город от 2000 жителей растёт медленнее.
 STR_METRO_SERVICE_EFFECT_HOSPITAL                               :{BLACK}К больнице ездят пациенты и посетители. Без дороги рядом рейтинг владельца в городе падает каждый месяц.
 STR_METRO_SERVICE_EFFECT_UNIVERSITY                             :{BLACK}Студенты ездят в университет и обратно, город растёт быстрее.
+STR_METRO_SERVICE_EFFECT_LANDMARK                               :{BLACK}Достопримечательность: туристы едут на станции рядом и платят вдвое больше, летом их больше.
 STR_METRO_SERVICE_CAPTION                                       :{WHITE}{STRING} ({TOWN})
 STR_METRO_SERVICE_BUILT                                         :{BLACK}Построено: {DATE_LONG}
 STR_METRO_SERVICE_NO_ROAD                                       :{RED}Рядом с больницей нет дороги: рейтинг в городе падает каждый месяц
@@ -2488,6 +2493,8 @@ STR_METRO_ELEVATED_ERR_LOW_OVER_HOUSE                           :{WHITE}... пр
 STR_METRO_STNAME_STADIUM                                        :{STRING} Стадион
 STR_METRO_STNAME_UNIVERSITY                                     :{STRING} Университет
 STR_METRO_STNAME_HOSPITAL                                       :{STRING} Больница
+STR_METRO_STNAME_MUSEUM                                         :{STRING} Музей
+STR_METRO_STNAME_TOWER                                          :{STRING} Телебашня
 STR_METRO_STNAME_TOWN_HALL                                      :{STRING} Ратуша
 STR_METRO_STNAME_BUSINESS                                       :{STRING} Деловой центр
 STR_METRO_STNAME_RESIDENTIAL                                    :{STRING} Жилой массив
@@ -2549,6 +2556,10 @@ STR_METRO_UNDERGROUND_ERR_INCLINE_LENGTH                        :{WHITE}... на
 STR_METRO_UNDERGROUND_ERR_INCLINE_FREE                          :{WHITE}... наклону нужны свободные тайлы на его слое
 STR_METRO_UNDERGROUND_ERR_INCLINE_HERE                          :{WHITE}... здесь наклон
 STR_METRO_POWER_TOOLBAR_BUTTON_TOOLTIP                          :{BLACK}Мод «Метро»: электросеть — ЛЭП, подстанции, электростанции, вентшахты
+STR_METRO_ELEVATED_TOOLBAR_BUTTON_TOOLTIP                       :{BLACK}Мод «Метро»: монорельс на эстакаде
+STR_METRO_UNDERGROUND_TOOLBAR_BUTTON_TOOLTIP                    :{BLACK}Мод «Метро»: метро — пути, станции, депо и входы под землёй
+STR_METRO_ELEVATED_ERR_NO_MONORAIL                              :{WHITE}Монорельс ещё не изобретён: эстакада откроется вместе с ним
+STR_METRO_UNDERGROUND_ERR_NOT_YET                               :{WHITE}Метро откроется в {NUM} году
 STR_METRO_POWER_TOOLTIP_LINE                                    :{BLACK}ЛЭП: протянуть по прямой
 STR_METRO_POWER_TOOLTIP_LINE_REMOVE                             :{BLACK}Убрать ЛЭП: протянуть по ней
 STR_METRO_POWER_TOOLTIP_BUILDING                                :{BLACK}Построить эту постройку сети
@@ -2594,6 +2605,8 @@ STR_METRO_STATION_LEVEL_BASIC                                   :базовая
 STR_METRO_STATION_LEVEL_ESCALATORS                              :эскалаторы
 STR_METRO_STATION_LEVEL_INTERCHANGE                             :пересадочный узел
 STR_METRO_STATION_LEVEL_MEGAHUB                                 :мегаузел
+STR_METRO_STATION_VIEW_LEVEL                                    :{BLACK}Метро: {GOLD}{STRING}
+STR_METRO_STATION_VIEW_MALL                                     :{BLACK}{STRING}: пассажиров {COMMA}, доход {CURRENCY_LONG}, содержание {CURRENCY_LONG} за прошлый месяц
 STR_METRO_UNDERGROUND_ROW_EXTRA_ENTRANCE                        :Вход на тротуаре {CURRENCY_LONG} / в подвале {CURRENCY_LONG} (Ctrl — снести)
 STR_METRO_UNDERGROUND_ROW_UPGRADE                               :Улучшить станцию: эскалаторы 1975, узел 1990, мегаузел 2030
 STR_METRO_STATION_ERR_CANT_UPGRADE                              :{WHITE}Станцию нельзя улучшить...
@@ -2609,6 +2622,8 @@ STR_METRO_STATION_ERR_NO_ENTRANCE                               :{WHITE}... зд
 STR_METRO_STNAME_METRO_STADIUM                                  :Стадион
 STR_METRO_STNAME_METRO_UNIVERSITY                               :Университет
 STR_METRO_STNAME_METRO_HOSPITAL                                 :Больница
+STR_METRO_STNAME_METRO_MUSEUM                                   :Музей
+STR_METRO_STNAME_METRO_TOWER                                    :Телебашня
 STR_METRO_STNAME_METRO_TOWN_HALL                                :пл. Ратуши
 STR_METRO_STNAME_METRO_BUSINESS                                 :Деловой центр
 STR_METRO_STNAME_METRO_RESIDENTIAL                              :Жилой массив

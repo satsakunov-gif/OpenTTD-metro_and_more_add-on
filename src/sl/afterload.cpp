@@ -292,7 +292,7 @@ static void InitializeWindowsAndCaches()
 	if (SlXvIsFeaturePresent(XSLFI_METRO_CITY, 2, 3)) {
 		std::vector<Object *> retired;
 		for (Object *o : Object::Iterate()) {
-			if (o->type == OBJECT_METRO_RETIRED) retired.push_back(o);
+			if (o->type == OBJECT_METRO_LANDMARK) retired.push_back(o);
 		}
 		for (Object *o : retired) {
 			for (TileIndex tile : o->location) {

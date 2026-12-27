@@ -38,8 +38,19 @@ enum class MetroSpriteId : uint16_t {
 	WagonCoal, WagonCovered, WagonMail, ///< Metro cars carrying coal, other freight, mail.
 	Stadium,          ///< Vanilla stadiums (2x2, one picture).
 	Park,             ///< Vanilla park.
+	Portal,           ///< Portal of a transformer, 4 views (order of #DiagDirection).
+	Beam,             ///< Beam of the elevated monorail: 6 pieces in the order of #Track, 4 ramps by #DiagDirection.
+	Pillar,           ///< One storey of its pillar and the head of the pillar.
+	Decoration,       ///< Things in the earth of the underground view.
+	LandmarkMuseum, LandmarkTower, LandmarkPark, ///< Landmarks built by the player.
+	IconElevated, IconMetro, ///< Buttons of the main toolbar.
+	IconElevBuild, IconElevRaise, IconElevLower, IconElevSpan, ///< Tools of the elevated level.
+	IconMetroView, IconMetroLine, IconMetroCorner, IconMetroIncline, IconMetroPlatform, IconMetroDepot, IconMetroTransformer,
+	IconMetroEntrance, IconMetroSidewalk, IconMetroUpgrade, IconMetroMall, ///< Tools of the underground levels.
 	End,
 };
+
+static constexpr uint METRO_WIND_FRAME_TICKS = 6; ///< Ticks per frame of the wind turbine blades.
 
 SpriteID MetroSprite(MetroSpriteId id, SpriteID fallback, uint index = 0);
 SpriteID MetroWalkerSprite(uint index);

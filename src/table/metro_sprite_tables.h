@@ -21,6 +21,7 @@ enum class MetroSpriteKind : uint8_t {
 	Single,     ///< name_<zoom>x.png
 	Parts4,     ///< name_<part 0-3>_<zoom>x.png: the tiles of a 2x2 object (part = dy * 2 + dx from the north tile).
 	Dir8,       ///< name_<N|NE|E|SE|S|SW|W|NW>_<zoom>x.png: a vehicle in the 8 directions (order of #Direction).
+	Numbered,   ///< name_<0..count-1>_<zoom>x.png: count images (slopes, frames, pieces).
 	Diag4x4,    ///< name_<NE|SE|SW|NW>_<frame 0-3>_<zoom>x.png: a walker, 4 directions x 4 frames.
 };
 
@@ -32,6 +33,8 @@ enum class MetroSpriteAnchor : uint8_t {
 	Vehicle,  ///< Centre of the vehicle, a quarter above its bottom.
 	Walker,   ///< Feet on the point.
 	Icon,     ///< Top left (buttons).
+	Slope,    ///< A ground tile with room above the north corner for the slopes.
+	Deck,     ///< A tile with room above and below the deck of the elevated monorail.
 };
 
 struct MetroSpriteSpec {
@@ -39,6 +42,7 @@ struct MetroSpriteSpec {
 	const char *name;
 	MetroSpriteKind kind;
 	MetroSpriteAnchor anchor;
+	uint8_t count = 0; ///< Images of a #MetroSpriteKind::Numbered sprite.
 };
 
 /** All own sprites, in the order of #MetroSpriteId. */
@@ -47,7 +51,7 @@ static const MetroSpriteSpec _metro_sprite_specs[] = {
 	{ "electricity", "gas_plant",           MetroSpriteKind::Parts4,  MetroSpriteAnchor::Building },
 	{ "electricity", "nuclear_plant",       MetroSpriteKind::Parts4,  MetroSpriteAnchor::Building },
 	{ "electricity", "solar_plant",         MetroSpriteKind::Parts4,  MetroSpriteAnchor::Building },
-	{ "electricity", "wind_turbine",        MetroSpriteKind::Single,  MetroSpriteAnchor::Building },
+	{ "electricity", "wind_turbine",        MetroSpriteKind::Numbered, MetroSpriteAnchor::Building, 4 },
 	{ "electricity", "vent_shaft",          MetroSpriteKind::Single,  MetroSpriteAnchor::Building },
 	{ "electricity", "icon_grid",           MetroSpriteKind::Single,  MetroSpriteAnchor::Icon },
 	{ "electricity", "icon_line",           MetroSpriteKind::Single,  MetroSpriteAnchor::Icon },
@@ -59,9 +63,9 @@ static const MetroSpriteSpec _metro_sprite_specs[] = {
 	{ "electricity", "icon_wind_turbine",   MetroSpriteKind::Single,  MetroSpriteAnchor::Icon },
 	{ "electricity", "icon_vent_shaft",     MetroSpriteKind::Single,  MetroSpriteAnchor::Icon },
 	{ "metro",       "entrance",            MetroSpriteKind::Single,  MetroSpriteAnchor::Building },
-	{ "metro",       "ground_layer1",       MetroSpriteKind::Single,  MetroSpriteAnchor::Ground },
-	{ "metro",       "ground_layer2",       MetroSpriteKind::Single,  MetroSpriteAnchor::Ground },
-	{ "metro",       "ground_layer3",       MetroSpriteKind::Single,  MetroSpriteAnchor::Ground },
+	{ "metro",       "ground_layer1",       MetroSpriteKind::Numbered, MetroSpriteAnchor::Slope, 19 },
+	{ "metro",       "ground_layer2",       MetroSpriteKind::Numbered, MetroSpriteAnchor::Slope, 19 },
+	{ "metro",       "ground_layer3",       MetroSpriteKind::Numbered, MetroSpriteAnchor::Slope, 19 },
 	{ "metro",       "train_a_head",        MetroSpriteKind::Dir8,    MetroSpriteAnchor::Vehicle },
 	{ "metro",       "train_a_car",         MetroSpriteKind::Dir8,    MetroSpriteAnchor::Vehicle },
 	{ "metro",       "train_e_head",        MetroSpriteKind::Dir8,    MetroSpriteAnchor::Vehicle },
@@ -101,6 +105,30 @@ static const MetroSpriteSpec _metro_sprite_specs[] = {
 	{ "metro",       "wagon_mail",          MetroSpriteKind::Dir8,    MetroSpriteAnchor::Vehicle },
 	{ "city",        "stadium",             MetroSpriteKind::Single,  MetroSpriteAnchor::Building2x2 },
 	{ "city",        "park",                MetroSpriteKind::Single,  MetroSpriteAnchor::Building },
+	{ "metro", "portal", MetroSpriteKind::Numbered, MetroSpriteAnchor::Building, 4 },
+	{ "transport", "beam", MetroSpriteKind::Numbered, MetroSpriteAnchor::Deck, 10 },
+	{ "transport", "pillar", MetroSpriteKind::Numbered, MetroSpriteAnchor::Deck, 2 },
+	{ "metro", "deco", MetroSpriteKind::Numbered, MetroSpriteAnchor::Ground, 6 },
+	{ "city", "landmark_museum", MetroSpriteKind::Single, MetroSpriteAnchor::Building },
+	{ "city", "landmark_tower", MetroSpriteKind::Single, MetroSpriteAnchor::Building },
+	{ "city", "landmark_park", MetroSpriteKind::Single, MetroSpriteAnchor::Building },
+	{ "transport", "icon_elevated", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
+	{ "metro", "icon_metro", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
+	{ "transport", "icon_elev_build", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
+	{ "transport", "icon_elev_raise", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
+	{ "transport", "icon_elev_lower", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
+	{ "transport", "icon_elev_span", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
+	{ "metro", "icon_view", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
+	{ "metro", "icon_line", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
+	{ "metro", "icon_corner", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
+	{ "metro", "icon_incline", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
+	{ "metro", "icon_platform", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
+	{ "metro", "icon_depot", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
+	{ "metro", "icon_transformer", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
+	{ "metro", "icon_entrance", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
+	{ "metro", "icon_sidewalk", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
+	{ "metro", "icon_upgrade", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
+	{ "metro", "icon_mall", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
 };
 static_assert(std::size(_metro_sprite_specs) == to_underlying(MetroSpriteId::End));
 
@@ -112,6 +140,8 @@ static const char * const _metro_sprite_diag4[] = { "NE", "SE", "SW", "NW" };
 static const char * const _metro_sprite_dirs[] = { "mod-sprites/game", "../mod-sprites/game", "metro_sprites" };
 
 static constexpr int METRO_SPRITE_TILE_BOTTOM = 31; ///< The south corner of a flat tile is this far below its north corner at 1x.
+static constexpr int METRO_SPRITE_SLOPE_TOP = 16; ///< Room above the north corner in the slope images at 1x.
+static constexpr int METRO_SPRITE_DECK_TOP = 24;  ///< Room above the north corner in the deck images at 1x.
 static constexpr int METRO_SPRITE_2X2_BOTTOM = 63; ///< The same for a 2x2 area.
 
 #endif /* METRO_SPRITE_TABLES_H */

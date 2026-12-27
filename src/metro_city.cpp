@@ -151,7 +151,6 @@ static const IntervalTimer<TimerGameCalendar> _metro_city_daily({TimerGameCalend
 
 static_assert(OBJECT_METRO_HOSPITAL == OBJECT_METRO_SCHOOL + to_underlying(MetroServiceType::Hospital));
 static_assert(OBJECT_METRO_UNIVERSITY == OBJECT_METRO_SCHOOL + to_underlying(MetroServiceType::University));
-static_assert(METRO_SERVICE_COUNT <= METRO_OBJECT_COUNT);
 
 static const MetroServiceSpec &GetServiceSpec(MetroServiceType type)
 {
@@ -160,12 +159,13 @@ static const MetroServiceSpec &GetServiceSpec(MetroServiceType type)
 
 bool IsMetroServiceObject(ObjectType type)
 {
-	return type >= OBJECT_METRO_SCHOOL && type < OBJECT_METRO_SCHOOL + METRO_SERVICE_COUNT;
+	return (type >= OBJECT_METRO_SCHOOL && type < OBJECT_METRO_SCHOOL + METRO_CIVIC_SERVICE_COUNT) || type == OBJECT_METRO_LANDMARK;
 }
 
-MetroServiceType GetMetroServiceTypeOfObject(ObjectType type)
+MetroServiceType GetMetroServiceTypeOfObject(const Object *o)
 {
-	return static_cast<MetroServiceType>(type - OBJECT_METRO_SCHOOL);
+	if (o->type == OBJECT_METRO_LANDMARK) return static_cast<MetroServiceType>(to_underlying(MetroServiceType::Museum) + std::min<uint>(o->view, METRO_SERVICE_COUNT - METRO_CIVIC_SERVICE_COUNT - 1));
+	return static_cast<MetroServiceType>(o->type - OBJECT_METRO_SCHOOL);
 }
 
 StringID GetMetroServiceName(MetroServiceType type)
@@ -194,9 +194,9 @@ static const Object *GetServiceObject(TileIndex tile)
 uint CountMetroServices(const Town *t, MetroServiceType type)
 {
 	uint count = 0;
-	ObjectType object = GetServiceSpec(type).object;
+	const MetroServiceSpec &spec = GetServiceSpec(type);
 	for (const Object *o : Object::Iterate()) {
-		if (o->type == object && o->town == t) count++;
+		if (o->type == spec.object && o->view == spec.view && o->town == t) count++;
 	}
 	return count;
 }
@@ -204,7 +204,7 @@ uint CountMetroServices(const Town *t, MetroServiceType type)
 bool MetroCityGetServiceInfo(TileIndex tile, MetroServiceType &type, TownID &town, int32_t &build_date)
 {
 	if (const Object *o = GetServiceObject(tile); o != nullptr) {
-		type = GetMetroServiceTypeOfObject(o->type);
+		type = GetMetroServiceTypeOfObject(o);
 		town = o->town->index;
 		build_date = o->build_date.base();
 		return true;
@@ -275,6 +275,7 @@ CommandCost CmdMetroBuildService(DoCommandFlags flags, TileIndex tile, uint8_t s
 
 	/* Services stand on free land, not on roads of the town. */
 	if (IsTileType(tile, TileType::Road)) return CommandCost(STR_ERROR_SITE_UNSUITABLE);
+	if (IsTileType(tile, TileType::Object) && !IsObjectType(tile, OBJECT_OWNED_LAND)) return CommandCost(STR_ERROR_SITE_UNSUITABLE); // Nor in place of another building of the company.
 	CommandCost ret = Command<Commands::LandscapeClear>::Do(DoCommandFlags{flags}.Reset(DoCommandFlag::Execute), tile);
 	if (ret.Failed()) return ret;
 	cost.AddCost(std::move(ret));
@@ -286,7 +287,7 @@ CommandCost CmdMetroBuildService(DoCommandFlags flags, TileIndex tile, uint8_t s
 
 	if (flags.Test(DoCommandFlag::Execute)) {
 		Command<Commands::LandscapeClear>::Do(flags, tile);
-		BuildObject(spec.object, tile, _current_company, t);
+		BuildObject(spec.object, tile, _current_company, t, spec.view);
 		InvalidateWindowData(WindowClass::TownView, t->index);
 		InvalidateWindowData(WindowClass::MetroTownServices, t->index);
 	}
@@ -297,7 +298,7 @@ bool MetroCityAddAcceptedCargo(TileIndex tile, CargoArray &acceptance, CargoType
 {
 	const Object *o = GetServiceObject(tile);
 	if (o == nullptr) return false;
-	if (GetServiceSpec(GetMetroServiceTypeOfObject(o->type)).passengers == 0) return true;
+	if (GetServiceSpec(GetMetroServiceTypeOfObject(o)).passengers == 0) return true;
 
 	CargoType pass = GetCargoTypeByLabel(CT_PASSENGERS);
 	if (IsValidCargoType(pass)) {
@@ -311,7 +312,7 @@ bool MetroCityAddProducedCargo(TileIndex tile, CargoArray &produced)
 {
 	const Object *o = GetServiceObject(tile);
 	if (o == nullptr) return false;
-	if (GetServiceSpec(GetMetroServiceTypeOfObject(o->type)).passengers == 0) return true;
+	if (GetServiceSpec(GetMetroServiceTypeOfObject(o)).passengers == 0) return true;
 
 	CargoType pass = GetCargoTypeByLabel(CT_PASSENGERS);
 	if (IsValidCargoType(pass)) produced[pass]++;
@@ -326,7 +327,7 @@ static void ProduceServicePassengers()
 
 	for (const Object *o : Object::Iterate()) {
 		if (!IsMetroServiceObject(o->type) || !MetroCityIsTownActive(o->town)) continue;
-		uint amount = GetServiceSpec(GetMetroServiceTypeOfObject(o->type)).passengers;
+		uint amount = GetServiceSpec(GetMetroServiceTypeOfObject(o)).passengers;
 		if (amount == 0) continue;
 		StationFinder stations(o->location);
 		MoveGoodsToStation(pass, amount, Source::Make<SourceType::Town>(o->town->index), stations.GetStations());
@@ -407,6 +408,7 @@ static const IntervalTimer<TimerGameCalendar> _metro_city_monthly({TimerGameCale
 /** Whether the tile is part of a landmark house: church, stadium, statue, fountain, park, theatre or cinema. */
 static bool IsLandmarkTile(TileIndex tile)
 {
+	if (IsTileType(tile, TileType::Object)) return IsObjectType(tile, OBJECT_METRO_LANDMARK); // Museum, TV tower, park of the player.
 	if (!IsTileType(tile, TileType::House)) return false;
 	HouseID house = GetHouseType(tile);
 	const HouseSpec *hs = HouseSpec::Get(house);
@@ -416,11 +418,17 @@ static bool IsLandmarkTile(TileIndex tile)
 	return std::ranges::find(_metro_landmark_house_names, HouseSpec::Get(original)->building_name) != std::end(_metro_landmark_house_names);
 }
 
+/** Town of a landmark tile. */
+static TownID GetLandmarkTown(TileIndex tile)
+{
+	return IsTileType(tile, TileType::Object) ? Object::GetByTile(tile)->town->index : GetTownIndex(tile);
+}
+
 /** Whether a landmark of an active town lies in the catchment of the station. */
 static bool IsStationNearLandmark(const Station *st)
 {
 	for (TileIndex tile : st->catchment_tiles) {
-		if (IsLandmarkTile(tile) && MetroCityIsTownActive(GetTownIndex(tile))) return true;
+		if (IsLandmarkTile(tile) && MetroCityIsTownActive(GetLandmarkTown(tile))) return true;
 	}
 	return false;
 }
@@ -619,7 +627,7 @@ static void RollTouristMonth()
 /** Green frame around the landmarks of active towns, when switched on. */
 static void DrawLandmarkFrame(const TileInfo *ti)
 {
-	if (IsLandmarkTile(ti->tile) && MetroCityIsTownActive(GetTownIndex(ti->tile))) DrawTileSelectionRect(ti, SPR_ZONING_INNER_HIGHLIGHT_GREEN);
+	if (IsLandmarkTile(ti->tile) && MetroCityIsTownActive(GetLandmarkTown(ti->tile))) DrawTileSelectionRect(ti, SPR_ZONING_INNER_HIGHLIGHT_GREEN);
 }
 
 /** Stadium of the town whose match is played today, or INVALID_TILE. */
@@ -699,6 +707,8 @@ std::vector<std::string> MetroCityGetTownViewLines(const Town *t)
 	lines.push_back(GetString(STR_METRO_CITY_TOWN_ACTIVE, CalTime::Date{state->active_since}));
 	lines.push_back(GetString(STR_METRO_CITY_TOWN_SERVICES, CountMetroServices(t, MetroServiceType::School), CountMetroServices(t, MetroServiceType::Hospital),
 			CountMetroServices(t, MetroServiceType::University)));
+	uint museums = CountMetroServices(t, MetroServiceType::Museum), towers = CountMetroServices(t, MetroServiceType::Tower), parks = CountMetroServices(t, MetroServiceType::Park);
+	if (museums + towers + parks > 0) lines.push_back(GetString(STR_METRO_CITY_TOWN_LANDMARKS, museums, towers, parks));
 	if (t->cache.population >= GetMetroServiceMinPopulation(MetroServiceType::School) && CountMetroServices(t, MetroServiceType::School) == 0) {
 		lines.push_back(GetString(STR_METRO_CITY_TOWN_NO_SCHOOL));
 	}
@@ -740,7 +750,7 @@ static TileIndex FindServiceTile(const Town *t, MetroServiceType type, CompanyID
 	TileIndex found = INVALID_TILE;
 	std::map<StringID, int> errors;
 	for (TileIndex tile : SpiralTileSequence(t->xy, 2 * _settings_game.economy.dist_local_authority)) {
-		CommandCost ret = Command<Commands::MetroBuildService>::Do(DoCommandFlags{}, tile, to_underlying(type));
+		CommandCost ret = Command<Commands::MetroBuildService>::Do(DoCommandFlag::Auto, tile, to_underlying(type)); // Like a click: no demolition of houses.
 		if (ret.Succeeded()) {
 			found = tile;
 			break;
@@ -757,8 +767,8 @@ static TileIndex FindServiceTile(const Town *t, MetroServiceType type, CompanyID
 bool ConMetroCity(std::span<std::string_view> argv)
 {
 	if (argv.empty()) {
-		IConsolePrint(CC_HELP, "Metro mod towns. Usage: metro_city towns | activate <town id> | deactivate <town id> | all | build <0-2> <town id> | services <town id> | view <town id> | match <town id> [0-2 [now]] | landmarks'.");
-		IConsolePrint(CC_HELP, "  build: 0 school, 1 hospital, 2 university; built by your company near the town centre.");
+		IConsolePrint(CC_HELP, "Metro mod towns. Usage: metro_city towns | activate <town id> | deactivate <town id> | all | build <0-5> <town id> | services <town id> | view <town id> | match <town id> [0-2 [now]] | landmarks'.");
+		IConsolePrint(CC_HELP, "  build: 0 school, 1 hospital, 2 university, 3 museum, 4 TV tower, 5 park; built by your company near the town centre.");
 		return true;
 	}
 	std::string_view cmd = argv.size() > 1 ? argv[1] : "towns";
@@ -809,12 +819,12 @@ bool ConMetroCity(std::span<std::string_view> argv)
 		}
 		/* Console scripts may run from a timer, where the current company is not the local one. */
 		Backup<CompanyID> cur_company(_current_company, company, FILE_LINE);
-		if (company == _local_company) {
-			Command<Commands::MetroBuildService>::Post(STR_METRO_CITY_ERR_CANT_BUILD, tile, static_cast<uint8_t>(*type));
-		} else {
-			Command<Commands::MetroBuildService>::Do(DoCommandFlag::Execute, tile, static_cast<uint8_t>(*type));
-		}
+		CommandCost ret = Command<Commands::MetroBuildService>::Do({DoCommandFlag::Auto, DoCommandFlag::Execute}, tile, static_cast<uint8_t>(*type));
 		cur_company.Restore();
+		if (ret.Failed()) {
+			IConsolePrint(CC_ERROR, "Failed: {}", GetString(ret.GetErrorMessage()));
+			return true;
+		}
 		IConsolePrint(CC_INFO, "Built at tile {} ({}, {}).", tile, TileX(tile), TileY(tile));
 		return true;
 	}

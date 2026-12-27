@@ -58,6 +58,7 @@ static constexpr uint32_t METRO_PEDESTRIANS_POPULATION_PER_PERSON = 80; ///< One
 static constexpr uint METRO_PEDESTRIANS_FLOW_PER_PERSON = 40;           ///< One more per this many passengers of the town's stations last month.
 static constexpr uint METRO_PEDESTRIANS_MAX_PER_TOWN = 60;
 static constexpr uint METRO_PEDESTRIANS_MAX_TOTAL = 400;
+static constexpr uint METRO_PEDESTRIANS_RIDE_STEPS = 60; ///< Typical steps between diving into a metro entrance and coming out of another.
 static constexpr uint METRO_PEDESTRIANS_STATION_RADIUS = 8;    ///< Pedestrians walk to stations within this many tiles.
 static constexpr uint METRO_PEDESTRIANS_STEP_TICKS = 4;        ///< Ticks per pixel of walking.
 static constexpr int METRO_PEDESTRIANS_SIDEWALK_OFFSET = 6;    ///< Distance of the sidewalk from the middle of the road, in pixels.

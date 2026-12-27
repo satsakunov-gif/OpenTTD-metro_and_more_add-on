@@ -82,7 +82,7 @@
 - `src/metro_city_cmd.h` — команда `MetroBuildService`.
 - `src/sl/metro_city_sl.cpp` — сейв (чанк MTCT; чанки пожаров MTFP, MTFR, MTFT старых сейвов пропускаются).
 - `src/table/metro_city_tables.h` — службы, туристы, достопримечательности, уровни матчей, мигание прожекторов стадиона.
-- Объекты служб — типы 5–7 в `src/object_type.h` и `src/table/object_land.h`, тип 8 зарезервирован (бывшая пожарная часть, удаляется при загрузке в `afterload.cpp`); сдвиг NewGRF-объектов старых сейвов — `src/sl/object_sl.cpp`, `src/sl/afterload.cpp`.
+- Объекты служб — типы 5–7 в `src/object_type.h` и `src/table/object_land.h`, тип 8 — достопримечательности (музей, телебашня, парк — вид 0–2); сдвиг NewGRF-объектов старых сейвов — `src/sl/object_sl.cpp`, `src/sl/afterload.cpp`.
 - `src/metro_power.h`, `src/metro_power.cpp` — электросеть (этап 4): ЛЭП (`_metro_power_lines`, тайл → владелец), состояния станций (`_metro_power_plants`: топливо, выработка), поиск сетей заливкой по касанию (`RebuildNetworks`), раз в 32 тика — мощность, потребление, блэкаут по приоритету и мощность электровозов (`UpdatePower`), ежедневно — топливо и аварийные дизели, ежемесячно — содержание; команды `MetroBuildPowerLine`, `MetroBuildPowerObject`, `MetroSetPowerPriority`; отрисовка ЛЭП `MetroPowerDrawTile` (хук в `ViewportAddLandscape`); консоль `metro_power`.
 - `src/metro_power_gui.cpp` — окно «Электросеть» (кнопка «Сеть» на панели путей, `src/rail_gui.cpp`) и окно постройки сети с данными сети (клик по объекту).
 - `src/metro_power_cmd.h` — команды сети. `src/sl/metro_power_sl.cpp` — сейв (MTPL, MTPP, MTPC). `src/table/metro_power_tables.h` — постройки, мощности, топливо, цены, радиусы.
@@ -102,6 +102,9 @@
 - `src/metro_cinema.cpp`, `src/metro_cinema.h`, `src/table/metro_cinema_tables.h` — кинокамера (этап 9), консоль `metro_cinema`.
 - `src/metro_contracts.cpp`, `src/metro_contracts_cmd.h`, `src/metro_elections.cpp`, `src/metro_civic.h`, `src/table/metro_civic_tables.h`, `src/sl/metro_civic_sl.cpp` — госконтракты и выборы мэра (этап 9), консоль `metro_civic contracts|elections`.
 - `src/metro_dispatcher.cpp`, `src/metro_dispatcher.h`, `src/metro_dispatcher_cmd.h`, `src/table/metro_dispatcher_tables.h` — диспетчер (этап 9), консоль `metro_dispatch`.
+- `mod-sprites/metro_render_sprites.py` — рисует спрайты мода (`--only a,b`, `--sheet файл`), `mod-sprites/metro_pixels.py` — палитра и масштабы.
+- Кнопки верхней панели — `WID_TN_METRO_ELEVATED`, `WID_TN_METRO_SUBWAY` в `src/toolbar_gui.cpp`.
+- Очередь сигналов обрабатывается до подмены карты — `MetroUndergroundScope` (`src/metro_overlay.cpp`).
 - `src/metro_sprites.cpp`, `src/metro_sprites.h`, `src/table/metro_sprite_tables.h` — свои спрайты (этап 10): PNG из `mod-sprites/game` (`MetroSpritesLoad` в `GfxLoadSprites`, чтение в кэше спрайтов — `ReadMetroSprite` в `spritecache.cpp`), `MetroSprite(id, ванильный)`, спрайты транспорта `MetroSpritesVehicleImage`, объектов `MetroSpritesObjectImage`; консоль `metro_sprites`. Конвертер и схема имён — `mod-sprites/`. Ванильные стадион и парк — `MetroSpritesDrawHouse` (хук в `DrawTile_TownHouse`, `town_cmd.cpp`); вагоны метро по грузу — `MetroSpritesVehicleImage(…, cargo)` из `Train::GetImage`; большой павильон узла — `MetroEntranceStationLevel` (`metro_stations.cpp`).
 - `src/metro_walkers.cpp`, `src/metro_walkers.h`, `src/table/metro_walker_tables.h` — пешеходы, нарисованные кодом (этап 10): шаблоны пикселей, выбор одежды `MetroWalkerChoose`, рисование в `MetroTrafficDrawTile`.
 - Обособленный трамвайный путь рельсами на траве — `MetroDrawDedicatedTramGround` (`src/metro_trams.cpp`), хук в `DrawRoadBits` (`src/road_cmd.cpp`).

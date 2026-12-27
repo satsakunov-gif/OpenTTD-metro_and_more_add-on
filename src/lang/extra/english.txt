@@ -2660,11 +2660,12 @@ STR_METRO_AI_TOWN_INACTIVE                                      :{SILVER}The tow
 STR_METRO_CITY_TOWN_ACTIVE                                      :{GREEN}Active town{BLACK} since {DATE_LONG}
 STR_METRO_CITY_TOWN_INACTIVE                                    :{SILVER}Not active: carry passengers or cargo from or to a station in the town to unlock services, tourists and matches
 STR_METRO_CITY_TOWN_SERVICES                                    :{BLACK}Schools: {NUM}, hospitals: {NUM}, universities: {NUM}
+STR_METRO_CITY_TOWN_LANDMARKS                                   :{BLACK}Museums: {NUM}, TV towers: {NUM}, parks: {NUM}
 STR_METRO_CITY_TOWN_NO_SCHOOL                                   :{ORANGE}No school: the town grows slower
 STR_METRO_CITY_TOWN_TOURISTS                                    :{BLACK}Tourists last month: {NUM}, extra income: {CURRENCY_LONG}
 STR_METRO_CITY_TOWN_MATCH                                       :{BLACK}Next match: {STRING}, {DATE_LONG}
 STR_METRO_CITY_SERVICES_BUTTON                                  :{BLACK}Services
-STR_METRO_CITY_SERVICES_TOOLTIP                                 :{BLACK}Build schools, hospitals and universities in this town
+STR_METRO_CITY_SERVICES_TOOLTIP                                 :{BLACK}Build schools, hospitals, universities and landmarks in this town
 STR_METRO_CITY_LANDMARKS_BUTTON                                 :{BLACK}Landmarks
 STR_METRO_CITY_LANDMARKS_TOOLTIP                                :{BLACK}Show a green frame around the landmarks of active towns
 STR_METRO_CITY_SERVICES_CAPTION                                 :{WHITE}{TOWN}: services
@@ -2676,10 +2677,14 @@ STR_METRO_CITY_SERVICES_LIST_TOOLTIP                            :{BLACK}Click a 
 STR_METRO_SERVICE_SCHOOL                                        :School
 STR_METRO_SERVICE_HOSPITAL                                      :Hospital
 STR_METRO_SERVICE_UNIVERSITY                                    :University
-STR_METRO_OBJECT_RETIRED                                        :Former fire station
+STR_METRO_SERVICE_MUSEUM                                        :Museum
+STR_METRO_SERVICE_TOWER                                         :TV tower
+STR_METRO_SERVICE_PARK                                          :Park
+STR_METRO_OBJECT_LANDMARK                                       :Landmark
 STR_METRO_SERVICE_EFFECT_SCHOOL                                 :{BLACK}Pupils travel to and from the school. Without a school a town of 2000+ residents grows slower.
 STR_METRO_SERVICE_EFFECT_HOSPITAL                               :{BLACK}Patients and visitors travel to the hospital. Without a road next to it the town rating of the owner falls every month.
 STR_METRO_SERVICE_EFFECT_UNIVERSITY                             :{BLACK}Students travel to and from the university, the town grows faster.
+STR_METRO_SERVICE_EFFECT_LANDMARK                               :{BLACK}Landmark: tourists travel to the stations around it and pay twice as much, more of them in summer.
 STR_METRO_SERVICE_CAPTION                                       :{WHITE}{STRING} ({TOWN})
 STR_METRO_SERVICE_BUILT                                         :{BLACK}Built: {DATE_LONG}
 STR_METRO_SERVICE_NO_ROAD                                       :{RED}No road next to the hospital: the town rating falls every month
@@ -2807,6 +2812,8 @@ STR_METRO_ELEVATED_ERR_LOW_OVER_HOUSE                           :{WHITE}... span
 STR_METRO_STNAME_STADIUM                                        :{STRING1} Stadium
 STR_METRO_STNAME_UNIVERSITY                                     :{STRING1} University
 STR_METRO_STNAME_HOSPITAL                                       :{STRING1} Hospital
+STR_METRO_STNAME_MUSEUM                                         :{STRING1} Museum
+STR_METRO_STNAME_TOWER                                          :{STRING1} TV Tower
 STR_METRO_STNAME_TOWN_HALL                                      :{STRING1} Town Hall
 STR_METRO_STNAME_BUSINESS                                       :{STRING1} Business District
 STR_METRO_STNAME_RESIDENTIAL                                    :{STRING1} Residential
@@ -2868,6 +2875,10 @@ STR_METRO_UNDERGROUND_ERR_INCLINE_LENGTH                        :{WHITE}... an i
 STR_METRO_UNDERGROUND_ERR_INCLINE_FREE                          :{WHITE}... the incline needs free tiles on its layer
 STR_METRO_UNDERGROUND_ERR_INCLINE_HERE                          :{WHITE}... an incline is here
 STR_METRO_POWER_TOOLBAR_BUTTON_TOOLTIP                          :{BLACK}Metro mod: power grid - power lines, substations, power plants, vent shafts
+STR_METRO_ELEVATED_TOOLBAR_BUTTON_TOOLTIP                       :{BLACK}Metro mod: elevated monorail
+STR_METRO_UNDERGROUND_TOOLBAR_BUTTON_TOOLTIP                    :{BLACK}Metro mod: metro - underground tracks, stations, depots and entrances
+STR_METRO_ELEVATED_ERR_NO_MONORAIL                              :{WHITE}The monorail is not invented yet: elevated lines open together with it
+STR_METRO_UNDERGROUND_ERR_NOT_YET                               :{WHITE}The metro opens in {NUM}
 STR_METRO_POWER_TOOLTIP_LINE                                    :{BLACK}Power line: drag in a straight line
 STR_METRO_POWER_TOOLTIP_LINE_REMOVE                             :{BLACK}Remove a power line: drag along it
 STR_METRO_POWER_TOOLTIP_BUILDING                                :{BLACK}Build this grid building
@@ -2913,6 +2924,8 @@ STR_METRO_STATION_LEVEL_BASIC                                   :basic
 STR_METRO_STATION_LEVEL_ESCALATORS                              :escalators
 STR_METRO_STATION_LEVEL_INTERCHANGE                             :interchange
 STR_METRO_STATION_LEVEL_MEGAHUB                                 :megahub
+STR_METRO_STATION_VIEW_LEVEL                                    :{BLACK}Metro: {GOLD}{STRING}
+STR_METRO_STATION_VIEW_MALL                                     :{BLACK}{STRING}: {COMMA} passengers, income {CURRENCY_LONG}, upkeep {CURRENCY_LONG} last month
 STR_METRO_UNDERGROUND_ROW_EXTRA_ENTRANCE                        :Entrance on a sidewalk {CURRENCY_LONG} / in a basement {CURRENCY_LONG} (Ctrl: remove)
 STR_METRO_UNDERGROUND_ROW_UPGRADE                               :Upgrade a station: escalators 1975, interchange 1990, megahub 2030
 STR_METRO_STATION_ERR_CANT_UPGRADE                              :{WHITE}Can't upgrade the station...
@@ -2928,6 +2941,8 @@ STR_METRO_STATION_ERR_NO_ENTRANCE                               :{WHITE}... no e
 STR_METRO_STNAME_METRO_STADIUM                                  :Stadium
 STR_METRO_STNAME_METRO_UNIVERSITY                               :University
 STR_METRO_STNAME_METRO_HOSPITAL                                 :Hospital
+STR_METRO_STNAME_METRO_MUSEUM                                   :Museum
+STR_METRO_STNAME_METRO_TOWER                                    :TV Tower
 STR_METRO_STNAME_METRO_TOWN_HALL                                :Town Hall Square
 STR_METRO_STNAME_METRO_BUSINESS                                 :Business Centre
 STR_METRO_STNAME_METRO_RESIDENTIAL                              :Residential Quarter

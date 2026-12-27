@@ -24,6 +24,7 @@
 #include "company_func.h"
 #include "house.h"
 #include "map_func.h"
+#include "object_base.h"
 #include "object_map.h"
 #include "station_base.h"
 #include "strings_func.h"
@@ -54,9 +55,11 @@ static MetroNamedObject GetNamedObjectAt(TileIndex tile, const Town *t)
 			break;
 		case TileType::Object:
 			if (IsMetroServiceObject(GetObjectType(tile))) {
-				switch (GetMetroServiceTypeOfObject(GetObjectType(tile))) {
+				switch (GetMetroServiceTypeOfObject(Object::GetByTile(tile))) {
 					case MetroServiceType::University: return MetroNamedObject::University;
 					case MetroServiceType::Hospital: return MetroNamedObject::Hospital;
+					case MetroServiceType::Museum: return MetroNamedObject::Museum;
+					case MetroServiceType::Tower: return MetroNamedObject::Tower;
 					default: break;
 				}
 			}

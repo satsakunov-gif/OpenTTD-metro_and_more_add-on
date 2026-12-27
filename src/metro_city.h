@@ -34,10 +34,14 @@ enum class MetroServiceType : uint8_t {
 	School,
 	Hospital,
 	University,
+	Museum, ///< Landmarks for tourists from here on.
+	Tower,
+	Park,
 	End,
 };
 
 static constexpr uint METRO_SERVICE_COUNT = static_cast<uint>(MetroServiceType::End);
+static constexpr uint METRO_CIVIC_SERVICE_COUNT = static_cast<uint>(MetroServiceType::Museum); ///< Services the town itself needs (no landmarks).
 
 /** Importance of a stadium match. */
 enum class MetroMatchLevel : uint8_t {
@@ -76,7 +80,7 @@ void MetroCityOnCargoMoved(const Station *st);
 
 /* Services. */
 bool IsMetroServiceObject(ObjectType type);
-MetroServiceType GetMetroServiceTypeOfObject(ObjectType type);
+MetroServiceType GetMetroServiceTypeOfObject(const struct Object *o);
 StringID GetMetroServiceName(MetroServiceType type);
 Money GetMetroServiceCost(MetroServiceType type);
 uint32_t GetMetroServiceMinPopulation(MetroServiceType type);

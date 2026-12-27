@@ -23,6 +23,7 @@ struct MetroServiceSpec {
 	uint32_t min_population;  ///< Residents the town needs before the service can be built.
 	uint8_t cost_factor;      ///< Build cost in 1/256 of the town action base price (statue = 35).
 	uint8_t passengers;       ///< Passengers produced and accepted per 256 ticks (pupils, patients, students).
+	uint8_t view = 0;         ///< View of the object (landmarks share one type).
 };
 
 /** Services, indexed by #MetroServiceType. */
@@ -30,6 +31,9 @@ static const MetroServiceSpec _metro_service_specs[] = {
 	{ STR_METRO_SERVICE_SCHOOL,     STR_METRO_SERVICE_EFFECT_SCHOOL,     OBJECT_METRO_SCHOOL,     2000, 30,  8 },
 	{ STR_METRO_SERVICE_HOSPITAL,   STR_METRO_SERVICE_EFFECT_HOSPITAL,   OBJECT_METRO_HOSPITAL,   3000, 45,  4 },
 	{ STR_METRO_SERVICE_UNIVERSITY, STR_METRO_SERVICE_EFFECT_UNIVERSITY, OBJECT_METRO_UNIVERSITY, 4000, 70, 12 },
+	{ STR_METRO_SERVICE_MUSEUM,     STR_METRO_SERVICE_EFFECT_LANDMARK,   OBJECT_METRO_LANDMARK,   1500, 60,  6, 0 },
+	{ STR_METRO_SERVICE_TOWER,      STR_METRO_SERVICE_EFFECT_LANDMARK,   OBJECT_METRO_LANDMARK,   3000, 120, 6, 1 },
+	{ STR_METRO_SERVICE_PARK,       STR_METRO_SERVICE_EFFECT_LANDMARK,   OBJECT_METRO_LANDMARK,    500, 15,  3, 2 },
 };
 static_assert(std::size(_metro_service_specs) == METRO_SERVICE_COUNT);
 

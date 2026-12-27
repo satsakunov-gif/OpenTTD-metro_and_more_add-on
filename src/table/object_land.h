@@ -79,7 +79,7 @@ extern const DrawTileSpriteSpan _objects[] = {
 	{ { 0x5f2,                       PAL_NONE }, _object_metro_school_seq       },
 	{ { SPR_CONCRETE_GROUND,         PAL_NONE }, _object_metro_hospital_seq     },
 	{ { SPR_CONCRETE_GROUND,         PAL_NONE }, _object_metro_university_seq   },
-	{ { SPR_FLAT_BARE_LAND,          PAL_NONE } }, // OBJECT_METRO_RETIRED, never on the map
+	{ { SPR_FLAT_GRASS_TILE,         PAL_NONE }, _object_transmitter_seq         }, // OBJECT_METRO_LANDMARK, own sprites by view
 	{ { SPR_CONCRETE_GROUND,         PAL_NONE }, _object_metro_substation_seq    },
 	{ { 0xf54,                       PAL_NONE }, _object_metro_gas_plant_seq     },
 	{ { 0xf54,                       PAL_NONE }, _object_metro_nuclear_plant_seq },
@@ -182,8 +182,8 @@ extern const ObjectSpec _original_objects[] = {
 	M(STR_METRO_SERVICE_SCHOOL,                        0x11,   0,  20,  3, CalTime::Date{}, LandscapeTypes({T,S,A,Y}),  0, ObjectFlags({ObjectFlag::OnlyInGame}), ObjectCtrlFlags{}),
 	M(STR_METRO_SERVICE_HOSPITAL,                      0x11,   0,  20,  6, CalTime::Date{}, LandscapeTypes({T,S,A,Y}),  0, ObjectFlags({ObjectFlag::OnlyInGame}), ObjectCtrlFlags{}),
 	M(STR_METRO_SERVICE_UNIVERSITY,                    0x11,   0,  20,  6, CalTime::Date{}, LandscapeTypes({T,S,A,Y}),  0, ObjectFlags({ObjectFlag::OnlyInGame}), ObjectCtrlFlags{}),
-	/* Reserved slot of the removed fire station: keeps the object type numbers of saves; never built. */
-	M(STR_METRO_OBJECT_RETIRED,                        0x11,   0,   0,  0, CalTime::Date{}, LandscapeTypes{},          0, ObjectFlags({ObjectFlag::OnlyInGame}), ObjectCtrlFlags{}),
+	/* Metro mod landmark (museum, TV tower, park by view); the slot was the fire station once. Built by CmdMetroBuildService too. */
+	M(STR_METRO_OBJECT_LANDMARK,                       0x11,   0,  20,  6, CalTime::Date{}, LandscapeTypes({T,S,A,Y}),  0, ObjectFlags({ObjectFlag::OnlyInGame}), ObjectCtrlFlags{}),
 	/* Metro mod power grid: built only by CmdMetroBuildPowerObject, which computes the cost itself. */
 	M(STR_METRO_POWER_SUBSTATION,                      0x11,   0,  20,  3, CalTime::Date{}, LandscapeTypes({T,S,A,Y}),  0, ObjectFlags({ObjectFlag::OnlyInGame}), ObjectCtrlFlags{}),
 	M(STR_METRO_POWER_GAS,                             0x22,   0,  20,  7, CalTime::Date{}, LandscapeTypes({T,S,A,Y}),  0, ObjectFlags({ObjectFlag::OnlyInGame}), ObjectCtrlFlags{}),

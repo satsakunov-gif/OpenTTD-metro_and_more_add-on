@@ -15,6 +15,8 @@
 #include "station_type.h"
 
 #include <map>
+#include <string>
+#include <vector>
 
 struct Station;
 
@@ -33,6 +35,7 @@ extern std::map<uint16_t, MetroMall> _metro_malls; ///< Station -> mall.
 void MetroMallsReset();
 void MetroMallsOnStationDeleted(StationID station);
 void MetroMallCountPassengers(const Station *st, CargoType cargo, uint amount);
+std::vector<std::string> MetroGetStationViewLines(const Station *st);
 void ShowMetroMallsWindow();
 void MetroMallsConsoleList();
 

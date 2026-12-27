@@ -47,6 +47,8 @@ try:
 except ImportError:
     sys.exit("Pillow, numpy and scipy are needed: pip install pillow numpy scipy")
 
+import metro_pixels
+
 ROOT = Path(__file__).resolve().parent
 RAW = ROOT / "raw"
 GAME = ROOT / "game"
@@ -78,6 +80,8 @@ def image_names(spec):
         return [name]
     if kind == "parts4":
         return [f"{name}_{p}" for p in range(4)]
+    if kind.startswith("numbered"):  # numbered<count>: slopes, frames, pieces
+        return [f"{name}_{i}" for i in range(int(kind[8:]))]
     if kind == "dir8":
         return [f"{name}_{d}" for d in DIR8]
     if kind == "diag4x4":
@@ -364,8 +368,9 @@ def convert(specs, base_opts, overrides):
         (opts.out / section).mkdir(parents=True, exist_ok=True)
         box_w, box_h = int(spec["width"]), int(spec["height"])
         for n in names:
-            for z in ZOOMS:
-                arr = fit(pictures[n], box_w * z, box_h * z, spec["anchor"], opts)
+            # Pixels of the game's own size and palette, the other zooms are enlarged (metro_pixels.py).
+            arr4 = fit(pictures[n], box_w * 4, box_h * 4, spec["anchor"], opts)
+            for z, arr in metro_pixels.pixelize(metro_pixels.pad4(arr4)).items():
                 Image.fromarray(arr, "RGBA").save(opts.out / section / f"{n}_{z}x.png")
         done += 1
         partial = f" (only {', '.join(n[len(spec['name']) + 1:] for n in names)}; other views vanilla)" if lacking else ""

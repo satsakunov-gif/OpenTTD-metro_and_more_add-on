@@ -17,6 +17,8 @@ enum class MetroNamedObject : uint8_t {
 	Stadium,    ///< Town stadium (house).
 	University, ///< Service of the metro mod.
 	Hospital,   ///< Service of the metro mod.
+	Museum,     ///< Landmark of the metro mod.
+	Tower,      ///< Landmark of the metro mod.
 	TownHall,   ///< Town centre.
 	End,
 };
@@ -26,6 +28,8 @@ static const StringID _metro_named_object_names[] = {
 	STR_METRO_STNAME_STADIUM,
 	STR_METRO_STNAME_UNIVERSITY,
 	STR_METRO_STNAME_HOSPITAL,
+	STR_METRO_STNAME_MUSEUM,
+	STR_METRO_STNAME_TOWER,
 	STR_METRO_STNAME_TOWN_HALL,
 };
 static_assert(std::size(_metro_named_object_names) == static_cast<size_t>(MetroNamedObject::End));
@@ -35,6 +39,8 @@ static const StringID _metro_named_object_metro_names[] = {
 	STR_METRO_STNAME_METRO_STADIUM,
 	STR_METRO_STNAME_METRO_UNIVERSITY,
 	STR_METRO_STNAME_METRO_HOSPITAL,
+	STR_METRO_STNAME_METRO_MUSEUM,
+	STR_METRO_STNAME_METRO_TOWER,
 	STR_METRO_STNAME_METRO_TOWN_HALL,
 };
 static_assert(std::size(_metro_named_object_metro_names) == static_cast<size_t>(MetroNamedObject::End));

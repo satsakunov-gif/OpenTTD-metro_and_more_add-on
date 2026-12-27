@@ -103,6 +103,21 @@ bool IsMetroEntranceTileOf(TileIndex tile, Owner owner)
 	return it != _metro_extra_entrances.end() && Owner{it->second.owner} == owner && IsExtraEntranceValid(tile, it->second);
 }
 
+/** Entrances (pavilions, sidewalks, basements) of the human players. */
+std::vector<TileIndex> MetroListPlayerEntrances()
+{
+	std::vector<TileIndex> list;
+	if (Object::GetTypeCount(OBJECT_METRO_ENTRANCE) > 0) {
+		for (const Object *o : Object::Iterate()) {
+			if (o->type == OBJECT_METRO_ENTRANCE && o->view == 0 && Company::IsValidHumanID(GetTileOwner(o->location.tile))) list.push_back(o->location.tile);
+		}
+	}
+	for (const auto &[tile, e] : _metro_extra_entrances) {
+		if (Company::IsValidHumanID(static_cast<Owner>(e.owner)) && IsExtraEntranceValid(TileIndex{tile}, e)) list.push_back(TileIndex{tile});
+	}
+	return list;
+}
+
 /** Call @p f for every entrance of the company within @p radius of the area. */
 void MetroForEachEntranceNear(const TileArea &area, uint radius, Owner owner, const std::function<void(TileIndex)> &f)
 {
@@ -316,7 +331,12 @@ void MetroStationsDrawTile(const TileInfo *ti)
 	if (_metro_extra_entrances.empty()) return;
 	auto it = _metro_extra_entrances.find(ti->tile.base());
 	if (it == _metro_extra_entrances.end() || !IsExtraEntranceValid(ti->tile, it->second)) return;
-	if (it->second.kind == MetroEntranceKind::Sidewalk && MetroHasSprite(MetroSpriteId::EntranceSidewalk)) {
+	if (MetroHasSprite(MetroSpriteId::EntranceSidewalk)) {
+		if (it->second.kind == MetroEntranceKind::Basement) {
+			/* The sign stands at the front corner of the house. */
+			AddSortableSpriteToDraw(MetroSprite(MetroSpriteId::EntranceSidewalk, SPR_TRANSMITTER), PAL_NONE, ti->x, ti->y, ti->z, {{TILE_SIZE - 1, TILE_SIZE - 1, 0}, {1, 1, 100}, {}});
+			return;
+		}
 		AddSortableSpriteToDraw(MetroSprite(MetroSpriteId::EntranceSidewalk, SPR_TRANSMITTER), PAL_NONE, ti->x + 2, ti->y + 2, ti->z, {{0, 0, 0}, {2, 2, 24}, {}});
 		return;
 	}

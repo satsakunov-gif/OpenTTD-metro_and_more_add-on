@@ -1,5 +1,12 @@
 # Свои спрайты мода
 
+**Как сейчас (2026-12-27):** почти всё рисует `metro_render_sprites.py`; конвертер нужен только для картинок в `raw/`. Рисунок один — 1x (тайл 64 px) в палитре игры, 2x/4x — те же пиксели крупнее. Списки «чего не хватает» ниже — история; исходники, которые больше не используются, в `raw/unused/`.
+
+```
+python mod-sprites/metro_render_sprites.py            # всё
+python mod-sprites/metro_render_sprites.py --only school,hospital --sheet лист.png
+```
+
 ```
 mod-sprites/
   inbox/   картинки как пришли (любые имена и форматы); в git не попадают

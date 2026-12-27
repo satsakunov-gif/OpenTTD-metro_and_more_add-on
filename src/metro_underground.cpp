@@ -550,6 +550,11 @@ CommandCost CmdMetroBuildTransformer(DoCommandFlags flags, TileIndex tile, DiagD
 /** Draw the portal of a transformer on the surface: the vanilla tunnel entrance on the track towards @p dir. */
 void MetroDrawPortal(TileInfo *ti, DiagDirection dir)
 {
+	if (MetroHasSprite(MetroSpriteId::Portal)) {
+		DrawGroundSprite(SPR_FLAT_GRASS_TILE, PAL_NONE);
+		AddSortableSpriteToDraw(MetroSprite(MetroSpriteId::Portal, 0, to_underlying(dir)), PAL_NONE, ti->x, ti->y, ti->z, {{}, {TILE_SIZE, TILE_SIZE, 2 * TILE_HEIGHT}, {}}, IsTransparencySet(TransparencyOption::Structures));
+		return;
+	}
 	const RailTypeInfo *rti = GetRailTypeInfo(RAILTYPE_RAIL);
 	DrawGroundSprite(SPR_FLAT_BARE_LAND, PAL_NONE);
 	DrawGroundSprite(DiagDirToAxis(dir) == Axis::X ? rti->base_sprites.single_x : rti->base_sprites.single_y, PAL_NONE);
@@ -820,9 +825,9 @@ void MetroUndergroundDrawTile(const TileInfo *ti)
 	/* Earth everywhere, as freshly cleared land (the buildings above are translucent); deeper layers darker. */
 	uint offset = SlopeToSpriteOffset(ti->tileh);
 	MetroSpriteId own = static_cast<MetroSpriteId>(to_underlying(MetroSpriteId::GroundLayer1) + _metro_underground_view_layer - 1);
-	if (offset == 0 && MetroHasSprite(own)) {
-		/* Own earth of the layer from a PNG file (stage 10.1); flat tiles only for now. */
-		DrawGroundSpriteAt(MetroSprite(own, SPR_FLAT_BARE_LAND), PAL_NONE, 0, 0, 0);
+	if (MetroHasSprite(own)) {
+		/* Own earth of the layer from PNG files, one per slope. */
+		DrawGroundSpriteAt(MetroSprite(own, SPR_FLAT_BARE_LAND + offset, offset), PAL_NONE, 0, 0, 0);
 	} else {
 		DrawGroundSpriteAt(SPR_FLAT_BARE_LAND + offset, PAL_NONE, 0, 0, 0);
 		for (uint i = 1; i < _metro_underground_view_layer; i++) {
@@ -832,7 +837,13 @@ void MetroUndergroundDrawTile(const TileInfo *ti)
 	/* Decorations in the earth where no metro is: placeholders (rocks) for fossils, dinosaur skeletons, worms... */
 	if (GetMetroUndergroundTile(ti->tile, _metro_underground_view_layer) == nullptr) {
 		uint32_t hash = (ti->tile.base() * 2654435761U) ^ (_metro_underground_view_layer * 40503U);
-		if ((hash >> 8) % METRO_UNDERGROUND_DECOR_RARITY == 0) DrawGroundSpriteAt(((hash >> 20) & 1 ? SPR_FLAT_ROCKY_LAND_1 : SPR_FLAT_ROCKY_LAND_2) + offset, PAL_NONE, 0, 0, 0);
+		if ((hash >> 8) % METRO_UNDERGROUND_DECOR_RARITY != 0) {
+			/* Nothing here. */
+		} else if (MetroHasSprite(MetroSpriteId::Decoration)) {
+			/* Layer -1: roots, pipes, ammonites; -2: skeletons, ammonites, crystals; -3: crystals, lakes. */
+			static const uint8_t decor[3][3] = { { 4, 2, 1 }, { 0, 1, 3 }, { 3, 5, 5 } };
+			if (offset == 0) DrawGroundSpriteAt(MetroSprite(MetroSpriteId::Decoration, 0, decor[(_metro_underground_view_layer - 1) % 3][(hash >> 20) % 3]), PAL_NONE, 0, 0, 0);
+		} else DrawGroundSpriteAt(((hash >> 20) & 1 ? SPR_FLAT_ROCKY_LAND_1 : SPR_FLAT_ROCKY_LAND_2) + offset, PAL_NONE, 0, 0, 0);
 	}
 	if (_metro_underground.empty()) return;
 	/* Other layers faded first, the chosen one bright on top. */
@@ -898,7 +909,11 @@ struct MetroUndergroundTools : MetroLevelTools {
 			SPR_IMG_SHOW_COUNTOURS, SPR_IMG_RAIL_NE, SPR_IMG_RAIL_NS, SPR_IMG_TERRAFORM_DOWN, SPR_IMG_RAIL_STATION, SPR_IMG_DEPOT_RAIL,
 			SPR_IMG_TUNNEL_RAIL, SPR_IMG_DYNAMITE, SPR_IMG_TOWN, SPR_IMG_SIGN, SPR_IMG_SUBSIDIES, SPR_IMG_COMPANY_FINANCE,
 		};
-		return sprites[row];
+		static const MetroSpriteId own[MUR_COUNT] = {
+			MetroSpriteId::IconMetroView, MetroSpriteId::IconMetroLine, MetroSpriteId::IconMetroCorner, MetroSpriteId::IconMetroIncline, MetroSpriteId::IconMetroPlatform, MetroSpriteId::IconMetroDepot,
+			MetroSpriteId::IconMetroTransformer, MetroSpriteId::End, MetroSpriteId::IconMetroEntrance, MetroSpriteId::IconMetroSidewalk, MetroSpriteId::IconMetroUpgrade, MetroSpriteId::IconMetroMall,
+		};
+		return own[row] == MetroSpriteId::End ? sprites[row] : MetroSprite(own[row], sprites[row]);
 	}
 
 	std::string GetRowText(int row, bool &available) const override
@@ -1020,7 +1035,7 @@ std::unique_ptr<MetroLevelTools> MetroMakeUndergroundTools()
 void ShowMetroUndergroundToolbar()
 {
 	uint8_t layer = _metro_underground_view_layer;
-	if (layer < 1 || layer > METRO_LAYER_COUNT) layer = 1;
+	if (layer < 1 || layer > METRO_LAYER_COUNT || !IsMetroLayerAvailable(layer)) layer = 1;
 	ShowRailToolbarAtMetroLevel(_last_built_railtype, -static_cast<int>(layer));
 }
 

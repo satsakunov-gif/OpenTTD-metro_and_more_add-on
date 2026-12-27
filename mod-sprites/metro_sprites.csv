@@ -3,7 +3,7 @@ electricity,substation,single,building,64,64,Подстанция 1x1
 electricity,gas_plant,parts4,building,64,80,Газовая электростанция 2x2 (4 тайла)
 electricity,nuclear_plant,parts4,building,64,96,Атомная электростанция 2x2 (4 тайла)
 electricity,solar_plant,parts4,building,64,48,Солнечная электростанция 2x2 (4 тайла)
-electricity,wind_turbine,single,building,64,112,Ветряк 1x1
+electricity,wind_turbine,numbered4,building,64,112,Ветряк 1x1: 4 кадра вращения
 electricity,vent_shaft,single,building,64,56,Вентшахта метро 1x1
 electricity,icon_grid,single,icon,20,20,Кнопка «Электросеть» на верхней панели
 electricity,icon_line,single,icon,20,20,Инструмент: ЛЭП
@@ -15,9 +15,9 @@ electricity,icon_solar_plant,single,icon,20,20,Инструмент: солне�
 electricity,icon_wind_turbine,single,icon,20,20,Инструмент: ветряк
 electricity,icon_vent_shaft,single,icon,20,20,Инструмент: вентшахта
 metro,entrance,single,building,64,64,Павильон входа в метро (буква «М») 1x1
-metro,ground_layer1,single,ground,64,31,Подземный грунт слоя −1 (глина), ровный тайл
-metro,ground_layer2,single,ground,64,31,Подземный грунт слоя −2 (камень), ровный тайл
-metro,ground_layer3,single,ground,64,31,Подземный грунт слоя −3 (гранит), ровный тайл
+metro,ground_layer1,numbered19,slope,64,48,Подземный грунт слоя −1 (глина), 19 наклонов
+metro,ground_layer2,numbered19,slope,64,48,Подземный грунт слоя −2 (камень), 19 наклонов
+metro,ground_layer3,numbered19,slope,64,48,Подземный грунт слоя −3 (гранит), 19 наклонов
 metro,train_a_head,dir8,vehicle,32,24,«Серия А» — головной вагон
 metro,train_a_car,dir8,vehicle,32,24,«Серия А» — вагон
 metro,train_e_head,dir8,vehicle,32,24,«Серия Е» — головной вагон
@@ -57,3 +57,27 @@ metro,wagon_covered,dir8,vehicle,32,24,Крытый вагон метро (пр�
 metro,wagon_mail,dir8,vehicle,32,24,Почтовый вагон метро
 city,stadium,single,building2,128,100,Стадион 2×2 (ванильные стадионы) — одна картинка на все 4 тайла
 city,park,single,building,64,48,Парк (ванильный парк 1×1)
+metro,portal,numbered4,building,64,48,Портал метро: въезд NE SE SW NW
+transport,beam,numbered10,deck,64,64,Балка эстакады: x y n s w e и подъёмы NE SE SW NW
+transport,pillar,numbered2,deck,64,64,Опора эстакады: ярус и оголовок
+metro,deco,numbered6,ground,64,32,Находки в грунте: скелет аммонит трубы кристаллы корни озеро
+city,landmark_museum,single,building,64,64,Достопримечательность: музей
+city,landmark_tower,single,building,64,128,Достопримечательность: телебашня
+city,landmark_park,single,building,64,48,Достопримечательность: парк
+transport,icon_elevated,single,icon,20,20,Кнопка «Эстакада» на верхней панели
+metro,icon_metro,single,icon,20,20,Кнопка «Метро» на верхней панели
+transport,icon_elev_build,single,icon,20,20,Эстакада: строить
+transport,icon_elev_raise,single,icon,20,20,Эстакада: выше
+transport,icon_elev_lower,single,icon,20,20,Эстакада: ниже
+transport,icon_elev_span,single,icon,20,20,Эстакада: пролёт
+metro,icon_view,single,icon,20,20,Метро: вид под землёй
+metro,icon_line,single,icon,20,20,Метро: путь
+metro,icon_corner,single,icon,20,20,Метро: поворот
+metro,icon_incline,single,icon,20,20,Метро: наклонный тоннель
+metro,icon_platform,single,icon,20,20,Метро: платформа
+metro,icon_depot,single,icon,20,20,Метро: депо
+metro,icon_transformer,single,icon,20,20,Метро: портал
+metro,icon_entrance,single,icon,20,20,Метро: павильон входа
+metro,icon_sidewalk,single,icon,20,20,Метро: вход на тротуаре
+metro,icon_upgrade,single,icon,20,20,Метро: улучшить станцию
+metro,icon_mall,single,icon,20,20,Метро: ТЦ

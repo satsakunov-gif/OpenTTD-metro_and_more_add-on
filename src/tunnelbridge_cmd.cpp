@@ -13,6 +13,7 @@
 #include "stdafx.h"
 #include "metro_ai.h"
 #include "metro_elevated.h"
+#include "metro_sprites.h"
 #include "newgrf_object.h"
 #include "viewport_func.h"
 #include "command_func.h"
@@ -2757,6 +2758,10 @@ void DrawBridgeMiddle(const TileInfo *ti)
 		if (IsInvisibilitySet(TransparencyOption::Bridges)) return;
 		const RailTypeInfo *rti = GetRailTypeInfo(GetRailType(rampsouth));
 		SpriteID beam = axis == Axis::X ? rti->base_sprites.single_x : rti->base_sprites.single_y;
+		if (MetroHasSprite(MetroSpriteId::Beam)) {
+			AddSortableSpriteToDraw(MetroSprite(MetroSpriteId::Beam, beam, axis == Axis::X ? 0 : 1), PAL_NONE, x, y, bridge_z, {{}, {TILE_SIZE, TILE_SIZE, 0}, {}}, IsTransparencySet(TransparencyOption::Bridges));
+			return;
+		}
 		StartSpriteCombine();
 		for (int dz = -2; dz <= 0; dz++) AddSortableSpriteToDraw(beam, PAL_NONE, x, y, bridge_z + dz, {{}, {TILE_SIZE, TILE_SIZE, 0}, {}}, IsTransparencySet(TransparencyOption::Bridges));
 		EndSpriteCombine();

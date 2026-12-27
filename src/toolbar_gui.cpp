@@ -9,6 +9,9 @@
 
 #include "stdafx.h"
 #include "metro_power.h"
+#include "error.h"
+#include "metro_elevated.h"
+#include "metro_underground.h"
 #include "core/geometry_func.hpp"
 #include "gui.h"
 #include "spritecache.h"
@@ -2030,8 +2033,10 @@ class NWidgetMainToolbarContainer : public NWidgetToolbarContainer {
 			WID_TN_TRAMS,
 			WID_TN_WATER,
 			WID_TN_AIR,
-			WID_TN_LANDSCAPE,
+			WID_TN_METRO_ELEVATED,
+			WID_TN_METRO_SUBWAY,
 			WID_TN_METRO_GRID,
+			WID_TN_LANDSCAPE,
 			WID_TN_MUSIC_SOUND,
 			WID_TN_MESSAGES,
 			WID_TN_HELP
@@ -2051,7 +2056,29 @@ class NWidgetMainToolbarContainer : public NWidgetToolbarContainer {
 
 		button_count = arrangeable_count = full_buttons;
 		spacer_count = this->spacers;
-		return arrangements[full_buttons - SMALLEST_ARRANGEMENT] + ((_toolbar_mode == ToolbarMode::Lower) ? full_buttons : 0);
+		const WidgetID *rows = arrangements[full_buttons - SMALLEST_ARRANGEMENT];
+		if (_toolbar_mode == ToolbarMode::Lower) return rows + full_buttons;
+
+		/* Metro mod: the upper row gets the buttons of the mod after the airports. They take the places of the zoom
+		 * buttons (the mouse wheel does the same) and of one button that the lower row has too. */
+		std::vector<WidgetID> upper(rows, rows + full_buttons);
+		std::span<const WidgetID> lower(rows + full_buttons, full_buttons);
+		std::erase(upper, WID_TN_ZOOM_IN);
+		std::erase(upper, WID_TN_ZOOM_OUT);
+		WidgetID spare = WID_TN_FAST_FORWARD;
+		for (WidgetID wid : {WID_TN_SUBSIDIES, WID_TN_SMALL_MAP}) {
+			if (std::ranges::find(upper, wid) == upper.end() || std::ranges::find(lower, wid) == lower.end()) continue;
+			spare = wid;
+			break;
+		}
+		std::erase(upper, spare);
+		static const WidgetID metro_buttons[] = { WID_TN_METRO_ELEVATED, WID_TN_METRO_SUBWAY, WID_TN_METRO_GRID };
+		upper.insert(std::next(std::ranges::find(upper, WID_TN_AIR)), std::begin(metro_buttons), std::end(metro_buttons));
+		assert(upper.size() == full_buttons);
+
+		static std::vector<WidgetID> upper_row; // The caller keeps the pointer until the widgets are placed.
+		upper_row = std::move(upper);
+		return upper_row.data();
 	}
 };
 
@@ -2196,6 +2223,46 @@ static CallBackFunction ToolbarMetroGridClick(Window *w)
 	return CallBackFunction::None;
 }
 
+/**
+ * Metro mod: open the rail toolbar at the elevated level, with the newest monorail.
+ * @param w The clicked window.
+ * @return #CallBackFunction::None
+ */
+static CallBackFunction ToolbarMetroElevatedClick(Window *w)
+{
+	if (_game_mode == GameMode::Editor || !Company::IsValidID(_local_company)) return CallBackFunction::None;
+	RailType railtype = INVALID_RAILTYPE;
+	for (RailType rt : _sorted_railtypes) {
+		if (IsMetroElevatedAvailable(rt)) railtype = rt;
+	}
+	if (railtype == INVALID_RAILTYPE) {
+		ShowErrorMessage(GetEncodedString(STR_METRO_ELEVATED_ERR_NO_MONORAIL), {}, WarningLevel::Info);
+	} else {
+		ShowMetroElevatedToolbar(railtype);
+	}
+	if (_settings_client.sound.click_beep) SndPlayFx(SND_15_BEEP);
+	w->HandleButtonClick(WID_TN_METRO_ELEVATED);
+	return CallBackFunction::None;
+}
+
+/**
+ * Metro mod: open the rail toolbar at an underground level.
+ * @param w The clicked window.
+ * @return #CallBackFunction::None
+ */
+static CallBackFunction ToolbarMetroSubwayClick(Window *w)
+{
+	if (_game_mode == GameMode::Editor || !Company::IsValidID(_local_company)) return CallBackFunction::None;
+	if (!IsMetroLayerAvailable(1)) {
+		ShowErrorMessage(GetEncodedString(STR_METRO_UNDERGROUND_ERR_NOT_YET, GetMetroLayerYear(1)), {}, WarningLevel::Info);
+	} else {
+		ShowMetroUndergroundToolbar();
+	}
+	if (_settings_client.sound.click_beep) SndPlayFx(SND_15_BEEP);
+	w->HandleButtonClick(WID_TN_METRO_SUBWAY);
+	return CallBackFunction::None;
+}
+
 static ToolbarButtonProc * const _toolbar_button_procs[] = {
 	ToolbarPauseClick,
 	ToolbarFastForwardClick,
@@ -2229,6 +2296,8 @@ static ToolbarButtonProc * const _toolbar_button_procs[] = {
 	ToolbarHelpClick,
 	ToolbarSwitchClick,
 	ToolbarMetroGridClick,
+	ToolbarMetroElevatedClick,
+	ToolbarMetroSubwayClick,
 };
 
 /** Main toolbar. */
@@ -2265,7 +2334,7 @@ struct MainToolbarWindow : Window {
 		/* If spectator, disable all construction buttons
 		 * ie : Build road, rail, ships, airports and landscaping
 		 * Since enabled state is the default, just disable when needed */
-		this->SetWidgetsDisabledState(_local_company == COMPANY_SPECTATOR, WID_TN_RAILS, WID_TN_ROADS, WID_TN_TRAMS, WID_TN_WATER, WID_TN_AIR, WID_TN_LANDSCAPE, WID_TN_METRO_GRID);
+		this->SetWidgetsDisabledState(_local_company == COMPANY_SPECTATOR, WID_TN_RAILS, WID_TN_ROADS, WID_TN_TRAMS, WID_TN_WATER, WID_TN_AIR, WID_TN_LANDSCAPE, WID_TN_METRO_GRID, WID_TN_METRO_ELEVATED, WID_TN_METRO_SUBWAY);
 		/* disable company list drop downs, if there are no companies */
 		this->SetWidgetsDisabledState(Company::GetNumItems() == 0, WID_TN_STATIONS, WID_TN_FINANCES, WID_TN_TRAINS, WID_TN_ROADVEHS, WID_TN_SHIPS, WID_TN_AIRCRAFT);
 
@@ -2488,6 +2557,8 @@ static constexpr std::tuple<WidgetID, WidgetType, SpriteID> _toolbar_button_spri
 	{WID_TN_HELP,         WWT_IMGBTN,     SPR_IMG_QUERY},
 	{WID_TN_SWITCH_BAR,   WWT_IMGBTN,     SPR_IMG_SWITCH_TOOLBAR},
 	{WID_TN_METRO_GRID,   WWT_IMGBTN,     SPR_IMG_AUTOELRAIL}, // Metro mod: power grid.
+	{WID_TN_METRO_ELEVATED, WWT_IMGBTN,   SPR_IMG_BRIDGE},     // Metro mod: elevated monorail.
+	{WID_TN_METRO_SUBWAY, WWT_IMGBTN,     SPR_IMG_TUNNEL_RAIL}, // Metro mod: metro.
 };
 
 /**
@@ -2522,9 +2593,15 @@ static std::unique_ptr<NWidgetBase> MakeMainToolbar()
 				hor->Add(std::make_unique<NWidgetSpacer>(0, 0));
 				break;
 		}
-		StringID tip = widget == WID_TN_METRO_GRID ? STR_METRO_POWER_TOOLBAR_BUTTON_TOOLTIP : static_cast<StringID>(STR_TOOLBAR_TOOLTIP_PAUSE_GAME + widget);
-		/* Metro mod: own icon of the power grid button from a PNG file where it exists. */
-		SpriteID image = widget == WID_TN_METRO_GRID ? MetroSprite(MetroSpriteId::IconGrid, sprite) : sprite;
+		StringID tip = static_cast<StringID>(STR_TOOLBAR_TOOLTIP_PAUSE_GAME + widget);
+		SpriteID image = sprite;
+		/* Metro mod: tooltips and own icons (from PNG files where they exist) of the added buttons. */
+		switch (widget) {
+			case WID_TN_METRO_GRID: tip = STR_METRO_POWER_TOOLBAR_BUTTON_TOOLTIP; image = MetroSprite(MetroSpriteId::IconGrid, sprite); break;
+			case WID_TN_METRO_ELEVATED: tip = STR_METRO_ELEVATED_TOOLBAR_BUTTON_TOOLTIP; image = MetroSprite(MetroSpriteId::IconElevated, sprite); break;
+			case WID_TN_METRO_SUBWAY: tip = STR_METRO_UNDERGROUND_TOOLBAR_BUTTON_TOOLTIP; image = MetroSprite(MetroSpriteId::IconMetro, sprite); break;
+			default: break;
+		}
 		auto leaf = std::make_unique<NWidgetLeaf>(tp, Colours::Grey, widget, WidgetData{.sprite = image}, tip);
 		leaf->SetToolbarMinimalSize(1);
 		hor->Add(std::move(leaf));

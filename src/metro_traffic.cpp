@@ -20,6 +20,7 @@
 #include "stdafx.h"
 #include "metro_traffic.h"
 #include "metro_city.h"
+#include "metro_stations.h"
 #include "company_base.h"
 #include "console_func.h"
 #include "console_type.h"
@@ -86,6 +87,15 @@ static std::unordered_multimap<uint32_t, uint32_t> _cars_on_tile;        ///< Ti
 static std::unordered_multimap<uint32_t, uint32_t> _pedestrians_on_tile; ///< Tile -> index in #_pedestrians.
 static std::unordered_map<uint16_t, bool> _towns_in_view;                ///< Active towns simulated in detail (value: pedestrians too).
 static std::unordered_map<uint16_t, uint8_t> _town_jam_estimate;         ///< Slowdown in percent at the centre of each active town.
+static std::vector<TileIndex> _metro_entrances;                          ///< Metro entrances of the players, refreshed with #_towns_in_view.
+
+/** A pedestrian riding the metro: comes out of another entrance after a while. */
+struct MetroRider {
+	TileIndex entrance;  ///< Where the ride began.
+	uint16_t steps;      ///< Steps left under the ground.
+	uint8_t colour;
+};
+static std::vector<MetroRider> _riders;
 static uint32_t _next_actor_id = 0;                                       ///< Numbers of the cars and pedestrians.
 
 void MetroTrafficReset()
@@ -96,6 +106,8 @@ void MetroTrafficReset()
 	_pedestrians_on_tile.clear();
 	_towns_in_view.clear();
 	_town_jam_estimate.clear();
+	_metro_entrances.clear();
+	_riders.clear();
 }
 
 static bool CarsEnabled() { return _settings_game.economy.metro_town_cars; }
@@ -196,6 +208,7 @@ static TileIndex RandomRoadNearStadium(TileIndex stadium)
 static void UpdateTownsInView()
 {
 	_towns_in_view.clear();
+	_metro_entrances = PedestriansEnabled() ? MetroListPlayerEntrances() : std::vector<TileIndex>{};
 	if (IsHeadless()) return;
 	for (const Window *w : Window::IterateFromBack()) {
 		const Viewport *vp = w->viewport;
@@ -445,20 +458,64 @@ static uint GetTownPedestrianCount(const Town *t)
 	return count;
 }
 
-/** A station tile of a human player near @p tile (stops and station entrances), or INVALID_TILE. */
+/** A stop, station or metro entrance of a human player near @p tile, or INVALID_TILE. */
 static TileIndex FindNearbyStation(TileIndex tile)
 {
 	TileIndex best = INVALID_TILE;
 	uint best_dist = METRO_PEDESTRIANS_STATION_RADIUS + 1;
 	for (const Station *st : Station::Iterate()) {
-		if (!Company::IsValidHumanID(st->owner)) continue;
+		if (!Company::IsValidHumanID(st->owner) || !IsTileType(st->xy, TileType::Station)) continue; // Underground stations: by their entrances.
 		uint dist = DistanceManhattan(st->xy, tile);
 		if (dist < best_dist) {
 			best_dist = dist;
 			best = st->xy;
 		}
 	}
+	for (TileIndex entrance : _metro_entrances) {
+		uint dist = DistanceManhattan(entrance, tile);
+		if (dist < best_dist) {
+			best_dist = dist;
+			best = entrance;
+		}
+	}
 	return best;
+}
+
+/** A road tile at the station or entrance (the tile itself for an entrance on the sidewalk), or INVALID_TILE. */
+static TileIndex GetRoadAt(TileIndex tile)
+{
+	if (GetCarRoadBits(tile) != ROAD_NONE) return tile;
+	for (DiagDirection dir : EnumRange(DiagDirection::End)) {
+		TileIndex next = TileAddByDiagDir(tile, dir);
+		if (GetCarRoadBits(next) != ROAD_NONE) return next;
+	}
+	return INVALID_TILE;
+}
+
+/** The rides end: the pedestrians come out of another entrance and walk to a house, if that town is on screen. */
+static void TickRiders()
+{
+	std::vector<MetroRider> riding;
+	for (MetroRider &r : _riders) {
+		if (--r.steps > 0) {
+			riding.push_back(r);
+			continue;
+		}
+		std::vector<TileIndex> exits;
+		std::ranges::copy_if(_metro_entrances, std::back_inserter(exits), [&](TileIndex t) { return t != r.entrance; });
+		if (exits.empty()) continue;
+		TileIndex exit = exits[InteractiveRandomRange(static_cast<uint32_t>(exits.size()))];
+		const Town *t = ClosestTownFromTile(exit, UINT_MAX);
+		if (t == nullptr || !_towns_in_view.contains(t->index.base())) continue;
+		TileIndex start = GetRoadAt(exit);
+		TileIndex target = RandomRoadNearHouse(t);
+		if (start == INVALID_TILE || target == INVALID_TILE) continue;
+		DiagDirection dir = ChooseDirection(start, DiagDirection::Invalid, target);
+		if (dir == DiagDirection::Invalid) continue;
+		_pedestrians.push_back({start, target, t->index.base(), dir, TILE_SIZE / 2, r.colour, 0, InteractiveRandomRange(2) == 0});
+		_pedestrians.back().id = ++_next_actor_id;
+	}
+	_riders.swap(riding);
 }
 
 static void SpawnPedestrian(const Town *t)
@@ -493,11 +550,7 @@ static void SpawnPedestrian(const Town *t)
 	TileIndex target = station;
 	if (!to_station) {
 		/* Start on the road next to the station. */
-		start = INVALID_TILE;
-		for (DiagDirection dir : EnumRange(DiagDirection::End)) {
-			TileIndex next = TileAddByDiagDir(station, dir);
-			if (GetCarRoadBits(next) != ROAD_NONE) start = next;
-		}
+		start = GetRoadAt(station);
 		if (start == INVALID_TILE) return;
 		target = road;
 	}
@@ -512,7 +565,13 @@ static bool MovePedestrian(MetroPedestrian &p)
 {
 	if (++p.steps > METRO_PEDESTRIANS_MAX_STEPS) return false;
 	if (p.progress == TILE_SIZE / 2) {
-		if (DistanceManhattan(p.tile, p.target) <= 1) return false; // Dives into the entrance or the house.
+		if (DistanceManhattan(p.tile, p.target) <= 1) {
+			/* Dives into the entrance or the house; from a metro entrance they ride to another one. */
+			if (_metro_entrances.size() > 1 && std::ranges::find(_metro_entrances, p.target) != _metro_entrances.end()) {
+				_riders.push_back({p.target, static_cast<uint16_t>(METRO_PEDESTRIANS_RIDE_STEPS / 2 + InteractiveRandomRange(METRO_PEDESTRIANS_RIDE_STEPS)), p.colour});
+			}
+			return false;
+		}
 		if (GetCarRoadBits(p.tile) == ROAD_NONE) return false;
 		DiagDirection dir = ChooseDirection(p.tile, p.dir, p.target);
 		if (dir == DiagDirection::Invalid) return false;
@@ -535,6 +594,7 @@ static void TickPedestrians()
 			_pedestrians.clear();
 			_pedestrians_on_tile.clear();
 		}
+		_riders.clear();
 		return;
 	}
 	std::erase_if(_pedestrians, [](const MetroPedestrian &p) {
@@ -553,6 +613,7 @@ static void TickPedestrians()
 			if (keep) moved.push_back(p);
 		}
 		_pedestrians.swap(moved);
+		TickRiders();
 
 		std::unordered_map<uint16_t, uint> per_town;
 		for (const MetroPedestrian &p : _pedestrians) per_town[p.town]++;
@@ -742,8 +803,8 @@ bool ConMetroTraffic(std::span<std::string_view> argv)
 	}
 	UpdateTownsInView();
 	for (uint slice = 0; slice < METRO_JAM_ESTIMATE_TICKS; slice++) UpdateJamEstimates(slice, METRO_JAM_ESTIMATE_TICKS);
-	IConsolePrint(CC_INFO, "cars {} (setting {}, speed {} km/h), pedestrians {} (setting {}), towns on screen {}", _cars.size(), CarsEnabled() ? "on" : "off", GetCarSpeed() / 2,
-			_pedestrians.size(), PedestriansEnabled() ? "on" : "off", _towns_in_view.size());
+	IConsolePrint(CC_INFO, "cars {} (setting {}, speed {} km/h), pedestrians {} (setting {}), towns on screen {}, metro entrances {}, riders {}", _cars.size(), CarsEnabled() ? "on" : "off", GetCarSpeed() / 2,
+			_pedestrians.size(), PedestriansEnabled() ? "on" : "off", _towns_in_view.size(), _metro_entrances.size(), _riders.size());
 	for (const auto &[town, slowdown] : _town_jam_estimate) {
 		const Town *t = Town::Get(town);
 		TileIndex stadium;

@@ -20,6 +20,7 @@
 #include "stdafx.h"
 #include "metro_power.h"
 #include "metro_power_cmd.h"
+#include "metro_sprites.h"
 #include "cargotype.h"
 #include "clear_map.h"
 #include "command_func.h"
@@ -982,6 +983,16 @@ static void PayDiesel()
 
 static const IntervalTimer<TimerGameTick> _metro_power_ticks({TimerGameTick::Priority::None, METRO_POWER_UPDATE_TICKS}, [](auto) {
 	UpdatePower();
+});
+
+/** The blades of the wind turbines turn (own sprites only); tiles off the screen cost nothing. */
+static const IntervalTimer<TimerGameTick> _metro_wind_ticks({TimerGameTick::Priority::None, METRO_WIND_FRAME_TICKS}, [](auto) {
+	if (!MetroHasSprite(MetroSpriteId::WindTurbine)) return;
+	for (const MetroPowerPlantState &state : _metro_power_plants) {
+		if (state.kind != 0) continue;
+		const Object *o = Object::GetIfValid(state.id);
+		if (o != nullptr && o->type == OBJECT_METRO_WIND_PLANT) MarkTileDirtyByTile(o->location.tile);
+	}
 });
 
 static const IntervalTimer<TimerGameCalendar> _metro_power_daily({TimerGameCalendar::Trigger::Day, TimerGameCalendar::Priority::None}, [](auto) {

@@ -19,6 +19,7 @@
 #include "tile_cmd.h"
 #include "train.h"
 #include "pathfinder/yapf/yapf_cache.h"
+#include "signal_func.h"
 
 #include "safeguards.h"
 
@@ -50,13 +51,21 @@ bool IsMetroOverlayActive()
 MetroUndergroundScope::MetroUndergroundScope(bool condition) : active(condition && !_metro_overlay.empty())
 {
 	if (!this->active) return;
-	if (_metro_overlay_depth++ == 0) SwapAll();
+	if (_metro_overlay_depth == 0) {
+		UpdateSignalsInBuffer(); // The waiting tiles are of the surface.
+		SwapAll();
+	}
+	_metro_overlay_depth++;
 }
 
 MetroUndergroundScope::~MetroUndergroundScope()
 {
 	if (!this->active) return;
-	if (--_metro_overlay_depth == 0) SwapAll();
+	if (_metro_overlay_depth == 1) {
+		UpdateSignalsInBuffer(); // The waiting tiles are of the underground, the surface may have no track there.
+		SwapAll();
+	}
+	_metro_overlay_depth--;
 }
 
 void MetroOverlayReset()

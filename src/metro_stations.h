@@ -21,6 +21,7 @@
 
 #include <functional>
 #include <map>
+#include <vector>
 
 struct Station;
 struct TileInfo;
@@ -49,6 +50,7 @@ void MetroForEachEntranceNear(const TileArea &area, uint radius, Owner owner, co
 int MetroStationRatingModifier(const Station *st);
 StationID MetroFindEntranceJoinStation(const TileArea &platforms, Owner owner);
 void MetroStationsOnStationDeleted(StationID station);
+std::vector<TileIndex> MetroListPlayerEntrances();
 void MetroStationsDrawTile(const TileInfo *ti);
 void MetroStationsRecomputeNear(TileIndex tile);
 void MetroStationsConsoleList();

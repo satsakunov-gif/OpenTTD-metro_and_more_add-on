@@ -8,6 +8,7 @@
 /** @file station_gui.cpp The GUI for stations. */
 
 #include "stdafx.h"
+#include "metro_malls.h"
 #include "debug.h"
 #include "gui.h"
 #include "querystring_gui.h"
@@ -2054,6 +2055,7 @@ struct StationViewWindow : public Window {
 		Rect tr = r.Shrink(WidgetDimensions::scaled.framerect);
 
 		int bottom = DrawStringMultiLine(tr.left, tr.right, tr.top, INT32_MAX, GetString(STR_STATION_VIEW_ACCEPTS_CARGO, GetAcceptanceMask(st)));
+		for (const std::string &line : MetroGetStationViewLines(st)) bottom = DrawStringMultiLine(tr.left, tr.right, bottom, INT32_MAX, line); // Metro mod: level and mall.
 		return CeilDiv(bottom - r.top - WidgetDimensions::scaled.framerect.top, GetCharacterHeight(FontSize::Normal));
 	}
 

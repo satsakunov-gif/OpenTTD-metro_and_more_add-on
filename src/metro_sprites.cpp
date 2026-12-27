@@ -13,7 +13,8 @@
  * #_metro_sprite_specs whose files exist gets sprite numbers after the last loaded sprite; the sprite cache reads
  * them from the PNG files (#MetroLoadCustomSprite). The drawing code asks #MetroSprite for a sprite with the
  * vanilla sprite it used before as the fallback, so a missing file changes nothing. PNG sprites are used only with
- * a 32bpp blitter. Company colours are not remapped yet (no mask channel).
+ * a 32bpp blitter. An optional name_<zoom>x_mask.png holds palette indices (red channel): pixels in the company
+ * colour ramp follow the recolour palette, their brightness comes from the picture.
  *
  * After them come the sprites drawn by code (pedestrians, metro_walkers.cpp): palette sprites that work with every
  * blitter, generated when the sprite cache needs them.
@@ -35,6 +36,7 @@
 #include "blitter/factory.hpp"
 #include "console_func.h"
 #include "console_type.h"
+#include "date_func.h"
 #include "debug.h"
 #include "engine_base.h"
 #include "engine_override.h"
@@ -81,13 +83,14 @@ static std::string PathString(const std::filesystem::path &p)
 	return std::string(s.begin(), s.end());
 }
 
-/** Number of images of a kind. */
-static uint ImageCount(MetroSpriteKind kind)
+/** Number of images of a sprite. */
+static uint ImageCount(const MetroSpriteSpec &spec)
 {
-	switch (kind) {
+	switch (spec.kind) {
 		case MetroSpriteKind::Single: return 1;
 		case MetroSpriteKind::Parts4: return 4;
 		case MetroSpriteKind::Dir8: return 8;
+		case MetroSpriteKind::Numbered: return spec.count;
 		case MetroSpriteKind::Diag4x4: return 16;
 	}
 	return 1;
@@ -98,7 +101,8 @@ static std::string ImageName(const MetroSpriteSpec &spec, uint image)
 {
 	switch (spec.kind) {
 		case MetroSpriteKind::Single: return spec.name;
-		case MetroSpriteKind::Parts4: return fmt::format("{}_{}", spec.name, image);
+		case MetroSpriteKind::Parts4:
+		case MetroSpriteKind::Numbered: return fmt::format("{}_{}", spec.name, image);
 		case MetroSpriteKind::Dir8: return fmt::format("{}_{}", spec.name, _metro_sprite_dir8[image]);
 		case MetroSpriteKind::Diag4x4: return fmt::format("{}_{}_{}", spec.name, _metro_sprite_diag4[image / 4], image % 4);
 	}
@@ -138,7 +142,7 @@ void MetroSpritesLoad()
 		const MetroSpriteSpec &spec = _metro_sprite_specs[i];
 		std::vector<MetroSpriteImage> images;
 		bool any = false;
-		for (uint image = 0; image < ImageCount(spec.kind); image++) {
+		for (uint image = 0; image < ImageCount(spec); image++) {
 			MetroSpriteImage &img = images.emplace_back();
 			img.anchor = spec.anchor;
 			static const uint zooms[] = { 1, 2, 4 };
@@ -226,6 +230,8 @@ static void AnchorOffsets(MetroSpriteAnchor anchor, int width, int height, int s
 		case MetroSpriteAnchor::Vehicle: x_offs = -width / 2; y_offs = -(height * 3 / 4); break;
 		case MetroSpriteAnchor::Walker: x_offs = -width / 2; y_offs = -height; break;
 		case MetroSpriteAnchor::Icon: x_offs = 0; y_offs = 0; break;
+		case MetroSpriteAnchor::Slope: x_offs = -(width / 2) + scale; y_offs = -METRO_SPRITE_SLOPE_TOP * scale; break;
+		case MetroSpriteAnchor::Deck: x_offs = -(width / 2) + scale; y_offs = -METRO_SPRITE_DECK_TOP * scale; break;
 	}
 }
 
@@ -276,18 +282,24 @@ LowZoomLevels MetroLoadCustomSprite(SpriteID id, SpriteLoader::SpriteCollection 
 			Debug(sprite, 0, "[metro_sprites] can't read {}", img.files[z]);
 			continue;
 		}
+		std::vector<uint8_t> mask;
+		uint mask_w = 0, mask_h = 0;
+		std::string mask_file = img.files[z].substr(0, img.files[z].size() - 4) + "_mask.png";
+		std::error_code ec;
+		bool has_mask = std::filesystem::is_regular_file(std::filesystem::u8path(mask_file), ec) && ReadPng(mask_file, mask, mask_w, mask_h) && mask_w == w && mask_h == h;
 		SpriteLoader::Sprite &s = sprite[zooms[z]];
 		s.width = static_cast<uint16_t>(w);
 		s.height = static_cast<uint16_t>(h);
 		AnchorOffsets(img.anchor, w, h, scales[z], s.x_offs, s.y_offs);
 		s.colours = {SpriteComponent::RGB, SpriteComponent::Alpha};
+		if (has_mask) s.colours.Set(SpriteComponent::Palette);
 		s.AllocateData(zooms[z], static_cast<size_t>(w) * h);
 		for (size_t i = 0; i < static_cast<size_t>(w) * h; i++) {
 			s.data[i].r = rgba[i * 4];
 			s.data[i].g = rgba[i * 4 + 1];
 			s.data[i].b = rgba[i * 4 + 2];
 			s.data[i].a = rgba[i * 4 + 3];
-			s.data[i].m = 0;
+			s.data[i].m = has_mask ? mask[i * 4] : 0;
 		}
 		loaded.Set(zooms[z]);
 	}
@@ -410,10 +422,15 @@ SpriteID MetroSpritesObjectImage(TileIndex tile)
 			/* Interchange and megahub stations get the big pavilion. */
 			id = MetroHasSprite(MetroSpriteId::EntranceBig) && MetroEntranceStationLevel(tile) >= METRO_STATION_LEVEL_INTERCHANGE ? MetroSpriteId::EntranceBig : MetroSpriteId::Entrance;
 			break;
+		case OBJECT_METRO_LANDMARK:
+			if (o->view >= 3) return 0;
+			id = static_cast<MetroSpriteId>(to_underlying(MetroSpriteId::LandmarkMuseum) + o->view);
+			break;
 		default: return 0;
 	}
 	if (!MetroHasSprite(id)) return 0;
 	uint part = 0;
+	if (id == MetroSpriteId::WindTurbine) part = (_tick_counter / METRO_WIND_FRAME_TICKS + o->index.base()) % 4; // Turning blades.
 	if (_metro_sprite_specs[to_underlying(id)].kind == MetroSpriteKind::Parts4) {
 		uint dx = std::min<uint>(TileX(tile) - TileX(o->location.tile), 1);
 		uint dy = std::min<uint>(TileY(tile) - TileY(o->location.tile), 1);
@@ -444,7 +461,7 @@ bool ConMetroSprites(std::span<std::string_view> argv)
 		const MetroSpriteSpec &spec = _metro_sprite_specs[i];
 		std::string state = "vanilla";
 		if (_metro_sprite_base[i] != 0) {
-			uint have = 0, total = ImageCount(spec.kind);
+			uint have = 0, total = ImageCount(spec);
 			for (uint k = 0; k < total; k++) have += HasImage(_metro_sprite_base[i], k) ? 1 : 0;
 			state = have == total ? fmt::format("sprite {}", _metro_sprite_base[i]) : fmt::format("sprite {}, {} of {} views (others vanilla)", _metro_sprite_base[i], have, total);
 		}

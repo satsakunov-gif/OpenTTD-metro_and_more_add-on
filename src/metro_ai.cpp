@@ -258,7 +258,7 @@ static std::string BuildTownUserPrompt(const Town *t, const MetroTownAiState &st
 			t->flags.Test(TownFlag::IsGrowing) ? "yes" : "no");
 	buf.append("services allowed by town size:");
 	bool any_service = false;
-	for (uint i = 0; i < METRO_SERVICE_COUNT; i++) {
+	for (uint i = 0; i < METRO_CIVIC_SERVICE_COUNT; i++) {
 		MetroServiceType type = static_cast<MetroServiceType>(i);
 		if (!IsServiceAllowedBySize(t, type)) continue;
 		buf.format(" {} (from {} residents)", _metro_service_prompt_names[i], GetMetroServiceMinPopulation(type));
@@ -625,7 +625,7 @@ static std::optional<int> GetRatingValue(const nlohmann::json &value)
 /** Whether the request of the AI asks for a service the town is too small for; such requests are dropped whatever the prompt said. */
 static bool IsNeedForMissingService(const Town *t, std::string_view need)
 {
-	for (uint i = 0; i < METRO_SERVICE_COUNT; i++) {
+	for (uint i = 0; i < METRO_CIVIC_SERVICE_COUNT; i++) {
 		if (IsServiceAllowedBySize(t, static_cast<MetroServiceType>(i))) continue;
 		for (const char *word : _metro_service_need_words[i]) {
 			if (need.find(word) != std::string_view::npos) return true;

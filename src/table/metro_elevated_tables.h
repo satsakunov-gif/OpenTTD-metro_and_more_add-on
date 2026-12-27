@@ -22,6 +22,7 @@ static constexpr uint METRO_ELEVATED_SPAN_COST_PERCENT = 200;      ///< A span c
 /** Pillar sprites under the elevated track (vanilla steel girder bridge pillars), by axis X and Y. */
 static constexpr SpriteID METRO_ELEVATED_PILLAR_X = SPR_BTSGA_X_PILLAR;
 static constexpr SpriteID METRO_ELEVATED_PILLAR_Y = SPR_BTSGA_Y_PILLAR;
+static constexpr int METRO_ELEVATED_HEAD_DROP = 5; ///< The storeys of the own pillar end this far under the deck (pixels).
 static constexpr int METRO_ELEVATED_BEAM_THICKNESS = 3;  ///< The vanilla single rail is drawn this many pixels thick as the beam.
 static constexpr int METRO_ELEVATED_PILLAR_OFFSET = 7;  ///< The single pillar stands this far into the tile across the beam (middle).
 

@@ -431,7 +431,7 @@ CommandCost CmdBuildObject(DoCommandFlags flags, TileIndex tile, ObjectType type
 		case OBJECT_METRO_SCHOOL:
 		case OBJECT_METRO_HOSPITAL:
 		case OBJECT_METRO_UNIVERSITY:
-		case OBJECT_METRO_RETIRED:
+		case OBJECT_METRO_LANDMARK:
 		case OBJECT_METRO_SUBSTATION:
 		case OBJECT_METRO_GAS_PLANT:
 		case OBJECT_METRO_NUCLEAR_PLANT:

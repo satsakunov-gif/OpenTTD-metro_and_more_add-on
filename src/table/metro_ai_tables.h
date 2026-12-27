@@ -88,10 +88,10 @@ static const std::initializer_list<const char *> _metro_service_need_words[] = {
 	{ "hospital", "Hospital", "больниц", "Больниц", "госпитал", "Госпитал", "поликлиник", "Поликлиник" },
 	{ "universit", "Universit", "университет", "Университет", "вуз", "Вуз", "ВУЗ" },
 };
-static_assert(std::size(_metro_service_need_words) == METRO_SERVICE_COUNT);
+static_assert(std::size(_metro_service_need_words) == METRO_CIVIC_SERVICE_COUNT);
 
 /** Names of the services as sent to the AI, indexed by #MetroServiceType. */
 static const char * const _metro_service_prompt_names[] = { "school", "hospital", "university" };
-static_assert(std::size(_metro_service_prompt_names) == METRO_SERVICE_COUNT);
+static_assert(std::size(_metro_service_prompt_names) == METRO_CIVIC_SERVICE_COUNT);
 
 #endif /* METRO_AI_TABLES_H */

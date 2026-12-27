@@ -17,6 +17,7 @@
 #include "stdafx.h"
 #include "metro_elevated.h"
 #include "metro_level_tools.h"
+#include "metro_sprites.h"
 #include "metro_elevated_cmd.h"
 #include "bridge.h"
 #include "bridge_map.h"
@@ -188,7 +189,14 @@ void MetroDrawElevatedBase(TileInfo *ti, uint level, Axis axis)
 		bool transparent = IsTransparencySet(TransparencyOption::Bridges);
 		int x = ti->x + (axis == Axis::X ? 0 : METRO_ELEVATED_PILLAR_OFFSET);
 		int y = ti->y + (axis == Axis::X ? METRO_ELEVATED_PILLAR_OFFSET : 0);
-		for (int z = deck - BRIDGE_Z_START; z >= ti->z - BRIDGE_Z_START; z -= TILE_HEIGHT) {
+		if (MetroHasSprite(MetroSpriteId::Pillar)) {
+			/* Own round pillar: storeys from the ground, the last one up to the head under the beam. */
+			static constexpr SpriteBounds storey({7, 7, 0}, {2, 2, TILE_HEIGHT}, {-7, -7, 0});
+			int top = deck - METRO_ELEVATED_HEAD_DROP - static_cast<int>(TILE_HEIGHT);
+			for (int z = ti->z; z < top; z += TILE_HEIGHT) AddSortableSpriteToDraw(MetroSprite(MetroSpriteId::Pillar, 0, 0), PAL_NONE, ti->x, ti->y, z, storey, transparent);
+			AddSortableSpriteToDraw(MetroSprite(MetroSpriteId::Pillar, 0, 0), PAL_NONE, ti->x, ti->y, top, storey, transparent);
+			AddSortableSpriteToDraw(MetroSprite(MetroSpriteId::Pillar, 0, 1), PAL_NONE, ti->x, ti->y, deck, SpriteBounds({7, 7, -METRO_ELEVATED_HEAD_DROP}, {2, 2, 2}, {-7, -7, METRO_ELEVATED_HEAD_DROP}), transparent);
+		} else for (int z = deck - BRIDGE_Z_START; z >= ti->z - BRIDGE_Z_START; z -= TILE_HEIGHT) {
 			AddSortableSpriteToDraw(pillar, PAL_NONE, x, y, z, {{0, 0, -PILLAR_Z_OFFSET}, {w, h, BB_HEIGHT_UNDER_BRIDGE}, {0, 0, PILLAR_Z_OFFSET}}, transparent);
 		}
 	}
@@ -213,7 +221,7 @@ void MetroDrawElevatedPieces(const TileInfo *ti, RailType rt, TrackBits bits)
 			case SLOPE_NW: up = DiagDirection::NW; break;
 			default: break;
 		}
-		DrawGroundSprite(rti->base_sprites.single_sloped + to_underlying(up), PAL_NONE);
+		DrawGroundSprite(MetroSprite(MetroSpriteId::Beam, rti->base_sprites.single_sloped + to_underlying(up), 6 + to_underlying(up)), PAL_NONE);
 		return;
 	}
 	const SpriteID pieces[] = {
@@ -222,6 +230,10 @@ void MetroDrawElevatedPieces(const TileInfo *ti, RailType rt, TrackBits bits)
 	};
 	/* The single rail drawn in three layers makes a solid beam (no gaps between the sleepers). */
 	for (Track t : SetTrackBitIterator(bits)) {
+		if (MetroHasSprite(MetroSpriteId::Beam)) {
+			DrawGroundSprite(MetroSprite(MetroSpriteId::Beam, 0, t), PAL_NONE);
+			continue;
+		}
 		for (int dz = -METRO_ELEVATED_BEAM_THICKNESS + 1; dz <= 0; dz++) DrawGroundSpriteAt(pieces[t], PAL_NONE, 0, 0, dz);
 	}
 }
@@ -677,7 +689,8 @@ struct MetroElevatedTools : MetroLevelTools {
 	SpriteID GetRowSprite(int row) const override
 	{
 		static const SpriteID sprites[MER_COUNT] = { SPR_IMG_TERRAFORM_UP, SPR_IMG_AUTORAIL, SPR_IMG_RAIL_NE, SPR_IMG_LEVEL_LAND, SPR_IMG_TERRAFORM_DOWN, SPR_IMG_BRIDGE };
-		return sprites[row];
+		static const MetroSpriteId own[MER_COUNT] = { MetroSpriteId::IconElevRaise, MetroSpriteId::IconElevBuild, MetroSpriteId::IconElevRaise, MetroSpriteId::IconElevRaise, MetroSpriteId::IconElevLower, MetroSpriteId::IconElevSpan };
+		return MetroSprite(own[row], sprites[row]);
 	}
 
 	std::string GetRowText(int row, bool &available) const override
