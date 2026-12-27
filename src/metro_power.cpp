@@ -22,6 +22,7 @@
 #include "metro_power_cmd.h"
 #include "metro_sprites.h"
 #include "cargotype.h"
+#include "bridge_map.h"
 #include "clear_map.h"
 #include "command_func.h"
 #include "company_base.h"
@@ -44,6 +45,8 @@
 #include "road_map.h"
 #include "settings_type.h"
 #include "station_base.h"
+#include "station_cmd.h"
+#include "newgrf_station.h"
 #include "strings_func.h"
 #include "tile_cmd.h"
 #include "train.h"
@@ -494,12 +497,32 @@ static void ValidatePowerLines()
 	}
 	for (TileIndex tile : gone) {
 		_topology_dirty = true;
-		if (tile < Map::Size()) {
-			RemovePylon(tile);
-		} else {
+		if (tile >= Map::Size()) {
 			_metro_power_lines.erase(tile.base());
+			continue;
 		}
+		const uint8_t owner = LineOwner(_metro_power_lines[tile.base()]);
+		/* The pylons on both sides stay joined when they are near enough, else the line is broken. */
+		auto joined = [&](Axis axis, int dir) { return FindPylon(tile, axis, dir, owner) == 1 ? 1 : GetSpanLength(tile, axis, dir, owner); };
+		std::vector<std::tuple<TileIndex, Axis, int>> spans;
+		bool broken = false;
+		for (Axis axis : {Axis::X, Axis::Y}) {
+			int back = joined(axis, -1);
+			int front = joined(axis, 1);
+			if (back != 0 && front != 0 && back + front <= METRO_POWER_LINE_MAX_SPAN) {
+				spans.emplace_back(TileAlong(tile, axis, -back), axis, back + front);
+			} else if (back != 0 || front != 0) {
+				broken = true;
+			}
+		}
+		RemovePylon(tile);
+		for (auto [start, axis, length] : spans) {
+			_metro_power_lines[start.base()] |= SpanBit(axis);
+			MarkSpanDirty(start, axis, length);
+		}
+		if (broken && CompanyID{owner} == _local_company) AddTileNewsItem(GetEncodedString(STR_METRO_POWER_NEWS_LINE_BROKEN), NewsType::Advice, tile);
 	}
+	std::erase_if(_metro_power_companies, [](const auto &it) { return !Company::IsValidID(CompanyID{it.first}); });
 }
 
 static bool LineConnects(TileIndex next, uint8_t owner);
@@ -582,7 +605,7 @@ CommandCost CmdMetroBuildPowerLine(DoCommandFlags flags, TileIndex tile, TileInd
 			continue;
 		}
 		CommandCost ret = it != _metro_power_lines.end() ? CommandCost(STR_METRO_POWER_ERR_NOT_OWNER) : CheckPowerLineTile(t);
-		if (ret.Succeeded() && IsMetroElevatedTile(t)) ret = CommandCost(STR_METRO_POWER_ERR_BUILDING);
+		if (ret.Succeeded() && (IsMetroElevatedTile(t) || IsBridgeAbove(t))) ret = CommandCost(STR_METRO_POWER_ERR_BUILDING);
 		if (ret.Failed()) {
 			error = ret;
 			places.push_back({t, NO_PYLON, false});
@@ -1321,7 +1344,11 @@ static std::string GetPlantLine(const MetroPowerPlantState &state, StringID name
 MetroPowerNetworkInfo MetroPowerGetNetworkInfo(TileIndex tile)
 {
 	MetroPowerNetworkInfo info;
-	if (_topology_dirty) UpdatePower();
+	if (_topology_dirty) {
+		/* Windows of a network game wait for the next update, the power of the trains must not change on one client only. */
+		if (_networking) return info;
+		UpdatePower();
+	}
 	int n = GetNetworkAt(tile);
 	if (n < 0) return info;
 	const PowerNetwork &net = _networks[n];
@@ -1393,7 +1420,8 @@ std::vector<std::string> MetroPowerGetBuildingLines(TileIndex tile)
 			break;
 		}
 	}
-	if (_object_network.find(o->index.base()) == _object_network.end()) lines.push_back(GetString(STR_METRO_POWER_NOT_CONNECTED));
+	auto net = _object_network.find(o->index.base());
+	if (spec.role != MetroPowerRole::Vent && (net == _object_network.end() || (_networks[net->second].plants.empty() && _networks[net->second].industries.empty()))) lines.push_back(GetString(STR_METRO_POWER_NOT_CONNECTED));
 	return lines;
 }
 
@@ -1544,10 +1572,272 @@ static void PrintConsoleResult(const CommandCost &ret)
 	}
 }
 
+/**
+ * For tests: lines, buildings, networks, supply and removal on a free flat square, then random lines with the checks that
+ * have to hold for any grid. Prints one line per check; everything is cleared afterwards.
+ */
+static void RunPowerSelfTest()
+{
+	static constexpr int SIZE = 18;
+	const DoCommandFlags exec{DoCommandFlag::Execute};
+	const CompanyID company = GetConsoleCompany();
+	const uint8_t owner = company.base();
+
+	TileIndex origin = INVALID_TILE;
+	for (TileIndex t(0); t < Map::Size() && origin == INVALID_TILE; t++) {
+		if (TileX(t) < 4 || TileY(t) < 4 || TileX(t) + SIZE + 4 >= Map::MaxX() || TileY(t) + SIZE + 4 >= Map::MaxY()) continue;
+		bool good = true;
+		for (TileIndex a : TileArea(TileXY(TileX(t) - 2, TileY(t) - 2), SIZE + 4, SIZE + 4)) {
+			good = (IsTileType(a, TileType::Clear) || IsTileType(a, TileType::Trees)) && GetTileSlope(a) == SLOPE_FLAT && !IsBridgeAbove(a) && !HasMetroPowerLine(a);
+			if (!good) break;
+		}
+		if (good) origin = t;
+	}
+	if (origin == INVALID_TILE) {
+		IConsolePrint(CC_ERROR, "No free flat square.");
+		return;
+	}
+	Backup<CompanyID> cur_company(_current_company, company, FILE_LINE);
+	const bool old_priority = IsTracksFirst(company);
+
+	uint passed = 0;
+	uint failed = 0;
+	auto at = [&](int x, int y) { return TileXY(TileX(origin) + x, TileY(origin) + y); };
+	auto check = [&](std::string_view name, bool ok) {
+		(ok ? passed : failed)++;
+		IConsolePrint(ok ? CC_INFO : CC_ERROR, "{}: {}", ok ? "ok" : "FAIL", name);
+	};
+	/* Test run and execution agree on success and price. */
+	auto both = [&](auto &&command) {
+		const DoCommandFlags flags{DoCommandFlag::Auto, DoCommandFlag::NoWater}; // As CMD_AUTO | CMD_NO_WATER of the commands.
+		CommandCost a = command(flags);
+		if (a.Failed()) return false;
+		CommandCost b = command(DoCommandFlags{flags}.Set(DoCommandFlag::Execute));
+		return b.Succeeded() && a.GetCost() == b.GetCost();
+	};
+	auto line = [&](TileIndex a, TileIndex b, bool remove = false) {
+		return both([&](DoCommandFlags flags) { return Command<Commands::MetroBuildPowerLine>::Do(flags, b, a, remove); });
+	};
+	auto build = [&](MetroPowerBuilding type, TileIndex t) {
+		return both([&](DoCommandFlags flags) { return Command<Commands::MetroBuildPowerObject>::Do(flags, t, to_underlying(type)); });
+	};
+	const TileArea square(origin, SIZE, SIZE);
+	auto pylons = [&]() {
+		uint count = 0;
+		for (TileIndex t : square) count += HasMetroPowerLine(t) ? 1 : 0;
+		return count;
+	};
+	auto clear = [&]() {
+		if (pylons() != 0) Command<Commands::MetroBuildPowerLine>::Do(exec, at(SIZE - 1, 0), origin, true);
+		for (int y = 1; y < SIZE; y++) Command<Commands::MetroBuildPowerLine>::Do(exec, at(SIZE - 1, y), at(0, y), true);
+		for (TileIndex t : square) {
+			if (!IsTileType(t, TileType::Clear)) Command<Commands::LandscapeClear>::Do(exec, t);
+		}
+		bool clean = pylons() == 0;
+		for (TileIndex t : square) clean &= IsTileType(t, TileType::Clear);
+		check("  cleared", clean);
+	};
+	auto net_of = [&](TileIndex t) {
+		UpdatePower();
+		int n = GetNetworkAt(t);
+		return n < 0 ? nullptr : &_networks[n];
+	};
+	auto connected = [&](TileIndex a, TileIndex b) {
+		UpdatePower();
+		return GetNetworkAt(a) >= 0 && GetNetworkAt(a) == GetNetworkAt(b);
+	};
+	auto says = [&](TileIndex t, StringID str) {
+		const std::vector<std::string> lines = MetroPowerGetBuildingLines(t);
+		return std::ranges::find(lines, GetString(str)) != lines.end();
+	};
+	const MetroPowerBuilding plant = IsMetroPowerBuildingAvailable(MetroPowerBuilding::NuclearPlant) ? MetroPowerBuilding::NuclearPlant : MetroPowerBuilding::GasPlant;
+
+	for (bool along_x : {true, false}) {
+		auto p = [&](int along, int across) { return along_x ? at(along, across) : at(across, along); };
+		IConsolePrint(CC_DEFAULT, "--- along {}", along_x ? "x" : "y");
+		check("line of 10 tiles", line(p(1, 3), p(10, 3)));
+		check("  four pylons", pylons() == 4 && HasMetroPowerLine(p(1, 3)) && HasMetroPowerLine(p(10, 3)));
+		check("  again: refused", !line(p(1, 3), p(10, 3)));
+		check("  a part of it: refused", !line(p(4, 3), p(7, 3)));
+		check("  longer", line(p(10, 3), p(14, 3)));
+		check("  crossing", line(p(6, 0), p(6, 8)));
+		check("  the crossing rests on a pylon", HasMetroPowerLine(p(6, 3)));
+		check("  not straight: refused", !line(p(1, 1), p(5, 9)));
+		check("  remove the middle", line(p(5, 3), p(5, 3), true));
+		check("  nothing there: refused", !line(p(0, 12), p(9, 12), true));
+		clear();
+		check("line drawn backwards", line(p(10, 3), p(1, 3)));
+		check("  four pylons", pylons() == 4);
+		clear();
+		check("single pylon", line(p(3, 3), p(3, 3)) && pylons() == 1);
+		check("  joined by a line beside it", line(p(5, 3), p(9, 3)) && line(p(3, 3), p(5, 3)));
+		clear();
+		if (IsMetroPowerBuildingAvailable(MetroPowerBuilding::WindPlant)) {
+			for (int i : {5, 6}) build(MetroPowerBuilding::VentShaft, p(i, 3));
+			check("line over two buildings", line(p(2, 3), p(9, 3)) && HasMetroPowerLine(p(4, 3)) && HasMetroPowerLine(p(7, 3)));
+			clear();
+			for (int i : {5, 6, 7}) build(MetroPowerBuilding::VentShaft, p(i, 3));
+			check("line over three buildings: refused", !line(p(2, 3), p(9, 3)) && pylons() == 0);
+			clear();
+		}
+	}
+
+	if (IsMetroPowerBuildingAvailable(plant)) {
+		IConsolePrint(CC_DEFAULT, "--- networks");
+		check("plant", build(plant, at(1, 1)));
+		check("  on top of it: refused", !build(plant, at(2, 2)));
+		check("substation", build(MetroPowerBuilding::Substation, at(12, 1)));
+		check("  apart", !connected(at(1, 1), at(12, 1)));
+		check("  says that it is not connected", says(at(12, 1), STR_METRO_POWER_NOT_CONNECTED));
+		check("  no power", (UpdatePower(), !_substations[Object::GetByTile(at(12, 1))->index.base()].powered));
+		check("line between them, ends on the buildings", line(at(2, 1), at(12, 1)));
+		check("  connected", connected(at(1, 1), at(12, 1)));
+		check("  does not say that it is not connected", !says(at(12, 1), STR_METRO_POWER_NOT_CONNECTED));
+		check("  building on a pylon: refused", !build(MetroPowerBuilding::Substation, at(11, 1)));
+		Command<Commands::MetroSetPowerPriority>::Do(exec, false);
+		if (plant == MetroPowerBuilding::GasPlant) {
+			check("  no oil, no power", net_of(at(1, 1))->capacity_kw == 0);
+			MetroPowerPlantState &state = GetObjectPlantState(Object::GetByTile(at(1, 1)));
+			state.fuel = 10;
+			UpdatePlantsDaily();
+			check("  oil: full power", net_of(at(1, 1))->capacity_kw == GetMetroPowerBuildingPowerKw(plant));
+			GetObjectPlantState(Object::GetByTile(at(1, 1))).fuel = 0;
+			for (int i = 0; i < 15; i++) UpdatePlantsDaily();
+			check("  half a month without oil: about half", IsInsideMM(net_of(at(1, 1))->capacity_kw, 13000, 17000));
+			for (int i = 0; i < 20; i++) UpdatePlantsDaily();
+			check("  a month without oil: nothing", net_of(at(1, 1))->capacity_kw == 0);
+			GetObjectPlantState(Object::GetByTile(at(1, 1))).fuel = 100;
+			UpdatePlantsDaily();
+		}
+		check("  powered", (UpdatePower(), _substations[Object::GetByTile(at(12, 1))->index.base()].powered));
+		check("vent shaft in reach", build(MetroPowerBuilding::VentShaft, at(12, 9)));
+		check("  fed", net_of(at(1, 1))->fed_vents.size() == 1 && _vents[Object::GetByTile(at(12, 9))->index.base()].grid);
+		check("vent shaft out of reach", build(MetroPowerBuilding::VentShaft, at(12, 10)));
+		check("  not fed", (UpdatePower(), !_vents[Object::GetByTile(at(12, 10))->index.base()].grid));
+		check("a lone substation says nothing about its vent shaft", !says(at(12, 9), STR_METRO_POWER_NOT_CONNECTED));
+		check("cut the line", line(at(7, 1), at(7, 1), true));
+		check("  apart", !connected(at(1, 1), at(12, 1)));
+		check("  the vent shaft lost the grid", !_vents[Object::GetByTile(at(12, 9))->index.base()].grid);
+		check("mend it", line(at(3, 1), at(11, 1)));
+		check("  connected", connected(at(1, 1), at(12, 1)));
+		/* A building that takes the place of a pylon: a station and the like do not ask the grid. */
+		auto build_over = [&](TileIndex t) {
+			const uint8_t kept = _metro_power_lines[t.base()];
+			_metro_power_lines.erase(t.base());
+			bool ok = build(MetroPowerBuilding::VentShaft, t);
+			_metro_power_lines[t.base()] = kept;
+			ValidatePowerLines();
+			return ok && !HasMetroPowerLine(t);
+		};
+		check("short spans", line(at(4, 5), at(6, 5)) && line(at(6, 5), at(7, 5)));
+		check("  a building instead of the pylon", build_over(at(6, 5)));
+		check("  the neighbours stay joined", GetSpanLength(at(4, 5), Axis::X, 1, owner) == 3);
+		check("long spans", line(at(4, 7), at(10, 7)));
+		check("  a building instead of the pylon", build_over(at(7, 7)));
+		check("  the line is broken", GetSpanLength(at(4, 7), Axis::X, 1, owner) == 0 && HasMetroPowerLine(at(4, 7)) && HasMetroPowerLine(at(10, 7)));
+		check("remove the plant", Command<Commands::LandscapeClear>::Do(exec, at(1, 1)).Succeeded());
+		check("  no power", (UpdatePower(), !_substations[Object::GetByTile(at(12, 1))->index.base()].powered));
+		check("  says that it is not connected", says(at(12, 1), STR_METRO_POWER_NOT_CONNECTED));
+		clear();
+
+		if (IsMetroPowerBuildingAvailable(MetroPowerBuilding::WindPlant)) {
+			IConsolePrint(CC_DEFAULT, "--- priorities");
+			build(MetroPowerBuilding::WindPlant, at(5, 5));
+			build(MetroPowerBuilding::Substation, at(5, 6));
+			for (int i = 0; i < 6; i++) build(MetroPowerBuilding::VentShaft, at(1 + i, 10));
+			const PowerNetwork *net = net_of(at(5, 5));
+			check("five of six vent shafts on 2000 kW", net != nullptr && net->vent_demand_kw == 2400 && net->supplied_kw == 2000);
+			check("second wind farm beside it", build(MetroPowerBuilding::WindPlant, at(6, 5)));
+			net = net_of(at(5, 5));
+			check("  all six", net != nullptr && net->capacity_kw == 4000 && net->supplied_kw == 2400);
+			clear();
+		}
+	}
+
+	const CargoType oil = GetCargoTypeByLabel(CT_OIL);
+	if (IsMetroPowerBuildingAvailable(MetroPowerBuilding::GasPlant) && IsValidCargoType(oil)) {
+		IConsolePrint(CC_DEFAULT, "--- oil");
+		check("two gas plants", build(MetroPowerBuilding::GasPlant, at(2, 2)) && build(MetroPowerBuilding::GasPlant, at(8, 2)));
+		auto station = [&](int y) {
+			CommandCost ret = Command<Commands::BuildRailStation>::Do(exec, at(5, y), RAILTYPE_RAIL, Axis::X, 1, 2, STAT_CLASS_DFLT, 0, StationID::Invalid(), true);
+			if (ret.Failed()) IConsolePrint(CC_DEFAULT, "  no station, the rest is left out: {}", GetString(ret.GetErrorMessage()));
+			return ret.Succeeded();
+		};
+		auto fuel = [&](int x) { return GetObjectPlantState(Object::GetByTile(at(x, 2))).fuel; };
+		if (station(3) && station(14)) {
+			const Station *near = Station::GetByTile(at(5, 3));
+			const Station *far = Station::GetByTile(at(5, 14));
+			check("station between them accepts oil", near->goods[oil].status.Test(GoodsEntry::State::Acceptance));
+			MetroPowerOnCargoDelivered(near, oil, 41);
+			check("  both get their share", fuel(2) + fuel(8) == 41 && fuel(2) >= 20 && fuel(8) >= 20);
+			MetroPowerOnCargoDelivered(far, oil, 100);
+			check("station far away brings nothing", fuel(2) + fuel(8) == 41 && !far->goods[oil].status.Test(GoodsEntry::State::Acceptance));
+		}
+		clear();
+	}
+
+	IConsolePrint(CC_DEFAULT, "--- random lines");
+	uint32_t seed = 12345;
+	auto rnd = [&](uint n) {
+		seed = seed * 1103515245 + 12345;
+		return static_cast<int>((seed >> 16) % n);
+	};
+	uint bad_price = 0, bad_span = 0, bad_join = 0, bad_remove = 0, bad_pylon = 0, built = 0;
+	for (int round = 0; round < 40; round++) {
+		for (int i = rnd(6); i > 0; i--) Command<Commands::MetroBuildPowerObject>::Do(exec, at(rnd(SIZE), rnd(SIZE)), to_underlying(MetroPowerBuilding::VentShaft));
+		for (int step = 0; step < 40; step++) {
+			int x = rnd(SIZE), y = rnd(SIZE), end = rnd(SIZE);
+			bool along_x = rnd(2) == 0;
+			bool remove = rnd(4) == 0;
+			TileIndex a = at(x, y), b = along_x ? at(end, y) : at(x, end);
+			CommandCost test = Command<Commands::MetroBuildPowerLine>::Do({}, b, a, remove);
+			CommandCost done = Command<Commands::MetroBuildPowerLine>::Do(exec, b, a, remove);
+			if (test.Succeeded() != done.Succeeded() || (test.Succeeded() && test.GetCost() != done.GetCost())) bad_price++;
+			if (done.Succeeded()) built++;
+			if (remove) {
+				for (TileIndex t : TileArea(a, b)) {
+					int behind;
+					if (HasMetroPowerLine(t) || GetSpanAbove(t, along_x ? Axis::X : Axis::Y, owner, behind) != 0) bad_remove++;
+				}
+			} else if (done.Succeeded()) {
+				/* Walk from the first pylon to the last one. */
+				std::vector<TileIndex> row;
+				for (int k = 0; k <= std::abs(end - (along_x ? x : y)); k++) {
+					TileIndex t = along_x ? at(std::min(x, end) + k, y) : at(x, std::min(y, end) + k);
+					if (HasMetroPowerLine(t)) row.push_back(t);
+				}
+				for (size_t k = 1; k < row.size(); k++) {
+					uint d = DistanceManhattan(row[k - 1], row[k]);
+					if (d > 1 && GetSpanLength(row[k - 1], along_x ? Axis::X : Axis::Y, 1, owner) != static_cast<int>(d)) bad_join++;
+				}
+			}
+			for (const auto &[t, value] : _metro_power_lines) {
+				if (LineOwner(value) != owner || !square.Contains(TileIndex{t})) continue;
+				if (CheckPowerLineTile(TileIndex{t}).Failed()) bad_pylon++;
+				for (Axis axis : {Axis::X, Axis::Y}) {
+					if ((value & SpanBit(axis)) != 0 && FindPylon(TileIndex{t}, axis, 1, owner) < 2) bad_span++;
+				}
+			}
+		}
+		RebuildNetworks();
+		clear();
+	}
+	check(fmt::format("price of the test run ({} lines, {} bad)", built, bad_price), bad_price == 0);
+	check(fmt::format("every span ends on a pylon ({} bad)", bad_span), bad_span == 0);
+	check(fmt::format("the pylons of a new line are joined ({} bad)", bad_join), bad_join == 0);
+	check(fmt::format("nothing is left where a line was removed ({} bad)", bad_remove), bad_remove == 0);
+	check(fmt::format("no pylon on a building ({} bad)", bad_pylon), bad_pylon == 0);
+
+	Command<Commands::MetroSetPowerPriority>::Do(exec, old_priority);
+	cur_company.Restore();
+	UpdatePower();
+	IConsolePrint(failed == 0 ? CC_INFO : CC_ERROR, "Power self test: {} passed, {} failed.", passed, failed);
+}
+
 bool ConMetroPower(std::span<std::string_view> argv)
 {
 	if (argv.empty()) {
-		IConsolePrint(CC_HELP, "Metro mod power grid. Usage: metro_power status | networks | build <0-5> <x> <y> | line <x1> <y1> <x2> <y2> | fuel <x> <y> <amount> | fuel all <amount> | stations | trains | priority vents|tracks | testtrain <x> <y>");
+		IConsolePrint(CC_HELP, "Metro mod power grid. Usage: metro_power status | networks | build <0-5> <x> <y> | line <x1> <y1> <x2> <y2> | fuel <x> <y> <amount> | fuel all <amount> | stations | trains | priority vents|tracks | testtrain <x> <y> | selftest");
 		IConsolePrint(CC_HELP, "  build: 0 substation, 1 gas, 2 nuclear, 3 solar, 4 wind, 5 vent shaft; fuel: add fuel to the plant or power station at the tile. Console builds are for tests: no money check.");
 		return true;
 	}
@@ -1601,6 +1891,10 @@ bool ConMetroPower(std::span<std::string_view> argv)
 	CompanyID company = GetConsoleCompany();
 	if (company == CompanyID::Invalid()) {
 		IConsolePrint(CC_ERROR, "No company.");
+		return true;
+	}
+	if (cmd == "selftest") {
+		RunPowerSelfTest();
 		return true;
 	}
 	if (cmd == "window") {

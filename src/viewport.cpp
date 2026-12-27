@@ -2040,9 +2040,12 @@ static void ViewportAddLandscape()
 				/* What is not shown is not drawn at all: shores and rivers cannot be drawn on flat land. */
 				if (_metro_surface_sprites != MetroSurfaceSprites::Dropped) _tile_type_procs[tile_type]->draw_tile_proc(&_cur_ti, { min_visible_height, no_ground_tiles });
 				_metro_view_transparency = metro_transparency;
-				if (_cur_ti.tile != INVALID_TILE && min_visible_height <= 0) {
-					if (!_metro_underground_view) DrawTileSelection(&_cur_ti);
-					DrawTileZoning(&_cur_ti);
+				/* Metro mod: pylons, wires, cars, walkers and lifted selections stand higher than the ground of their tile, so they
+				 * are drawn for the tiles below the drawn area, too, as the buildings are. */
+				if (_cur_ti.tile != INVALID_TILE) {
+					const bool ground_visible = min_visible_height <= 0;
+					if (!_metro_underground_view && (ground_visible || _metro_selection_lift != 0)) DrawTileSelection(&_cur_ti);
+					if (ground_visible) DrawTileZoning(&_cur_ti);
 					if (_metro_underground_view) _metro_surface_sprites = MetroSurfaceSprites::Dropped;
 					MetroCityDrawTile(&_cur_ti);
 					MetroPowerDrawTile(&_cur_ti);

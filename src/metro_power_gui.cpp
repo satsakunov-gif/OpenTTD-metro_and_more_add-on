@@ -9,6 +9,7 @@
 
 #include "stdafx.h"
 #include "metro_power.h"
+#include "settings_type.h"
 #include "metro_power_cmd.h"
 #include "command_func.h"
 #include "company_base.h"
@@ -211,6 +212,10 @@ struct MetroPowerToolbarWindow : Window {
 			int rad = METRO_POWER_SUBSTATION_RADIUS;
 			SetTileSelectBigSize(-rad, -rad, 2 * rad, 2 * rad);
 		}
+		if (building == MetroPowerBuilding::VentShaft) {
+			int rad = METRO_POWER_VENT_RADIUS;
+			SetTileSelectBigSize(-rad, -rad, 2 * rad, 2 * rad);
+		}
 	}
 
 	void OnMouseLoop() override
@@ -230,7 +235,7 @@ struct MetroPowerToolbarWindow : Window {
 		}
 		if (this->selected < WID_MPT_BUILDING_FIRST) return;
 		uint8_t building = static_cast<uint8_t>(this->selected - WID_MPT_BUILDING_FIRST);
-		if (Command<Commands::MetroBuildPowerObject>::Post(STR_METRO_POWER_ERR_CANT_BUILD, tile, building) && !_shift_pressed) {
+		if (Command<Commands::MetroBuildPowerObject>::Post(STR_METRO_POWER_ERR_CANT_BUILD, tile, building) && !_settings_client.gui.persistent_buildingtools) {
 			ResetObjectToPlace();
 		}
 	}
@@ -255,6 +260,11 @@ struct MetroPowerToolbarWindow : Window {
 		this->SetDirty();
 	}
 
+	Point OnInitialPosition([[maybe_unused]] int16_t sm_width, [[maybe_unused]] int16_t sm_height, [[maybe_unused]] int window_number) override
+	{
+		return AlignInitialConstructionToolbar(sm_width); // As the other construction toolbars.
+	}
+
 	void OnHundredthTick() override
 	{
 		this->UpdateDisabled();
@@ -263,7 +273,7 @@ struct MetroPowerToolbarWindow : Window {
 };
 
 static WindowDesc _metro_power_toolbar_desc(__FILE__, __LINE__,
-	WindowPosition::Automatic, "metro_power_toolbar", 0, 0,
+	WindowPosition::Manual, "metro_power_toolbar", 0, 0,
 	WindowClass::MetroPowerToolbar, WindowClass::None,
 	WindowDefaultFlag::Construction,
 	_nested_metro_power_toolbar_widgets
@@ -328,6 +338,21 @@ struct MetroPowerNetworkWindow : Window {
 		return IsMetroPowerObject(o->type) ? o : nullptr;
 	}
 
+	/** Height of the text for a widget of @p width. */
+	uint GetLinesHeight(uint width) const
+	{
+		uint height = 0;
+		for (const std::string &line : this->GetLines()) height += GetStringHeight(line, width);
+		return height;
+	}
+
+	/** The window grows when the network got more plants than there is room for. */
+	void GrowToText()
+	{
+		const Rect r = this->GetWidget<NWidgetBase>(WID_MPN_INFO)->GetCurrentRect().Shrink(WidgetDimensions::scaled.framerect);
+		if (static_cast<int>(this->GetLinesHeight(r.Width())) > r.Height()) this->ReInit();
+	}
+
 	std::vector<std::string> GetLines() const
 	{
 		std::vector<std::string> lines = MetroPowerGetBuildingLines(this->GetTile());
@@ -355,8 +380,7 @@ struct MetroPowerNetworkWindow : Window {
 	void UpdateWidgetSize(WidgetID widget, Dimension &size, const Dimension &padding, [[maybe_unused]] Dimension &fill, [[maybe_unused]] Dimension &resize) override
 	{
 		if (widget != WID_MPN_INFO) return;
-		uint height = 0;
-		for (const std::string &line : this->GetLines()) height += GetStringHeight(line, size.width - padding.width);
+		uint height = this->GetLinesHeight(size.width - padding.width);
 		/* Room for the network growing while the window is open. */
 		size.height = std::max<uint>(size.height, height + 4 * GetCharacterHeight(FontSize::Normal) + padding.height);
 	}
@@ -406,6 +430,7 @@ struct MetroPowerNetworkWindow : Window {
 			this->Close();
 			return;
 		}
+		if (!this->IsShaded()) this->GrowToText();
 		this->SetDirty();
 	}
 

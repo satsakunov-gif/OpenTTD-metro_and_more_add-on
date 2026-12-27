@@ -2434,7 +2434,8 @@ STR_METRO_POWER_INDUSTRY_CONNECTED                              :{GREEN}Подк
 STR_METRO_POWER_INDUSTRY_NOT_CONNECTED                          :{SILVER}Не подключена к электросети: проведите к ней ЛЭП
 STR_METRO_POWER_NEWS_TRAIN_STOPPED                              :{WHITE}{VEHICLE} встал: нет питания на электрифицированных путях
 STR_METRO_POWER_NEWS_BLACKOUT                                   :{BIG_FONT}{BLACK}Блэкаут!{}Электростанции дают меньше, чем нужно; подстанции отключаются
-STR_METRO_POWER_NEWS_BLACKOUT_OVER                              :{WHITE}Блэкаут закончился: все подстанции снова под напряжением
+STR_METRO_POWER_NEWS_BLACKOUT_OVER                              :{BIG_FONT}{BLACK}Блэкаут закончился: все подстанции снова под напряжением
+STR_METRO_POWER_NEWS_LINE_BROKEN                                :{BIG_FONT}{BLACK}На месте столба ЛЭП теперь здание: линия здесь разорвана
 STR_METRO_POWER_ERR_CANT_BUILD                                  :{WHITE}Здесь нельзя построить...
 STR_METRO_POWER_ERR_CANT_BUILD_LINE                             :{WHITE}Здесь нельзя провести ЛЭП...
 STR_METRO_POWER_ERR_CANT_REMOVE_LINE                            :{WHITE}Здесь нельзя убрать ЛЭП...
