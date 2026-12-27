@@ -10,8 +10,8 @@
  *
  * Each series of #_metro_trains is two engines in the scope #METRO_TRAIN_GRFID of the engine ID mapping (as if a
  * NewGRF defined them): local ID 2*i the head, 2*i+1 the car. Their rail types are the metro track types of their
- * layers (#RAILTYPE_METRO_1..3), so a train runs only on its layers and on the shared #RAILTYPE_METRO_X (inclines,
- * crossings of layers). Their data come from the table after every NewGRF load.
+ * layers (#RAILTYPE_METRO_1..3), so a train runs only on its layers, on the shared #RAILTYPE_METRO_X (inclines,
+ * crossings of layers) and, through a transformer, on ordinary and electrified track of the surface. Their data come from the table after every NewGRF load.
  */
 
 #include "stdafx.h"

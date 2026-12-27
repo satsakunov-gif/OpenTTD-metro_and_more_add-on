@@ -1141,6 +1141,18 @@ static void DrawSurfaceStationOutline(TileIndex tile)
 	}
 }
 
+/** The same outline for platforms of the metro on another layer than the one shown. */
+static void DrawOtherLayerStationOutline(TileIndex tile)
+{
+	const StationID station = MetroOverlayStationIndex(tile);
+	if (station == StationID::Invalid() || GetMetroUndergroundTile(tile, _metro_underground_view_layer) != nullptr || !MetroHasSprite(MetroSpriteId::StationOutline)) return;
+	for (DiagDirection dir : EnumRange(DiagDirection::End)) {
+		TileIndex next = TileAddByDiagDir(tile, dir);
+		if (IsValidTile(next) && MetroOverlayStationIndex(next) == station) continue;
+		DrawGroundSpriteAt(MetroSprite(MetroSpriteId::StationOutline, 0, to_underlying(dir)), PAL_NONE, 0, 0, 0);
+	}
+}
+
 static void DrawUndergroundLayers(const TileInfo *ti);
 
 void MetroUndergroundDrawTile(const TileInfo *ti)
@@ -1178,6 +1190,7 @@ void MetroUndergroundDrawTile(const TileInfo *ti)
 	}
 	DrawUndergroundLayers(ti);
 	DrawSurfaceStationOutline(ti->tile);
+	DrawOtherLayerStationOutline(ti->tile);
 }
 
 /** Draw what is built under the ground on the tile: other layers faded first, the chosen one bright on top. */

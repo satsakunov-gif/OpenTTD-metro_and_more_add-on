@@ -825,6 +825,63 @@ def hospital():
     return sc.images()
 
 
+METRO_POST = """
+kkkkkkk
+krrrrrk
+kwrrrwk
+kwwrwwk
+kwrwrwk
+kwrrrwk
+krrrrrk
+kkkkkkk
+...l...
+...l...
+...l...
+...l...
+...l...
+...k..."""
+
+
+def metro_post(im, x, y):
+    """Post with a red M, its foot on pixel (x, y): a storey and a half high."""
+    rows = METRO_POST.strip().split('\n'); col = dict(k='28282c', r='d81818', w='f4f4f4', l='b0b4b8')
+    for j, row in enumerate(rows):
+        for i, ch in enumerate(row):
+            if ch in col: im[y - len(rows) + 1 + j, x - 3 + i] = (*c(col[ch]).astype(int), 255)
+
+
+def metro_pavilion(big):
+    """Metro entrance to the scale of the town: a storey is 6 pixels, a walker 7. Paved square, low pavilion with a row of doors."""
+    sc = tile_scene(48); slab(sc, 'a2a09a', 2.0)
+    x0, y0, x1, y1, h = (2.5, 2, 13, 11.5, 5.6) if big else (3.5, 3.5, 10, 9.5, 3.8)
+    stone, glass, dark = c('d8d5cc'), c('6a78a0'), c('2c2e3a')
+    def wall(l, ax):
+        cc = np.tile(stone, (len(l), 1))
+        if ax == 'z': return cc
+        u = (l[:, 1] - y0) if ax == 'x' else (l[:, 0] - x0); z = l[:, 2]
+        width = (y1 - y0) if ax == 'x' else (x1 - x0); step = width / max(1, round(width / 2.2))
+        opening = (np.abs(u % step - step / 2) < step * .34) & (z < 3.1)
+        cc[opening] = dark if ax == 'x' else glass
+        if ax == 'x': cc[opening & (z > 2.5)] = c('e8c860')                          # Light over the doors.
+        if big: cc[(z > 3.7) & (z < h - .5) & (np.abs(u % step - step / 2) < step * .42)] = glass
+        return cc
+    sc.box(x0, y0, 0, x1, y1, h, wall, c('8c8e90'))
+    sc.box(x0 - .5, y0 - .5, h, x1 + 1.2, y1 + .5, h + .6, c('c03028'), c('9a9c9e'))   # Roof with a canopy over the doors.
+    if big:
+        n, r = 10, (y1 - y0) / 2 - 1; cy = (y0 + y1) / 2
+        arc = [(cy - r * math.cos(math.pi * k / n), h + .6 + 2.4 * math.sin(math.pi * k / n)) for k in range(n + 1)]
+        for k, ((a, za), (b, zb)) in enumerate(zip(arc, arc[1:])):                       # Glass vault, a storey high.
+            sc.poly([(x0 + 1, a, za), (x1 - 1, a, za), (x1 - 1, b, zb), (x0 + 1, b, zb)], lambda l: np.where((l[:, 0] % 2.2 < .35)[:, None], c('d4d8dc'), c('7c90bc')), two=True)
+            sc.poly([(x1 - 1, cy, h + .6), (x1 - 1, a, za), (x1 - 1, b, zb)], c('5c6c98'), nrm=(1, 0, 0), two=True)
+    else:
+        sc.box(4.6, 5, h + .6, 6.4, 6.8, h + 1.2, c('a8aaac'), c('c0c2c4'))
+        tree(sc, 5, 13, .8, 3); tree(sc, 13.4, 2.6, .8, 5)
+        sc.box(8.5, 12.4, 0, 10.6, 13, .6, c('7a5230'), c('9a6a40'))                      # Bench.
+    im = sc.images()[1][0].copy()
+    metro_post(im, 47 if big else 44, 35 if big else 36)
+    return {1: (im, None)}
+
+
 def entrance_sidewalk():
     """Post with a lit letter M, 10 x 28 pixels, drawn by hand."""
     rows = """
@@ -1622,7 +1679,9 @@ def jobs():
     yield 'city/school', school
     yield 'city/hospital', hospital
     yield 'metro/entrance_sidewalk', entrance_sidewalk
-    for n in ('city/stadium', 'city/university', 'metro/entrance', 'metro/entrance_big'): yield n, lambda n=n: picture(n.split('/')[1])
+    for n in ('city/stadium', 'city/university'): yield n, lambda n=n: picture(n.split('/')[1])
+    yield 'metro/entrance', lambda: metro_pavilion(False)
+    yield 'metro/entrance_big', lambda: metro_pavilion(True)
     yield 'city/landmark_tower', tv_tower
     for i, d in enumerate(('NE', 'SE', 'SW', 'NW')): yield f'metro/portal_{i}', lambda d=d: portal(d)
     for i, k in enumerate(BEAMS): yield f'transport/beam_{i}', lambda k=k: beam(k)

@@ -22,12 +22,12 @@ inline bool IsMetroRailType(RailType rt)
 }
 
 /**
- * Whether a depot of rail type @p depot does not sell an engine of @p engine: surface trains may drive into the metro
- * through the transformer, but metro depots sell only metro trains.
+ * Whether a depot of rail type @p depot does not sell an engine of @p engine: trains drive between the surface and the
+ * metro through the transformer both ways, but metro depots sell only metro trains and the others only surface trains.
  */
 inline bool MetroDepotRefusesEngine(RailTypes engine, RailType depot)
 {
-	return IsMetroRailType(depot) && !engine.Any({RAILTYPE_METRO_1, RAILTYPE_METRO_2, RAILTYPE_METRO_3});
+	return IsMetroRailType(depot) != engine.Any({RAILTYPE_METRO_1, RAILTYPE_METRO_2, RAILTYPE_METRO_3});
 }
 
 void MetroSetupTrainEngines();

@@ -490,10 +490,10 @@ static const RailTypeInfo _original_railtypes[] = {
 		SPR_RAIL_SNOW_OFFSET,
 
 		/* Powered railtypes */
-		{RAILTYPE_METRO_1, RAILTYPE_METRO_X},
+		{RAILTYPE_RAIL, RAILTYPE_ELECTRIC, RAILTYPE_METRO_1, RAILTYPE_METRO_X},
 
 		/* Compatible railtypes */
-		{RAILTYPE_METRO_1, RAILTYPE_METRO_X},
+		{RAILTYPE_RAIL, RAILTYPE_ELECTRIC, RAILTYPE_METRO_1, RAILTYPE_METRO_X},
 
 		/* Computed compatible railtypes */
 		{},
@@ -597,10 +597,10 @@ static const RailTypeInfo _original_railtypes[] = {
 		SPR_RAIL_SNOW_OFFSET,
 
 		/* Powered railtypes */
-		{RAILTYPE_METRO_2, RAILTYPE_METRO_X},
+		{RAILTYPE_RAIL, RAILTYPE_ELECTRIC, RAILTYPE_METRO_2, RAILTYPE_METRO_X},
 
 		/* Compatible railtypes */
-		{RAILTYPE_METRO_2, RAILTYPE_METRO_X},
+		{RAILTYPE_RAIL, RAILTYPE_ELECTRIC, RAILTYPE_METRO_2, RAILTYPE_METRO_X},
 
 		/* Computed compatible railtypes */
 		{},
@@ -704,10 +704,10 @@ static const RailTypeInfo _original_railtypes[] = {
 		SPR_RAIL_SNOW_OFFSET,
 
 		/* Powered railtypes */
-		{RAILTYPE_METRO_3, RAILTYPE_METRO_X},
+		{RAILTYPE_RAIL, RAILTYPE_ELECTRIC, RAILTYPE_METRO_3, RAILTYPE_METRO_X},
 
 		/* Compatible railtypes */
-		{RAILTYPE_METRO_3, RAILTYPE_METRO_X},
+		{RAILTYPE_RAIL, RAILTYPE_ELECTRIC, RAILTYPE_METRO_3, RAILTYPE_METRO_X},
 
 		/* Computed compatible railtypes */
 		{},

@@ -65,6 +65,8 @@ struct MetroCar {
 	uint8_t colour;
 	uint16_t tiles;   ///< Tiles driven.
 	uint16_t sub_progress = 0; ///< Speed accumulated towards the next pixel.
+	uint32_t speed = 0;        ///< Speed now, in 1/256 of the road vehicle speed units.
+	uint16_t waited = 0; ///< Pixels of driving spent waiting at the edge of the tile.
 	uint32_t id = 0;  ///< Stable number for the cinema camera.
 };
 
@@ -98,6 +100,9 @@ struct MetroRider {
 static std::vector<MetroRider> _riders;
 static uint32_t _next_actor_id = 0;                                       ///< Numbers of the cars and pedestrians.
 
+static int32_t _car_speed_month = -1;                   ///< Month of #_car_speed.
+static uint _car_speed = METRO_CARS_FALLBACK_SPEED;      ///< Top speed of the cars.
+
 void MetroTrafficReset()
 {
 	_cars.clear();
@@ -108,6 +113,7 @@ void MetroTrafficReset()
 	_town_jam_estimate.clear();
 	_metro_entrances.clear();
 	_riders.clear();
+	_car_speed_month = -1;
 }
 
 static bool CarsEnabled() { return _settings_game.economy.metro_town_cars; }
@@ -334,6 +340,8 @@ static void RebuildCarIndex()
 	for (uint32_t i = 0; i < _cars.size(); i++) _cars_on_tile.emplace(_cars[i].tile.base(), i);
 }
 
+static uint GetCarSpeed();
+
 /** Move a car by one pixel; returns false when it has to disappear. */
 static bool MoveCar(MetroCar &car)
 {
@@ -342,14 +350,22 @@ static bool MoveCar(MetroCar &car)
 		if (car.tile == car.target) return false;
 		DiagDirection dir = ChooseDirection(car.tile, car.dir, car.target);
 		if (dir == DiagDirection::Invalid) return false;
+		if (dir != car.dir) car.speed = std::min<uint32_t>(car.speed, GetCarSpeed() * 256 / 2); // As the buses in a curve.
 		car.dir = dir;
 	}
 	if (car.progress + 1u >= TILE_SIZE) {
 		TileIndex next = TileAddByDiagDir(car.tile, car.dir);
 		if (GetCarRoadBits(next) == ROAD_NONE) return false;
-		/* Wait when the lane ahead is full or another car is in the junction. */
-		if (CountCarsOn(next, car.dir) >= METRO_CARS_TILE_CAPACITY) return true;
-		if (IsJunction(next) && CountCarsOn(next, DiagDirection::Invalid) > 0) return true;
+		/* Wait when the lane ahead is full or a car crosses the junction, but not for ever: cars on neighbouring
+		 * junctions can wait for each other in a circle. */
+		bool wait = CountCarsOn(next, car.dir) >= METRO_CARS_TILE_CAPACITY;
+		if (!wait && IsJunction(next)) wait = CountCarsOn(next, DiagDirection::Invalid) > CountCarsOn(next, car.dir) + CountCarsOn(next, ReverseDiagDir(car.dir));
+		if (wait && car.waited < METRO_CARS_MAX_WAIT + car.id % METRO_CARS_MAX_WAIT) {
+			car.waited++;
+			car.speed = std::min<uint32_t>(car.speed, METRO_CARS_QUEUE_SPEED * 256);
+			return true;
+		}
+		car.waited = 0;
 		car.tile = next;
 		car.progress = 0;
 		if (++car.tiles > METRO_CARS_MAX_TILES) return false;
@@ -359,22 +375,28 @@ static bool MoveCar(MetroCar &car)
 	return true;
 }
 
-/** Speed of the cars in road vehicle speed units (0.5 km/h): the fastest bus available this year, refreshed monthly. */
+/** Top speed of the cars in road vehicle speed units (0.5 km/h): that of the newest bus on sale, refreshed monthly. */
 static uint GetCarSpeed()
 {
-	static int32_t cached_month = -1;
-	static uint cached_speed = METRO_CARS_FALLBACK_SPEED;
 	int32_t month = CalTime::CurYear().base() * 12 + CalTime::CurMonth();
-	if (month == cached_month) return cached_speed;
-	cached_month = month;
-	uint best = 0;
+	if (month == _car_speed_month) return _car_speed;
+	_car_speed_month = month;
+	const Engine *newest = nullptr;
 	for (const Engine *e : Engine::IterateType(VehicleType::Road)) {
 		if (!e->IsEnabled() || !e->flags.Test(EngineFlag::Available)) continue;
 		if (e->info.misc_flags.Test(EngineMiscFlag::RoadIsTram) || !IsCargoInClass(e->GetDefaultCargoType(), CargoClass::Passengers)) continue;
-		best = std::max<uint>(best, e->VehInfo<RoadVehicleInfo>().max_speed);
+		if (newest == nullptr || e->intro_date > newest->intro_date) newest = e;
 	}
-	cached_speed = best != 0 ? best : METRO_CARS_FALLBACK_SPEED;
-	return cached_speed;
+	_car_speed = newest != nullptr ? newest->VehInfo<RoadVehicleInfo>().max_speed : METRO_CARS_FALLBACK_SPEED;
+	return _car_speed;
+}
+
+/** Speed of a car for this tick: it gathers speed like a bus and is held up by the jam in the town as the buses are. */
+static uint UpdateCarSpeed(MetroCar &car, uint top_speed)
+{
+	const uint32_t limit = std::max<uint32_t>(1, top_speed * (100 - std::min<uint>(MetroTrafficGetJamPercent(car.tile), 99)) / 100) * 256;
+	car.speed = std::min(limit, car.speed + std::min(METRO_CARS_MAX_ACCELERATION, METRO_CARS_ACCELERATION / (car.speed / 256 + 1)));
+	return car.speed / 256;
 }
 
 static void TickCars()
@@ -395,7 +417,7 @@ static void TickCars()
 	});
 
 	{
-		/* Cars drive at the speed of the fastest bus of these years: like a road vehicle, a pixel per
+		/* Cars drive like the newest bus of these years: as a road vehicle, a pixel per
 		 * METRO_CARS_ADVANCE_PER_PIXEL of speed units accumulated. */
 		uint speed = GetCarSpeed();
 		std::vector<MetroCar> moved;
@@ -405,7 +427,7 @@ static void TickCars()
 			TileIndex old_tile = car.tile;
 			bool keep = true;
 			bool stepped = false;
-			car.sub_progress += speed * 3 / 4; // As Vehicle::GetAdvanceSpeed.
+			car.sub_progress += UpdateCarSpeed(car, speed) * 3 / 4; // As Vehicle::GetAdvanceSpeed.
 			while (keep && car.sub_progress >= METRO_CARS_ADVANCE_PER_PIXEL) {
 				car.sub_progress -= METRO_CARS_ADVANCE_PER_PIXEL;
 				keep = MoveCar(car);
@@ -798,10 +820,36 @@ void MetroTrafficDrawTile(const TileInfo *ti)
 bool ConMetroTraffic(std::span<std::string_view> argv)
 {
 	if (argv.empty()) {
-		IConsolePrint(CC_HELP, "Metro mod town traffic. Usage: metro_traffic status");
+		IConsolePrint(CC_HELP, "Metro mod town traffic. Usage: metro_traffic status | test");
 		return true;
 	}
 	UpdateTownsInView();
+	if (argv.size() > 1 && argv[1] == "test") {
+		/* For tests: let the cars of the towns on screen drive for a while; how fast they go and whether some stand for ever. */
+		uint64_t sum = 0;
+		uint64_t count = 0;
+		uint fastest = 0;
+		std::unordered_map<uint32_t, std::tuple<TileIndex, uint8_t, uint>> places;
+		uint longest_stop = 0;
+		for (uint tick = 0; tick < 6000; tick++) {
+			TickCars();
+			if (tick < 1000) continue;
+			for (const MetroCar &car : _cars) {
+				sum += car.speed / 256;
+				count++;
+				fastest = std::max<uint>(fastest, car.speed / 256);
+				auto &[tile, progress, since] = places[car.id];
+				if (tile != car.tile || progress != car.progress) {
+					tile = car.tile;
+					progress = car.progress;
+					since = tick;
+				}
+				longest_stop = std::max(longest_stop, tick - since);
+			}
+		}
+		IConsolePrint(CC_INFO, "cars {}, average {} km/h, fastest {} km/h, bus {} km/h, longest stop {} ticks", _cars.size(), count == 0 ? 0 : sum / count / 2, fastest / 2, GetCarSpeed() / 2, longest_stop);
+		return true;
+	}
 	for (uint slice = 0; slice < METRO_JAM_ESTIMATE_TICKS; slice++) UpdateJamEstimates(slice, METRO_JAM_ESTIMATE_TICKS);
 	IConsolePrint(CC_INFO, "cars {} (setting {}, speed {} km/h), pedestrians {} (setting {}), towns on screen {}, metro entrances {}, riders {}", _cars.size(), CarsEnabled() ? "on" : "off", GetCarSpeed() / 2,
 			_pedestrians.size(), PedestriansEnabled() ? "on" : "off", _towns_in_view.size(), _metro_entrances.size(), _riders.size());
