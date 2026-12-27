@@ -321,6 +321,9 @@ void ShowTooltipForTile(Window *w, const TileIndex tile)
 {
 	extern void ShowDepotTooltip(Window *w, const TileIndex tile);
 	extern void ShowIndustryTooltip(Window *w, const TileIndex tile);
+	extern bool MetroShowUndergroundTooltip(Window *w, TileIndex tile);
+
+	if (MetroShowUndergroundTooltip(w, tile)) return; // Metro mod: the rock of the layer.
 
 	switch (GetTileType(tile)) {
 		case TileType::Road:

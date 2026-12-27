@@ -60,7 +60,17 @@ city,park,single,building,64,48,Парк (ванильный парк 1×1)
 metro,portal,numbered4,building,64,48,Портал метро: въезд NE SE SW NW
 transport,beam,numbered10,deck,64,64,Балка эстакады: x y n s w e и подъёмы NE SE SW NW
 transport,pillar,numbered2,deck,64,64,Опора эстакады: ярус и оголовок
-metro,deco,numbered6,ground,64,32,Находки в грунте: скелет аммонит трубы кристаллы корни озеро
+metro,deco,numbered10,ground,64,32,Находки в грунте: скелет аммонит трубы кристаллы корни озеро грибы сундук вагонетка руины
+metro,rock_sand,numbered19,slope,64,48,Порода в подземке (sand), 19 наклонов
+metro,rock_coal,numbered19,slope,64,48,Порода в подземке (coal), 19 наклонов
+metro,rock_water,numbered19,slope,64,48,Порода в подземке (water), 19 наклонов
+metro,rock_iron,numbered19,slope,64,48,Порода в подземке (iron), 19 наклонов
+metro,rock_copper,numbered19,slope,64,48,Порода в подземке (copper), 19 наклонов
+metro,rock_granite,numbered19,slope,64,48,Порода в подземке (granite), 19 наклонов
+metro,rock_gold,numbered19,slope,64,48,Порода в подземке (gold), 19 наклонов
+metro,rock_diamonds,numbered19,slope,64,48,Порода в подземке (diamonds), 19 наклонов
+metro,rock_magma,numbered19,slope,64,48,Порода в подземке (magma), 19 наклонов
+metro,tunnel,numbered4,slope,64,48,Стенки тоннеля вдоль X и Y, без лампы и с лампой
 city,landmark_museum,single,building,64,64,Достопримечательность: музей
 city,landmark_tower,single,building,64,128,Достопримечательность: телебашня
 city,landmark_park,single,building,64,48,Достопримечательность: парк

@@ -2522,7 +2522,17 @@ STR_METRO_LEVEL_UNDERGROUND                                     :−{NUM}: ме�
 STR_METRO_LEVEL_UNDERGROUND_CLOSED                              :−{NUM}: метро, {STRING} — откроется в {NUM}
 STR_METRO_UNDERGROUND_TOOLBAR_CAPTION                           :{WHITE}Метро
 STR_METRO_UNDERGROUND_TOOLBAR_LIST_TOOLTIP                      :{BLACK}Щёлкните по виду или слою, чтобы сменить их, выберите инструмент и щёлкните по карте. В подземке выбранный слой яркий, остальные блёклые
-STR_METRO_UNDERGROUND_TOOLBAR_HINT                              :{BLACK}Слой −1 (с 1960): только под пустой землёй, дорогами и маленькими домами. Слой −2: под любыми зданиями, но не под водой. Слой −3: везде, и под реками. Слои пересекаются свободно; на одном слое пути сходятся на тайле стрелкой; наклон (2–3 тайла) ведёт на слой глубже. Ctrl+U — поверхность / подземка, Ctrl+Shift+U — следующий слой. Вход: павильон на 1 тайл на свободной земле.
+STR_METRO_UNDERGROUND_TOOLBAR_HINT                              :{BLACK}Слой −1 (с 1960): только под пустой землёй, дорогами и маленькими домами. Слой −2: под любыми зданиями, но не под водой. Слой −3: везде, и под реками. Слои пересекаются свободно; на одном слое пути сходятся на тайле стрелкой; наклон (2–3 тайла) ведёт на слой глубже. Ctrl+U — поверхность / подземка, Ctrl+Shift+U — следующий слой. Вход: павильон на 1 тайл на свободной земле. Через залежи угля, руды, гранита, золота и прочего копать в 1,5–5 раз дороже: наведите курсор, чтобы увидеть цену.
+STR_METRO_ROCK_SAND                                             :Песок
+STR_METRO_ROCK_COAL                                             :Уголь
+STR_METRO_ROCK_WATER                                            :Грунтовые воды
+STR_METRO_ROCK_IRON                                             :Железная руда
+STR_METRO_ROCK_COPPER                                           :Медная руда
+STR_METRO_ROCK_GRANITE                                          :Гранит
+STR_METRO_ROCK_GOLD                                             :Золото
+STR_METRO_ROCK_DIAMONDS                                         :Алмазы
+STR_METRO_ROCK_MAGMA                                            :Магма
+STR_METRO_ROCK_TOOLTIP                                          :{BLACK}{STRING}: копать стоит {NUM}% от обычного ({CURRENCY_LONG} за кусок пути)
 STR_METRO_UNDERGROUND_ROW_LAYER                                 :Слой: {STRING} (щёлкните, чтобы сменить)
 STR_METRO_UNDERGROUND_ROW_LAYER_CLOSED                          :Слой: {STRING} — откроется в {NUM} (щёлкните, чтобы сменить)
 STR_METRO_UNDERGROUND_ROW_LINE                                  :Путь, протянуть в любую сторону ({CURRENCY_LONG} за кусок)

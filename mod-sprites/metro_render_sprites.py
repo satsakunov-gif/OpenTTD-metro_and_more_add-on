@@ -32,7 +32,8 @@ class Scene:
         w, h = int(round((right - left) * self.k)), int(round((bottom - top) * self.k))
         self.rgb = np.zeros((h, w, 3)); self.a = np.zeros((h, w), bool)
         self.z = np.full((h, w), -1e9); self.id = np.zeros((h, w), int); self.mask = np.zeros((h, w), bool)
-        self.n = 0
+        self.n = 0; self.town = False                        # town: drawn in the manner of the houses, see town_style().
+        self.face = np.zeros((h, w), np.uint8)               # 1 top, 2 wall towards x, 3 wall towards y, 4 slanted or round.
 
     def poly(self, pts, paint, loc=None, nrm=None, two=False, ident=None, light=True, mask=None, bias=0.0):
         """Convex polygon. loc: local coordinates per vertex for paint(l) -> colour array; paint may be a colour."""
@@ -87,6 +88,7 @@ class Scene:
             sy, sx = sy[keep] + y0, sx[keep] + x0
             self.rgb[sy, sx] = col[keep]; self.a[sy, sx] = True
             self.z[sy, sx] = dep[ok][keep]; self.id[sy, sx] = ident; self.mask[sy, sx] = m[keep]
+            self.face[sy, sx] = 1 if n[2] > .95 else 2 if n[0] > .95 else 3 if n[1] > .95 else 4
 
     # --- solids ---
     def box(self, x0, y0, z0, x1, y1, z1, paint, top=None, light=True):
@@ -133,6 +135,11 @@ class Scene:
         self.poly([q + k for k in C], paint, nrm=d, ident=me, light=light)
         self.poly([p + k for k in C], paint, nrm=-d, ident=me, light=light)
 
+    def major(self, a, f):
+        """The value in the middle of every f x f block."""
+        h, w = a.shape[0] // f, a.shape[1] // f
+        return a[f // 2:h * f:f, f // 2:w * f:f][:h, :w]
+
     # --- output ---
     def images(self, outline=True, edges=True, crop=None, ground=False):
         """RGBA images for 4x, 2x, 1x and masks."""
@@ -163,7 +170,8 @@ class Scene:
                 inner = pad[:-2, 1:-1] & pad[2:, 1:-1] & pad[1:-1, :-2] & pad[1:-1, 2:]
                 T = (self.id[:h * f, :w * f] == TILE).reshape(h, f, w, f).mean((1, 3)) > .5 * np.maximum(cov, .01)
                 rim = s & ~inner & ~T
-                C[rim] *= {4: .38, 2: .50, 1: .66}[zoom]
+                C[rim] *= {4: .38, 2: .50, 1: .82 if self.town else .66}[zoom]
+            if self.town and zoom == 1: C = town_style(C, s, self.major(self.face, f), self.major(self.id, f))
             C = np.clip(np.round(C / 6) * 6, 0, 255)
             img = np.zeros((h, w, 4), np.uint8)
             img[..., :3] = C; img[..., 3] = s * 255
@@ -477,7 +485,61 @@ def car(name, dirname):
 
 # ------------------------------------------------------------------------------------------------- buildings
 def tile_scene(height):
-    return Scene(-32, 31 - height, 32, 31)
+    sc = Scene(-32, 31 - height, 32, 31); sc.town = True
+    return sc
+
+
+GRAIN = np.random.RandomState(11).rand(256, 256)               # The same grain in every frame of an animation.
+TGLASS, TGLASS2 = c('3a3c62'), c('66668e')                     # Windows of houses: blue violet.
+
+
+def grain(shape, amp):
+    """Speckles anchored to the bottom of the picture."""
+    h, w = shape
+    g = GRAIN[(np.arange(h)[:, None] - h) % 256, np.arange(w)[None] % 256]
+    return 1 + (np.digitize(g, (.14, .42, .80)) - 1.6) * amp
+
+
+def town_style(C, s, face, ident):
+    """The manner of OpenGFX2: grainy stone and gravel, light upper edges, light corners of the walls."""
+    C = C.copy(); lum = C.mean(-1); sat = C.max(-1) - C.min(-1)
+    grey = sat < 34
+    top = s & (face == 1); wall = s & ((face == 2) | (face == 3))
+    stone = top & (ident == TILE)
+    C[stone] *= .86
+    amp = np.where(top & grey, .13, np.where(top, .09, np.where(wall, .045, .03)))
+    C *= (1 + (grain(s.shape, 1.) - 1) * amp)[..., None]
+    # Upper edge of a building: the roof pixels just above a wall.
+    below = np.zeros_like(s); below[:-1] = wall[1:] & (ident[1:] != TILE)
+    edge = top & (ident != TILE) & below & (lum > 60)
+    C[edge] = np.minimum(C[edge] * (190 / np.maximum(C[edge].max(-1, keepdims=True), 60)), 235)
+    # The corner between the two visible walls.
+    corner = np.zeros_like(s); corner[:, :-1] = (face[:, :-1] == 2) & (face[:, 1:] == 3)
+    corner &= s & (lum > 90); C[corner] = np.minimum(C[corner] * 1.22 + 8, 245)
+    return np.clip(C, 0, 255)
+
+
+def picture(name):
+    """A picture of the user (raw/pictures_1x), its colours and surfaces brought to the houses around it."""
+    im = np.array(Image.open(os.path.join(HERE, 'raw', 'pictures_1x', name + '.png')).convert('RGBA')); s = im[..., 3] > 0
+    C = im[..., :3].astype(float); R, G, B = C[..., 0], C[..., 1], C[..., 2]; lum = C.mean(-1); sat = C.max(-1) - C.min(-1)
+    amp = np.full(s.shape, .05)
+    glass = s & (B > R + 18) & (G > R + 4); C[glass] = np.stack([lum[glass] * .82, lum[glass] * .82, np.minimum(lum[glass] * 1.22 + 10, 235)], -1)
+    if name == 'stadium':
+        lawn = s & (G > R + 25) & (G > B + 40)
+        ys, xs = np.nonzero(lawn); cx, cy = (xs.min() + xs.max() + 1) / 2, (ys.min() + ys.max() + 1) / 2
+        X, Y = np.meshgrid(np.arange(s.shape[1]) + .5 - cx, np.arange(s.shape[0]) + .5 - cy); u, v = X / 2 + Y, Y - X / 2      # Along the sides of the pitch.
+        m = np.abs(u[lawn]).max()
+        C[lawn] = np.where(((u / m * 4).astype(int) % 2 == 0)[..., None], c('4c8a1c'), c('3f7616'))[lawn]
+        e = .8; A, D = m * .82, m * .82
+        lines = ((np.abs(np.abs(u) - A) < e) & (np.abs(v) < D + e)) | ((np.abs(np.abs(v) - D) < e) & (np.abs(u) < A + e)) | ((np.abs(u) < e) & (np.abs(v) < D)) | (np.abs(np.hypot(X / 2, Y) - m * .2) < .5)
+        C[lawn & lines] = c('e4ecdc'); amp[lawn] = .10
+        roof = s & (R > 190) & (R > B + 25) & (G > B); C[roof] = c('868a88') * (lum[roof] / 220)[:, None]; amp[roof] = .13
+    else:
+        grey = s & (sat < 30) & (lum > 95); C[grey] *= .92; amp[grey] = .10
+    C *= (1 + (grain(s.shape, 1.) - 1) * amp)[..., None]
+    im[..., :3] = np.clip(C, 0, 255); im[~s] = 0
+    return {1: (im, None)}
 
 
 def noise(shape_seed, l, size, amp):
@@ -513,7 +575,7 @@ def fence(sc, sides='xyXY', h=1.6, col='8b9096', a=.4, b=15.6):
     if 'Y' in sides: seg(p(a, b), p(b, b))
 
 
-def windows(col, nx, z0, z1, rows=1, frame=None, wide=.62, tall=.6, lit=GLASS):
+def windows(col, nx, z0, z1, rows=1, frame=None, wide=.62, tall=.6, lit=TGLASS):
     col = c(col)
     def p(l, ax):
         cc = np.tile(col, (len(l), 1))
@@ -557,7 +619,7 @@ def substation():
             insulator(sc, x, y, 6.2, 1.3)
     for x in (5, 8, 11): sc.beam((x, 3.6, 6.2), (x, 9.6, 6.2), .1, c('303338'))
     transformer(sc, 3.2, 5.2); transformer(sc, 9.2, 5.2)
-    sc.box(2, 11.8, 0, 7.5, 14.4, 3, windows('c9c2ae', 1.8, 1.1, 2.5, 1, wide=.5), c('77808a'))
+    sc.box(2, 11.8, 0, 7.5, 14.4, 3, windows('c9c2ae', 1.8, 1.1, 2.5, 1, wide=.5), c('6c6f70'))
     for x in (10, 12.6): sc.box(x, 12, 0, x + 1.6, 13.6, 2.1, c('b9c0c4'), c('d5dadd'))
     fence(sc, 'XY')
     return sc.images()
@@ -575,10 +637,10 @@ def stack(sc, x, y, r, h, col='c9c5bd', bands=True):
 def gas_plant(part):
     sc = tile_scene(80); slab(sc, '93938f', 4.0)
     if part == 0:
-        sc.box(1.5, 1.5, 0, 15.5, 15.5, 9, windows('b9c3cb', 2, 4.6, 8, 1, wide=.7, tall=.8), c('8b959d'))
+        sc.box(1.5, 1.5, 0, 15.5, 15.5, 9, windows('b9c3cb', 2, 4.6, 8, 1, wide=.7, tall=.8), c('74777a'))
         for x in (3.5, 8, 12.5): sc.box(x - 1.2, 4, 9, x + 1.2, 12, 10, c('a6b0b8'), c('c3ccd2'))
     elif part == 1:
-        sc.box(0.5, 1.5, 0, 13, 9, 7, windows('b9c3cb', 2, 3.6, 6.2, 1, wide=.7, tall=.8), c('8b959d'))
+        sc.box(0.5, 1.5, 0, 13, 9, 7, windows('b9c3cb', 2, 3.6, 6.2, 1, wide=.7, tall=.8), c('74777a'))
         stack(sc, 4.5, 12.3, 1.35, 19); stack(sc, 10.5, 12.3, 1.35, 19)
     elif part == 2:
         for x, y in ((4.3, 4.3), (11.7, 4.3), (4.3, 11.7), (11.7, 11.7)):
@@ -589,7 +651,7 @@ def gas_plant(part):
         for y, col in ((3, 'd9a52a'), (6, '7e8a92'), (9, 'd9a52a')):
             sc.beam((0, y, 1.6), (13, y, 1.6), .8, c(col))
             for x in (2, 7, 12): sc.beam((x, y, 0), (x, y, 1.5), .35, c('6b7278'))
-        sc.box(2, 11, 0, 9, 14.6, 3.6, windows('cdb58c', 1.75, 1.3, 3, 1, wide=.55), c('80878d'))
+        sc.box(2, 11, 0, 9, 14.6, 3.6, windows('cdb58c', 1.75, 1.3, 3, 1, wide=.55), c('6c6f70'))
         fence(sc, 'XY')
     return sc.images()
 
@@ -608,9 +670,9 @@ def nuclear_plant(part):
             cc = np.tile(c('dfe1df'), (len(l), 1)); cc[(np.abs(l[:, 2] - 6.4) < .3)] = c('c8322a'); cc[(np.abs(l[:, 0] / .42 % 1 - .5) > .46) & (l[:, 2] < 6)] *= .9; return cc
         sc.lathe(8, 7.5, [(5.6, 0), (5.6, 7)] + [(5.6 * math.cos(q), 7 + 5 * math.sin(q)) for q in np.linspace(.1, math.pi / 2, 9)], p, 44)
     else:
-        sc.box(1, 1.5, 0, 14, 9.5, 6.5, windows('c4cbd0', 2.2, 2.6, 5.8, 1, wide=.65, tall=.75), c('8f989f'))
+        sc.box(1, 1.5, 0, 14, 9.5, 6.5, windows('c4cbd0', 2.2, 2.6, 5.8, 1, wide=.65, tall=.75), c('74777a'))
         sc.box(4, 4, 6.5, 11, 7, 7.6, c('a9b2b8'), c('c6cdd2'))
-        sc.box(2, 11, 0, 8.5, 14.6, 3.6, windows('b98d6a', 1.6, 1.3, 3, 1, wide=.55), c('80878d'))
+        sc.box(2, 11, 0, 8.5, 14.6, 3.6, windows('b98d6a', 1.6, 1.3, 3, 1, wide=.55), c('6c6f70'))
         stack(sc, 12.2, 12.4, .7, 15); fence(sc, 'XY')
     return sc.images()
 
@@ -713,10 +775,10 @@ def tv_tower():
     """TV tower: concrete cone, glazed restaurant, striped antenna."""
     sc = tile_scene(128); con = c('cfd0cc')
     grass(sc); slab(sc, 'b4b3ad', 2.0, 3, 3, 13, 13, .03)
-    sc.lathe(8, 8, [(4.2, .05), (3.9, 2.4)], lambda l: np.where(((l[:, 2] > .7) & (l[:, 2] < 1.9))[:, None], GLASS2, c('e4e4e0')), 40, cap=c('a9aca9'))
+    sc.lathe(8, 8, [(4.2, .05), (3.9, 2.4)], lambda l: np.where(((l[:, 2] > .7) & (l[:, 2] < 1.9))[:, None], TGLASS2, c('e4e4e0')), 40, cap=c('a9aca9'))
     sc.lathe(8, 8, [(2.5, 2.4), (1.75, 6), (1.3, 12), (1.05, 22)], con, 36)
     def deck(l):
-        z = l[:, 2]; cc = np.tile(c('eceeee'), (len(l), 1)); cc[(z > 23.3) & (z < 24.3)] = GLASS; cc[(z > 25.0) & (z < 26.0)] = c('5f8fb0'); cc[(z > 26.3) & (z < 26.7)] = c('c8302c'); return cc
+        z = l[:, 2]; cc = np.tile(c('eceeee'), (len(l), 1)); cc[(z > 23.3) & (z < 24.3)] = TGLASS; cc[(z > 25.0) & (z < 26.0)] = TGLASS2; cc[(z > 26.3) & (z < 26.7)] = c('c8302c'); return cc
     sc.lathe(8, 8, [(1.05, 21.6), (2.7, 23.1), (3.0, 24.6), (2.7, 26.8), (1.4, 27.6)], deck, 40, cap=c('b9bcbc'))
     sc.lathe(8, 8, [(.95, 27.6), (.8, 31)], con, 24, cap=con)
     sc.lathe(8, 8, [(.5, 31), (.42, 35), (.25, 38.5), (.08, 44)], lambda l: np.where((((l[:, 2] - 31) / 1.7).astype(int) % 2 == 0)[:, None], c('d2332d'), c('f4f4f2')), 14)
@@ -725,9 +787,9 @@ def tv_tower():
 
 def school():
     """Brick school: a gabled hall with a clock turret, a wing, a yard with a flag."""
-    sc = tile_scene(64); br, roof = c('b4533a'), c('5a5f6a')
+    sc = tile_scene(64); br, roof = c('a8503a'), c('55585e')
     slab(sc, 'b0aca2', 4.0, 1, 1, 15, 15, .02)
-    w = lambda nx, z0, z1, rows=1: windows('b4533a', nx, z0, z1, rows)
+    w = lambda nx, z0, z1, rows=1: windows('a8503a', nx, z0, z1, rows)
     sc.box(2, 2, 0, 14, 7.6, 7, w(2.0, 1.0, 6.4, 2))
     sc.box(2, 7.6, 0, 7.4, 13.4, 5.2, w(1.8, 1.4, 4.2))
     # Gable roofs.
@@ -751,8 +813,8 @@ def hospital():
     """White hospital: a tall ward block and a lower one with the ambulance entrance, red crosses."""
     sc = tile_scene(80); wh, red = c('eef1f2'), c('d8231f')
     slab(sc, 'a9adb0', 4.0)
-    sc.box(1.6, 1.6, 0, 9.4, 14.2, 15.5, windows('eef1f2', 2.1, 1.4, 14.2, 5), c('c3c9cd'))
-    sc.box(9.4, 1.6, 0, 14.4, 14.2, 6.2, windows('eef1f2', 2.1, 1.4, 5.4, 2), c('b6bcc1'))
+    sc.box(1.6, 1.6, 0, 9.4, 14.2, 15.5, windows('eef1f2', 2.1, 1.4, 14.2, 5), c('7c7f80'))
+    sc.box(9.4, 1.6, 0, 14.4, 14.2, 6.2, windows('eef1f2', 2.1, 1.4, 5.4, 2), c('7c7f80'))
     sc.box(1.6, 1.6, 15.5, 9.4, 2.0, 16.2, wh); sc.box(1.6, 1.6, 15.5, 2.0, 14.2, 16.2, wh)
     sc.box(3.4, 4, 15.5, 6.8, 7.2, 17.6, c('d5dadd'), c('aeb5ba'))
     # Cross on the roof edge, on both visible fronts.
@@ -809,7 +871,7 @@ def portal(D):
     for y in (-1.1, 1.1): vb(sc, P, -8, 8, y - .13, y + .13, .1, .3, c('b9bec4'))
     con = c('b4b1a7')
     for y0, y1 in ((-4.6, -3.2), (3.2, 4.6)): vb(sc, P, -8, 3.4, y0, y1, 0, 5.2, con)
-    vb(sc, P, -8, 3.0, -4.6, 4.6, 5.0, 5.8, c('8fae5a'))
+    vb(sc, P, -8, 3.0, -4.6, 4.6, 5.0, 5.8, c('4b7a1c'))
     vb(sc, P, 3.0, 3.8, -5, 5, 4.6, 6.6, c('c6c3b9'))
     vb(sc, P, -7.9, -2.5, -3.2, 3.2, .3, 5, c('131417'))
     # Red M over the mouth.
@@ -863,13 +925,13 @@ SLOPES = list(range(15)) + [29, 23, 27, 30]     # In the order of the game's slo
 
 
 def ground(layer, slope):
-    sc = Scene(-32, -16, 32, 32)
-    z = {b: (8 * UZ if slope & b else 0) for b in (1, 2, 4, 8)}
-    if slope & 16: z[{23: 2, 27: 1, 29: 8, 30: 4}[slope]] *= 2    # Steep: the corner opposite to the low one.
-    N, W, S, E = (0, 0, z[8]), (16, 0, z[1]), (16, 16, z[2]), (0, 16, z[4])
-    base = [c('7d5638'), c('66615c'), c('4b4e5a')][layer - 1]
+    return sloped(slope, ground_paint(layer))
+
+
+def ground_paint(layer):
+    base = [c('6a472d'), c('534e4a'), c('393b48')][layer - 1]
     def p(l):
-        cc = base * (noise(layer, l, .5, .20) * noise(layer + 7, l, 2, .12))[:, None]
+        cc = base * (noise(layer, l, .5, .34) * noise(layer + 7, l, 2, .16))[:, None]
         rng = np.random.RandomState(layer * 11)
         for _ in range((26, 20, 26)[layer - 1]):
             x, y, r = rng.uniform(.8, 15.2), rng.uniform(.8, 15.2), rng.uniform(.18, .55)
@@ -881,17 +943,86 @@ def ground(layer, slope):
         if layer == 3:
             q = noise(31, l, .25, 2.0) > 1.965; cc[q] = c('9fb0d8')
         return cc
+    return p
+
+
+def sloped(slope, p, outline=True):
+    """A ground tile of the slope painted by p(x, y); holes where p gives NaN."""
+    sc = Scene(-32, -16, 32, 32)
+    z = {b: (8 * UZ if slope & b else 0) for b in (1, 2, 4, 8)}
+    if slope & 16: z[{23: 2, 27: 1, 29: 8, 30: 4}[slope]] *= 2    # Steep: the corner opposite to the low one.
+    N, W, S, E = (0, 0, z[8]), (16, 0, z[1]), (16, 16, z[2]), (0, 16, z[4])
     # Split along the diagonal that keeps the tile convex like the game's sprites.
     lp = lambda a: (a[0], a[1], 0)
     tri = [(N, W, S), (N, S, E)] if z[8] + z[2] >= z[1] + z[4] else [(N, W, E), (W, S, E)]
     for t in tri: sc.poly(t, p, loc=[lp(a) for a in t], nrm=(0, 0, 1), ident=1)
     ims = sc.images(outline=False, edges=False, ground=True)
+    if not outline: return ims
     # One pixel more on every side: neighbours overlap instead of leaving seams.
     im = ims[1][0]; h, w = im.shape[:2]; out = im.copy()
     for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0)):
         q = np.zeros_like(im); q[max(0, dy):h + min(0, dy), max(0, dx):w + min(0, dx)] = im[max(0, -dy):h - max(0, dy), max(0, -dx):w - max(0, dx)]
         e = (out[..., 3] == 0) & (q[..., 3] > 0); out[e] = q[e]
     return {k: (out, None) for k in ims}
+
+
+def cells(seed, n, l):
+    """Distance to the nearest and to the second of n random points, and the number of the nearest; joins across tiles."""
+    rng = np.random.RandomState(seed); P = rng.uniform(0, 16, (n, 2))
+    P9 = np.concatenate([P + [a * 16, b * 16] for a in (-1, 0, 1) for b in (-1, 0, 1)]); I = np.tile(np.arange(n), 9)
+    d = np.hypot(l[:, None, 0] - P9[None, :, 0], l[:, None, 1] - P9[None, :, 1]); o = np.argpartition(d, 1, axis=1)[:, :2]
+    a, b = np.take_along_axis(d, o, 1).T; first = a <= b
+    k = np.where(first, o[:, 0], o[:, 1]); near = np.minimum(a, b); lo = P9[k]
+    return near, np.maximum(a, b), I[k], (l[:, 0] - lo[:, 0]) - (l[:, 1] - lo[:, 1])
+
+
+ROCKS = ['sand', 'coal', 'water', 'iron', 'copper', 'granite', 'gold', 'diamonds', 'magma']
+
+
+def rock_paint(kind):
+    """Deposits lie over the earth of any layer: holes show it."""
+    def p(l):
+        k = ROCKS.index(kind); near, far, who, side = cells(k + 40, {'granite': 9, 'magma': 9, 'water': 5}.get(kind, 16), l)
+        g = noise(k, l, .5, .3); hole = np.full((len(l), 3), np.nan); pick = lambda *cs: np.array([c(x) for x in cs])[who % len(cs)]
+        if kind == 'sand':
+            cc = c('94733f') * noise(k, l, .5, .16)[:, None]; q = np.abs((l[:, 0] + .8 * np.sin(l[:, 1] * .785)) % 4 - 2) < .28; cc[q] *= .82
+            return cc
+        if kind == 'granite':
+            cc = pick('7d7b80', '96949a', '6b6a72', '88807e') * g[:, None]; cc[side < -1.2] *= 1.18; cc[far - near < .45] = c('2c2b31'); return cc
+        if kind == 'magma':
+            cc = c('2b1a18') * g[:, None]; e = far - near; cc[e < 1.5] = c('a02a10'); cc[e < 1.0] = c('ee6a14'); cc[e < .45] = c('ffd84a'); return cc
+        if kind == 'water':
+            cc = c('1c3a5c') * noise(3, l, 1, .16)[:, None]
+            u, v = l[:, 0] + l[:, 1], l[:, 0] - l[:, 1]; w = (u + .7 * np.sin(v * np.pi / 4)) % 4; far = np.sin(v * np.pi / 8 + np.floor(u / 4) % 2 * np.pi)
+            cc[(w < 1.0) & (far > -.2)] = c('28507c'); cc[(w < .7) & (far > .45)] = c('5a90bc'); return cc
+        size = {'coal': 1.55, 'iron': 1.4, 'copper': 1.35, 'gold': 1.45, 'diamonds': 1.35}[kind] * (.75 + .5 * ((who * 7) % 5) / 4)
+        body, light, dark = {'coal': ('26262c', '5c5c68', '0e0e12'), 'iron': ('8e4428', 'c87c50', '54240f'), 'copper': ('2f8468', '6cc4a0', 'a85a28'),
+                             'gold': ('5a5248', '857a68', '332d26'), 'diamonds': ('3a4660', '5f7090', '20283a')}[kind]
+        cc = c(body) * g[:, None]; cc[side < -.55] = c(light); cc[side > .8] = c(dark)
+        if kind == 'gold': cc[noise(77, l, .5, 2.0) > 1.38] = c('f0c028'); cc[noise(78, l, .5, 2.0) > 1.86] = c('fff0a0')
+        if kind == 'diamonds': cc[noise(79, l, .6, 2.0) > 1.5] = c('8fe0f4'); cc[noise(80, l, .5, 2.0) > 1.8] = c('f4ffff')
+        return np.where((near > size)[:, None], hole, cc)
+    return p
+
+
+def rock(kind, slope):
+    return sloped(slope, rock_paint(kind), kind in ('sand', 'granite', 'magma', 'water'))
+
+
+def tunnel(i):
+    """Concrete walls along both sides of the track; i & 1: along y; i & 2: with a lamp, whose light falls on the walls."""
+    sc = Scene(-32, -16, 32, 32); y = i & 1; lamp = i & 2
+    P = (lambda s_, r_, z: (r_, s_, z)) if y else (lambda s_, r_, z: (s_, r_, z))
+    def paint(l):
+        s_ = l[:, 1 if y else 0]; cc = c('8a8780') * noise(6, l, .5, .16)[:, None]; cc[(s_ % 4) < .3] *= .7
+        if lamp: k = np.clip(1 - np.abs(s_ - 8) / 6, 0, 1)[:, None]; cc = cc * (1 - .75 * k) + np.minimum(cc * [1.7, 1.45, .9], 255) * .75 * k
+        return cc
+    for a, b in ((.1, 1.7), (14.3, 15.9)):
+        q = [P(0, a, 1.1), P(16, a, 1.1), P(16, b, 1.1), P(0, b, 1.1)]; sc.poly(q, paint, nrm=(0, 0, 1))
+        q = [P(0, b, 0), P(16, b, 0), P(16, b, 1.1), P(0, b, 1.1)]; sc.poly(q, lambda l: paint(l) * .8, nrm=P(0, 1, 0))
+    if lamp:
+        q = P(8, .9, 0); sc.beam((q[0], q[1], 1.1), (q[0], q[1], 4.2), .5, c('4a4c50')); sc.lathe(q[0], q[1], [(.5, 4.0), (.9, 4.6), (.5, 5.4)], c('fff2a8'), 12, cap=c('fffbe0'))
+    return sc.images(outline=False)
 
 
 def deco(kind):
@@ -925,6 +1056,30 @@ def deco(kind):
             for i in range(6):
                 nx, ny = x + 1.0 * math.cos(q), y + 1.0 * math.sin(q); bar((x, y), (nx, ny), .62 - i * .08, c('5b3f26')); x, y = nx, ny; q += rng.uniform(-.6, .6)
         for a in range(8): bar((3 + a * .4, 12.5 + .5 * math.sin(a * 1.2)), (3.4 + a * .4, 12.5 + .5 * math.sin((a + 1) * 1.2)), .4, c('d98a86'))
+    elif kind == 6:      # glowing mushrooms
+        rng = np.random.RandomState(5)
+        for _ in range(11):
+            x, y, h = rng.uniform(4.5, 11.5), rng.uniform(4.5, 11.5), rng.uniform(1.0, 2.8); w = .5 + h * .28
+            sc.lathe(x, y, [(.26, 0), (.2, h)], c('d8e4d0'), 8); sc.lathe(x, y, [(w, h), (w * .75, h + .45), (.05, h + .8)], c(rng.choice(['3fd8c0', '58b8f0', '9a7cf0'])), 12)
+    elif kind == 7:      # chest with coins
+        sc.box(5.5, 6, 0, 10.5, 9.6, 2.2, c('7a4a22'), c('5a3416')); sc.box(5.5, 5.6, 2.2, 10.5, 6.6, 3.8, c('8a5628'), c('9c6632'))
+        for x in (6.2, 9.2): sc.box(x, 5.98, 0, x + .6, 9.7, 2.3, c('d8b040'))
+        rng = np.random.RandomState(2)
+        for _ in range(16): x, y = rng.uniform(5.9, 10.1), rng.uniform(6.6, 9.3); sc.box(x, y, 2.2, x + .5, y + .5, 2.6, c('f4cc38'))
+        for _ in range(9): x, y = rng.uniform(4, 12.5), rng.uniform(9.8, 12.4); sc.box(x, y, 0, x + .55, y + .55, .22, c('f4cc38'))
+    elif kind == 8:      # old mine cart on a piece of track
+        for x in np.arange(2, 14.5, 1.8): sc.box(x, 5.6, 0, x + .7, 10.4, .15, c('5f4630'))
+        for y in (6.6, 9.4): sc.beam((1.5, y, .35), (14.5, y, .35), .3, c('8c6a50'))
+        for x in (6, 10):
+            for y in (6.6, 9.6): sc.box(x - .5, y, .3, x + .5, y + .3, 1.2, c('303236'))
+        sc.box(4.8, 6, 1.1, 11.2, 10, 3.6, c('7c5644'), c('2a2624'))
+        rng = np.random.RandomState(4)
+        for _ in range(16): x, y = rng.uniform(5.2, 10.3), rng.uniform(6.3, 9.2); sc.box(x, y, 3.4, x + .8, y + .8, 4.2 + rng.uniform(0, .7), c(rng.choice(['2a2a30', '45454e', '1c1c20'])))
+    elif kind == 9:      # ruins: broken columns
+        st = c('b8ae98'); sc.box(3, 3, 0, 13, 13, .4, st * .8, st * .85)
+        for x, y, h in ((4.5, 4.5, 6), (8, 4.5, 3.2), (11.5, 4.5, 5), (4.5, 8, 2.2), (4.5, 11.5, 4.4)):
+            sc.lathe(x, y, [(.95, .4), (.75, .9), (.7, h)], lambda l: np.where((np.sin(l[:, 0] * 10) > .4)[:, None], st * .85, st), 16, cap=st * 1.1)
+        sc.beam((7.6, 11, .9), (12, 9.4, .9), 1.3, st)
     else:                # underground lake
         def p(l):
             r_ = np.hypot((l[:, 0] - 8) / 6, (l[:, 1] - 8) / 5.2) + .07 * np.sin(np.arctan2(l[:, 1] - 8, l[:, 0] - 8) * 5)
@@ -940,13 +1095,11 @@ def icon_from(ims, box=None, badge=None, fill=1.0):
     im = Image.fromarray(ims[4][0], 'RGBA'); bb = box or im.getbbox(); im = im.crop(bb)
     out = {}
     for z in (4, 2, 1):
-        n = 20 * z; k = min(n * fill / im.width, n * fill / im.height)
+        n = 20 * z; m = 18 * z; k = min(m * fill / im.width, m * fill / im.height)
         pre = np.array(im, float); pre[..., :3] *= pre[..., 3:] / 255
         q = Image.fromarray(np.uint8(np.clip(pre, 0, 255)), 'RGBA').resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS)
         a = np.array(q, float); al = a[..., 3:]; a[..., :3] = np.where(al > 0, a[..., :3] / np.maximum(al, 1) * 255, 0)
         a[..., :3] = np.clip((a[..., :3] - 128) * 1.15 + 134, 0, 255); a[..., 3] = (al[..., 0] > 110) * 255; a[a[..., 3] == 0] = 0
-        if z == 1:                                           # A dark rim, or the icon melts into the grey button.
-            p = np.pad(a[..., 3] > 0, 1); a[..., :3][(a[..., 3] > 0) & ~(p[:-2, 1:-1] & p[2:, 1:-1] & p[1:-1, :-2] & p[1:-1, 2:])] *= .42
         cv = np.zeros((n, n, 4), np.uint8); y, x = n - a.shape[0] - (n - a.shape[0]) // 2, (n - a.shape[1]) // 2
         cv[y:y + a.shape[0], x:x + a.shape[1]] = np.uint8(a)
         if badge: cv = badge(cv, z)
@@ -1041,7 +1194,7 @@ def icons():
         vb(sc, P, -11, 11, -.9, .9, 6, 7.8, c('cfd0cc')); return sc.images()
     R['transport/icon_elev_span'] = icon_from(span())
     def rails(kind, layer=1):
-        sc = Scene(-34, -10, 34, 34); G = [c('7d5638'), c('66615c'), c('4b4e5a')][layer - 1]
+        sc = Scene(-34, -10, 34, 34); G = [c('94603a'), c('66615c'), c('4b4e5a')][layer - 1]
         sc.box(0, 0, -2, 16, 16, 0, G * .8, G)
         if kind == 'line': rail(sc, lambda t: np.array([16 * t, 8, 0.0]))
         if kind == 'corner':
@@ -1051,13 +1204,14 @@ def icons():
             for R in (6.3, 9.7):
                 for a, b in zip(A, A[1:]): sc.beam(q(R, a) + [0, 0, .7], q(R, b) + [0, 0, .7], .9, c('e2e7ec'))
         return sc.images()
-    def rail(sc, p, n=9):
+    def rail(sc, p, n=7):
         d = p(1) - p(0); f = d / np.linalg.norm(d); r = np.array([-f[1], f[0], 0])
-        for t in np.linspace(.06, .94, n): sc.beam(p(t) - r * 2.6 + [0, 0, .2], p(t) + r * 2.6 + [0, 0, .2], .8, c('6b4c30'))
-        for y_ in (-1.5, 1.5): sc.beam(p(0) + r * y_ + [0, 0, .7], p(1) + r * y_ + [0, 0, .7], .6, c('ccd2d8'))
+        sc.poly([p(0) - r * 4.6 + [0, 0, .12], p(1) - r * 4.6 + [0, 0, .12], p(1) + r * 4.6 + [0, 0, .12], p(0) + r * 4.6 + [0, 0, .12]], c('39302a'), nrm=(0, 0, 1))
+        for t in np.linspace(.07, .93, n): sc.beam(p(t) - r * 3.9 + [0, 0, .3], p(t) + r * 3.9 + [0, 0, .3], 1.15, c('b0743a'))
+        for y_ in (-2.3, 2.3): sc.beam(p(0) + r * y_ + [0, 0, 1.0], p(1) + r * y_ + [0, 0, 1.0], .95, c('f2f5f8'))
     R['metro/icon_line'] = icon_from(rails('line'));
     def incline():
-        sc = Scene(-34, -22, 34, 34); G = c('7d5638')
+        sc = Scene(-34, -22, 34, 34); G = c('94603a')
         for i in range(8): sc.box(i * 2, 0, -2, i * 2 + 2, 16, 6 - i * .85, G * .8, G)
         rail(sc, lambda t: np.array([16 * t, 8, 6.2 - 6.6 * t])); return sc.images()
     R['metro/icon_incline'] = icon_from(incline())
@@ -1309,6 +1463,25 @@ def pixel_icon(name):
     return {z: (np.repeat(np.repeat(im, z, 0), z, 1), None) for z in (1, 2, 4)}
 
 
+def icon_style(im, outline=True):
+    """The manner of the OpenGFX2 buttons: a dark outline outside the shape, light from above, clear colours."""
+    im = im.copy(); s = im[..., 3] > 0; C = im[..., :3].astype(float); lum = C.mean(-1, keepdims=True)
+    dark = lum[..., 0] < 34
+    C = lum + (C - lum) * 1.22                                  # Clear colours.
+    grey = (C.max(-1) - C.min(-1)) < 26; C[grey & ~dark] *= [.97, .99, 1.05]       # Bluish steel.
+    ys = np.nonzero(s.any(1))[0]; t = np.clip((np.arange(20) - ys.min()) / max(1, np.ptp(ys)), 0, 1)[:, None, None]
+    C = np.where(dark[..., None], C, C * (1.07 - .24 * t))
+    up = np.zeros_like(s); up[1:] = s[1:] & ~dark[1:] & (dark[:-1] | ~s[:-1])        # Light upper edges, shaded lower ones.
+    lo = np.zeros_like(s); lo[:-1] = s[:-1] & ~dark[:-1] & (dark[1:] | ~s[1:])
+    C[up] = C[up] * 1.08 + 6; C[lo & ~up] *= .80
+    out = np.zeros_like(im); out[..., :3] = np.clip(C, 0, 255); out[..., 3] = s * 255; out[~s] = 0
+    p = np.pad(s & ~dark, 1); ring = (p[:-2, 1:-1] | p[2:, 1:-1] | p[1:-1, :-2] | p[1:-1, 2:]) & ~s
+    if outline: out[ring] = (16, 16, 18, 255)
+    e = np.zeros_like(s); e[0] = e[-1] = True; e[:, 0] = e[:, -1] = True             # No room outside: the rim itself is dark.
+    if outline: out[e & s] = (16, 16, 18, 255)
+    return out
+
+
 def red_cross(im):
     """A red cross over the lower right corner of a 20x20 icon."""
     for grow, col in ((1, '101010'), (0, 'dc2010')):
@@ -1341,18 +1514,21 @@ def jobs():
     yield 'city/school', school
     yield 'city/hospital', hospital
     yield 'metro/entrance_sidewalk', entrance_sidewalk
+    for n in ('city/stadium', 'city/university', 'metro/entrance', 'metro/entrance_big'): yield n, lambda n=n: picture(n.split('/')[1])
     yield 'city/landmark_tower', tv_tower
     for i, d in enumerate(('NE', 'SE', 'SW', 'NW')): yield f'metro/portal_{i}', lambda d=d: portal(d)
     for i, k in enumerate(BEAMS): yield f'transport/beam_{i}', lambda k=k: beam(k)
     for i in range(2): yield f'transport/pillar_{i}', lambda i=i: pillar()[i]
     for l in (1, 2, 3):
         for i, s in enumerate(SLOPES): yield f'metro/ground_layer{l}_{i}', lambda l=l, s=s: ground(l, s)
-    for i in range(6): yield f'metro/deco_{i}', lambda i=i: deco(i)
+    for i in range(10): yield f'metro/deco_{i}', lambda i=i: deco(i)
+    for i in range(4): yield f'metro/tunnel_{i}', lambda i=i: tunnel(i)
+    for k in ROCKS:
+        for i, s in enumerate(SLOPES): yield f'metro/rock_{k}_{i}', lambda k=k, s=s: rock(k, s)
     cache = {}
     def ic(n):
-        if n in PIXEL_ICONS: return pixel_icon(n)
-        if not cache: cache.update(icons())
-        return cache[n]
+        if n not in PIXEL_ICONS and not cache: cache.update(icons())
+        return {1: (icon_style((pixel_icon(n) if n in PIXEL_ICONS else cache[n])[1][0], not n.startswith(('electricity/icon_grid', 'electricity/icon_line'))), None)}
     for n in ('electricity/icon_grid electricity/icon_line electricity/icon_line_remove electricity/icon_substation electricity/icon_gas_plant electricity/icon_nuclear_plant electricity/icon_solar_plant '
               'electricity/icon_wind_turbine electricity/icon_vent_shaft transport/icon_elevated metro/icon_metro transport/icon_elev_build transport/icon_elev_raise transport/icon_elev_lower transport/icon_elev_span transport/icon_elev_level transport/icon_elev_area '
               'metro/icon_line metro/icon_incline metro/icon_platform metro/icon_depot metro/icon_transformer metro/icon_entrance metro/icon_sidewalk metro/icon_upgrade metro/icon_mall metro/icon_view metro/icon_remove').split():

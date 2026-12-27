@@ -33,6 +33,7 @@
 
 struct TileInfo;
 struct BaseStation;
+struct Vehicle;
 
 static constexpr uint8_t METRO_UNDERGROUND_PLATFORM = 0xFF; ///< #MetroUndergroundTile::depot of a station platform.
 static constexpr uint8_t METRO_UNDERGROUND_TRANSFORMER = 0xF0; ///< #MetroUndergroundTile::depot of a transformer: plus the direction to the surface track.
@@ -60,6 +61,25 @@ inline uint64_t MetroUndergroundKey(TileIndex tile, uint layer)
 extern std::map<uint64_t, MetroUndergroundTile> _metro_underground;
 extern bool _metro_underground_view;          ///< The view shows the underground (surface translucent).
 extern uint8_t _metro_underground_view_layer; ///< Layer shown bright in the underground view (1..3).
+
+/** How the sprites of the surface are drawn. */
+enum class MetroSurfaceSprites : uint8_t {
+	Normal,  ///< As they are.
+	Ghost,   ///< Shadows only: buildings in the underground view.
+	Dropped, ///< Not at all: people, cars, trees, fences... in the underground view.
+};
+extern MetroSurfaceSprites _metro_surface_sprites; ///< State while a tile of the surface is drawn.
+MetroSurfaceSprites MetroSurfaceSpritesOfTile(TileType type);
+bool MetroIsVehicleShown(const Vehicle *v);
+bool MetroIsVehicleFaded(const Vehicle *v);
+
+/** Rocks and minerals in the earth: digging through them costs more. In the order of the table #_metro_rock_specs. */
+enum class MetroRock : uint8_t {
+	Sand, Coal, Water, Iron, Copper, Granite, Gold, Diamonds, Magma,
+	End,
+	None = 0xFF, ///< Ordinary earth.
+};
+MetroRock GetMetroRock(TileIndex tile, uint layer);
 
 void MetroUndergroundReset();
 const MetroUndergroundTile *GetMetroUndergroundTile(TileIndex tile, uint layer);

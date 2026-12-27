@@ -42,6 +42,9 @@ enum class MetroSpriteId : uint16_t {
 	Beam,             ///< Beam of the elevated monorail: 6 pieces in the order of #Track, 4 ramps by #DiagDirection.
 	Pillar,           ///< One storey of its pillar and the head of the pillar.
 	Decoration,       ///< Things in the earth of the underground view.
+	RockFirst,        ///< Rocks and minerals in the order of #MetroRock, one image per slope each.
+	RockLast = RockFirst + 8,
+	Tunnel,           ///< Walls of a tunnel along X, along Y, both with a lamp.
 	LandmarkMuseum, LandmarkTower, LandmarkPark, ///< Landmarks built by the player.
 	IconElevated, IconMetro, ///< Buttons of the main toolbar.
 	IconElevBuild, IconElevRaise, IconElevLower, IconElevSpan, IconElevLevel, IconElevArea, ///< Tools of the elevated level.

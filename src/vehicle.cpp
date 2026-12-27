@@ -1936,7 +1936,7 @@ static void DoDrawVehicle(const Vehicle *v)
 	if (v->vehstatus.Test(VehState::DefaultPalette)) pal = v->vehstatus.Test(VehState::Crashed) ? PALETTE_CRASH : GetVehiclePalette(v);
 
 	/* Check whether the vehicle shall be transparent due to the game state */
-	bool shadowed = v->vehstatus.Any({VehState::Shadow, VehState::Hidden});
+	bool shadowed = v->vehstatus.Any({VehState::Shadow, VehState::Hidden}) || MetroIsVehicleFaded(v); // Metro mod: trains of the other layers.
 
 	if (v->type == VehicleType::Effect) {
 		/* Check whether the vehicle shall be transparent/invisible due to GUI settings.
@@ -2046,7 +2046,7 @@ void ViewportAddVehiclesIntl(DrawPixelInfo *dpi)
 							t <= v->coord.bottom &&
 							r >= v->coord.left &&
 							b >= v->coord.top &&
-							(_metro_underground_view || !MetroIsUndergroundVehicleTile(v->tile))) { // Metro mod: under the ground only in the underground view.
+							MetroIsVehicleShown(v)) { // Metro mod: under the ground only in the underground view, and nothing else there.
 						DoDrawVehicle(v);
 					}
 				}
@@ -2165,7 +2165,7 @@ Vehicle *CheckClickOnVehicle(const Viewport *vp, int x, int y)
 			Vehicle *v = _vehicle_viewport_hash[hx + hy]; // already masked & 0xFFF
 
 			while (v != nullptr) {
-				if (!v->vehstatus.Test(VehState::Unclickable) && v->IsDrawn() && (_metro_underground_view || !MetroIsUndergroundVehicleTile(v->tile)) &&
+				if (!v->vehstatus.Test(VehState::Unclickable) && v->IsDrawn() && MetroIsVehicleShown(v) &&
 					x >= v->coord.left && x <= v->coord.right &&
 					y >= v->coord.top && y <= v->coord.bottom) {
 

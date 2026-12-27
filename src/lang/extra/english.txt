@@ -2841,7 +2841,17 @@ STR_METRO_LEVEL_UNDERGROUND                                     :-{NUM}: metro, 
 STR_METRO_LEVEL_UNDERGROUND_CLOSED                              :-{NUM}: metro, {STRING} - opens in {NUM}
 STR_METRO_UNDERGROUND_TOOLBAR_CAPTION                           :{WHITE}Metro
 STR_METRO_UNDERGROUND_TOOLBAR_LIST_TOOLTIP                      :{BLACK}Click the view or the layer to switch them, click a tool, then the map. In the underground view the chosen layer is bright, the others faded
-STR_METRO_UNDERGROUND_TOOLBAR_HINT                              :{BLACK}Layer -1 (from 1960): only under open land, roads and small houses. Layer -2: under any buildings, not under water. Layer -3: everywhere, rivers too. Layers cross freely; track of one layer meets on a tile as a switch; an incline (2-3 tiles) leads to the next deeper layer. Ctrl+U: surface / underground, Ctrl+Shift+U: next layer. Entrance: a one-tile pavilion on free land.
+STR_METRO_UNDERGROUND_TOOLBAR_HINT                              :{BLACK}Layer -1 (from 1960): only under open land, roads and small houses. Layer -2: under any buildings, not under water. Layer -3: everywhere, rivers too. Layers cross freely; track of one layer meets on a tile as a switch; an incline (2-3 tiles) leads to the next deeper layer. Ctrl+U: surface / underground, Ctrl+Shift+U: next layer. Entrance: a one-tile pavilion on free land. Deposits of coal, ore, granite, gold and so on make digging 1.5 to 5 times dearer: rest the cursor on one to see the price.
+STR_METRO_ROCK_SAND                                             :Sand
+STR_METRO_ROCK_COAL                                             :Coal
+STR_METRO_ROCK_WATER                                            :Ground water
+STR_METRO_ROCK_IRON                                             :Iron ore
+STR_METRO_ROCK_COPPER                                           :Copper ore
+STR_METRO_ROCK_GRANITE                                          :Granite
+STR_METRO_ROCK_GOLD                                             :Gold
+STR_METRO_ROCK_DIAMONDS                                         :Diamonds
+STR_METRO_ROCK_MAGMA                                            :Magma
+STR_METRO_ROCK_TOOLTIP                                          :{BLACK}{STRING}: digging costs {NUM}% ({CURRENCY_LONG} per piece of track)
 STR_METRO_UNDERGROUND_ROW_LAYER                                 :Layer: {STRING} (click to switch)
 STR_METRO_UNDERGROUND_ROW_LAYER_CLOSED                          :Layer: {STRING} - opens in {NUM} (click to switch)
 STR_METRO_UNDERGROUND_ROW_LINE                                  :Track, drag in any direction ({CURRENCY_LONG} per piece)

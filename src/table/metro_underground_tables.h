@@ -50,7 +50,34 @@ static constexpr uint METRO_TRANSFORMER_COST_FACTOR = 25; ///< Price in pieces o
 static constexpr uint METRO_ENTRANCE_PLATFORM_RADIUS = 3; ///< An entrance joins platforms within this many tiles (DESIGN.md "Вход").
 
 /* Underground view. */
-static constexpr uint METRO_UNDERGROUND_DECOR_RARITY = 40;  ///< One tile in this many has a decoration in the earth (placeholder rocks for now).
+static constexpr uint METRO_UNDERGROUND_DECOR_RARITY = 28;  ///< One tile in this many has a decoration in the earth (placeholder rocks for now).
+
+/** A rock or mineral of the underground. */
+struct MetroRockSpec {
+	StringID name;
+	uint16_t cost_percent; ///< Digging costs this percent of the price in ordinary earth.
+	uint8_t layers;        ///< Bit per layer where it occurs.
+	uint8_t weight;        ///< How often, against the others of the layer.
+};
+
+/** In the order of #MetroRock. */
+static const MetroRockSpec _metro_rock_specs[] = {
+	{ STR_METRO_ROCK_SAND,     150, 0b001, 3 },
+	{ STR_METRO_ROCK_COAL,     150, 0b011, 3 },
+	{ STR_METRO_ROCK_WATER,    200, 0b111, 2 },
+	{ STR_METRO_ROCK_IRON,     200, 0b010, 3 },
+	{ STR_METRO_ROCK_COPPER,   200, 0b010, 2 },
+	{ STR_METRO_ROCK_GRANITE,  250, 0b110, 3 },
+	{ STR_METRO_ROCK_GOLD,     300, 0b100, 2 },
+	{ STR_METRO_ROCK_DIAMONDS, 400, 0b100, 1 },
+	{ STR_METRO_ROCK_MAGMA,    500, 0b100, 2 },
+};
+
+static constexpr uint METRO_ROCK_CELL = 16;         ///< At most one deposit in a square of this many tiles.
+static constexpr uint METRO_ROCK_CHANCE = 60;       ///< Percent of the squares with a deposit.
+static constexpr uint METRO_ROCK_MIN_RADIUS = 2;    ///< Smallest deposit, tiles.
+static constexpr uint METRO_ROCK_MAX_RADIUS = 5;    ///< Largest deposit, tiles.
+static constexpr uint METRO_TUNNEL_LAMP_STEP = 3;   ///< A lamp in every so many tiles of a tunnel.
 
 /* Entrance: a one-tile pavilion on the surface. */
 static constexpr uint METRO_ENTRANCE_COST_FACTOR = 20;         ///< Price in plain rail pieces.

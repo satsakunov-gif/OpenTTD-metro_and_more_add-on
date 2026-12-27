@@ -4224,7 +4224,7 @@ static void DrawTile_Rail(TileInfo *ti, DrawTileProcParams params)
 			}
 		}
 
-		DrawGroundSprite(image, GroundSpritePaletteTransform(image, PAL_NONE, pal));
+		DrawGroundSprite(image, _metro_underground_view ? PALETTE_TO_BARE_LAND : GroundSpritePaletteTransform(image, PAL_NONE, pal)); // Metro mod: no grass under the ground.
 
 		if (rti->UsesOverlay()) {
 			SpriteID ground = GetCustomRailSprite(rti, ti->tile, RailSpriteType::Ground);

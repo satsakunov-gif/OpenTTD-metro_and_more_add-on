@@ -9,6 +9,7 @@
 
 #include "stdafx.h"
 #include "metro_overlay.h"
+#include "transparency.h"
 #include "command_type.h"
 #include "base_station_base.h"
 #include "clear_map.h"
@@ -22,6 +23,8 @@
 #include "signal_func.h"
 
 #include "safeguards.h"
+
+extern TransparencyOptions _metro_view_transparency; // metro_underground.cpp
 
 std::unordered_map<uint32_t, MetroOverlayTile> _metro_overlay;
 static int _metro_overlay_depth = 0; ///< Nesting of #MetroUndergroundScope; swapped in while > 0.
@@ -241,6 +244,15 @@ void MetroOverlayDrawTile(TileInfo *ti)
 	if (it == _metro_overlay.end() || _metro_overlay_depth != 0) return;
 	SwapTile(ti->tile, it->second);
 	TileInfo uti = *ti;
+	/* Bare earth between the rails, no grass; only for this drawing. */
+	const bool rail = IsPlainRailTile(ti->tile);
+	const RailGroundType ground = rail ? GetRailGroundType(ti->tile) : RailGroundType::Barren;
+	if (rail) SetRailGroundType(ti->tile, RailGroundType::Barren);
+	/* The buildings of the surface are transparent in this view, the depots of the metro are not. */
+	const TransparencyOptions transparency = _metro_view_transparency;
+	_metro_view_transparency.Reset(TransparencyOption::Buildings);
 	_tile_type_procs[GetTileType(ti->tile)]->draw_tile_proc(&uti, DrawTileProcParams{INT_MIN, false});
+	_metro_view_transparency = transparency;
+	if (rail) SetRailGroundType(ti->tile, ground);
 	SwapTile(ti->tile, it->second);
 }

@@ -314,6 +314,60 @@ static Money GetUndergroundPiecePrice(uint layer)
 	return _price[Price::BuildRail] * _metro_layer_specs[layer - 1].cost_percent / 100;
 }
 
+/** Mix of the bits of a place; the same on every computer. */
+static uint32_t RockHash(uint32_t x, uint32_t y, uint32_t salt)
+{
+	uint32_t h = _settings_game.game_creation.generation_seed ^ (x * 374761393U) ^ (y * 668265263U) ^ (salt * 2246822519U);
+	h = (h ^ (h >> 15)) * 2654435761U;
+	h = (h ^ (h >> 13)) * 3266489917U;
+	return h ^ (h >> 16);
+}
+
+/**
+ * Rock or mineral in the earth of a layer. It follows from the seed of the map only, so nothing is saved and old
+ * games have deposits, too.
+ * @param tile the tile
+ * @param layer 1..3
+ */
+MetroRock GetMetroRock(TileIndex tile, uint layer)
+{
+	static_assert(std::size(_metro_rock_specs) == to_underlying(MetroRock::End));
+	const int x = TileX(tile);
+	const int y = TileY(tile);
+	const int cx = x / METRO_ROCK_CELL;
+	const int cy = y / METRO_ROCK_CELL;
+	for (int j = cy - 1; j <= cy + 1; j++) {
+		for (int i = cx - 1; i <= cx + 1; i++) {
+			if (i < 0 || j < 0) continue;
+			uint32_t h = RockHash(i, j, layer);
+			if (h % 100 >= METRO_ROCK_CHANCE) continue;
+			uint32_t g = RockHash(i, j, layer + 16);
+			int dx = x - static_cast<int>(i * METRO_ROCK_CELL + GB(g, 0, 8) % METRO_ROCK_CELL);
+			int dy = y - static_cast<int>(j * METRO_ROCK_CELL + GB(g, 8, 8) % METRO_ROCK_CELL);
+			int r = METRO_ROCK_MIN_RADIUS + GB(g, 16, 8) % (METRO_ROCK_MAX_RADIUS - METRO_ROCK_MIN_RADIUS + 1);
+			/* A ragged edge. */
+			if (dx * dx + dy * dy > r * r + static_cast<int>(RockHash(x, y, layer + 32) % (2 * r + 1)) - r) continue;
+			uint total = 0;
+			for (const MetroRockSpec &spec : _metro_rock_specs) if (HasBit(spec.layers, layer - 1)) total += spec.weight;
+			uint pick = RockHash(i, j, layer + 48) % total;
+			for (uint k = 0; k < std::size(_metro_rock_specs); k++) {
+				if (!HasBit(_metro_rock_specs[k].layers, layer - 1)) continue;
+				if (pick < _metro_rock_specs[k].weight) return static_cast<MetroRock>(k);
+				pick -= _metro_rock_specs[k].weight;
+			}
+		}
+	}
+	return MetroRock::None;
+}
+
+/** Price of digging a piece of track of the layer at a tile, with the rock there. */
+static Money GetUndergroundPiecePriceAt(TileIndex tile, uint layer)
+{
+	MetroRock rock = GetMetroRock(tile, layer);
+	Money price = GetUndergroundPiecePrice(layer);
+	return rock == MetroRock::None ? price : price * _metro_rock_specs[to_underlying(rock)].cost_percent / 100;
+}
+
 /** Price of a piece of track of the layer. */
 Money MetroGetUndergroundPiecePrice(uint layer)
 {
@@ -487,7 +541,7 @@ CommandCost CmdMetroBuildUndergroundTrack(DoCommandFlags flags, TileIndex tile, 
 			last_error = ret;
 			continue;
 		}
-		cost.AddCost(GetUndergroundPiecePrice(layer));
+		cost.AddCost(GetUndergroundPiecePriceAt(t, layer));
 		done = true;
 		if (flags.Test(DoCommandFlag::Execute)) {
 			MetroUndergroundTile &ut = _metro_underground[key];
@@ -531,7 +585,7 @@ CommandCost CmdMetroBuildIncline(DoCommandFlags flags, TileIndex tile, TileIndex
 		CommandCost ret = CheckOtherLayers(t, layer, bit);
 		if (ret.Succeeded()) ret = CheckSurfaceJoin(t, bit);
 		if (ret.Failed()) return ret;
-		cost.AddCost(GetUndergroundPiecePrice(layer + 1) * METRO_INCLINE_COST_PERCENT / 100);
+		cost.AddCost(GetUndergroundPiecePriceAt(t, layer + 1) * METRO_INCLINE_COST_PERCENT / 100);
 	}
 	if (flags.Test(DoCommandFlag::Execute)) {
 		t = start;
@@ -645,7 +699,7 @@ CommandCost CmdMetroBuildUndergroundDepot(DoCommandFlags flags, TileIndex tile, 
 	}
 	MetroOverlayDropIfClear(tile);
 	if (ret.Failed()) return ret;
-	ret.AddCost(GetUndergroundPiecePrice(layer) * 4); // Digging the hall.
+	ret.AddCost(GetUndergroundPiecePriceAt(tile, layer) * 4); // Digging the hall.
 	if (flags.Test(DoCommandFlag::Execute)) {
 		MetroUndergroundTile &ut = _metro_underground[key];
 		ut.depot = static_cast<uint8_t>(to_underlying(dir) + 1);
@@ -704,7 +758,7 @@ CommandCost CmdMetroBuildUndergroundStation(DoCommandFlags flags, TileIndex tile
 	}
 	for (TileIndex t : area) MetroOverlayDropIfClear(t);
 	if (ret.Failed()) return ret;
-	ret.AddCost(GetUndergroundPiecePrice(layer) * 3 * area.w * area.h); // Digging the hall.
+	for (TileIndex t : area) ret.AddCost(GetUndergroundPiecePriceAt(t, layer) * 3); // Digging the hall.
 	if (flags.Test(DoCommandFlag::Execute)) {
 		for (TileIndex t : area) {
 			MetroUndergroundTile &ut = _metro_underground[MetroUndergroundKey(t, layer)];
@@ -821,6 +875,47 @@ void MetroToggleUndergroundView()
 	SetWindowClassesDirty(WindowClass::TransparencyToolbar);
 }
 
+MetroSurfaceSprites _metro_surface_sprites = MetroSurfaceSprites::Normal;
+
+/** What stays of the surface in the underground view: the shadows of what the shallow layers must go around. */
+MetroSurfaceSprites MetroSurfaceSpritesOfTile(TileType type)
+{
+	switch (type) {
+		case TileType::House:
+		case TileType::Industry:
+		case TileType::Object:
+		case TileType::Station: return MetroSurfaceSprites::Ghost;
+		default: return MetroSurfaceSprites::Dropped;
+	}
+}
+
+/** Whether a vehicle is drawn (and can be clicked) in the current view: trains of the metro only under the ground, all others only above. */
+bool MetroIsVehicleShown(const Vehicle *v)
+{
+	return MetroIsUndergroundVehicleTile(v->tile) == _metro_underground_view;
+}
+
+/** Whether a vehicle runs on another layer than the one shown. */
+bool MetroIsVehicleFaded(const Vehicle *v)
+{
+	if (!_metro_underground_view || !MetroIsUndergroundVehicleTile(v->tile)) return false;
+	if (GetMetroUndergroundTile(v->tile, _metro_underground_view_layer) != nullptr) return false;
+	if (_metro_underground_view_layer < 2) return true;
+	const MetroUndergroundTile *above = GetMetroUndergroundTile(v->tile, _metro_underground_view_layer - 1);
+	return above == nullptr || !above->IsIncline();
+}
+
+/** Tooltip of the rock under the cursor in the underground view. */
+bool MetroShowUndergroundTooltip(Window *w, TileIndex tile)
+{
+	if (!_metro_underground_view) return false;
+	MetroRock rock = GetMetroRock(tile, _metro_underground_view_layer);
+	if (rock == MetroRock::None) return true; // No names of the streets above either.
+	const MetroRockSpec &spec = _metro_rock_specs[to_underlying(rock)];
+	GuiShowTooltips(w, GetEncodedRawString(GetString(STR_METRO_ROCK_TOOLTIP, spec.name, spec.cost_percent, GetUndergroundPiecePriceAt(tile, _metro_underground_view_layer))), TooltipCloseCondition::Hover);
+	return true;
+}
+
 void MetroCycleUndergroundLayer()
 {
 	_metro_underground_view_layer = _metro_underground_view_layer >= METRO_LAYER_COUNT ? 1 : _metro_underground_view_layer + 1;
@@ -867,15 +962,20 @@ void MetroUndergroundDrawTile(const TileInfo *ti)
 			DrawGroundSpriteAt((SPR_FLAT_BARE_LAND + offset) | (1 << PALETTE_MODIFIER_TRANSPARENT), PALETTE_TO_TRANSPARENT, 0, 0, 0);
 		}
 	}
+	MetroRock rock = GetMetroRock(ti->tile, _metro_underground_view_layer);
+	if (rock != MetroRock::None && MetroHasSprite(MetroSpriteId::RockFirst)) {
+		MetroSpriteId sprite = static_cast<MetroSpriteId>(to_underlying(MetroSpriteId::RockFirst) + to_underlying(rock));
+		DrawGroundSpriteAt(MetroSprite(sprite, SPR_FLAT_ROCKY_LAND_1 + offset, offset), PAL_NONE, 0, 0, 0);
+	}
 	/* Decorations in the earth where no metro is: placeholders (rocks) for fossils, dinosaur skeletons, worms... */
-	if (GetMetroUndergroundTile(ti->tile, _metro_underground_view_layer) == nullptr) {
+	if (rock == MetroRock::None && GetMetroUndergroundTile(ti->tile, _metro_underground_view_layer) == nullptr) {
 		uint32_t hash = (ti->tile.base() * 2654435761U) ^ (_metro_underground_view_layer * 40503U);
 		if ((hash >> 8) % METRO_UNDERGROUND_DECOR_RARITY != 0) {
 			/* Nothing here. */
 		} else if (MetroHasSprite(MetroSpriteId::Decoration)) {
-			/* Layer -1: roots, pipes, ammonites; -2: skeletons, ammonites, crystals; -3: crystals, lakes. */
-			static const uint8_t decor[3][3] = { { 4, 2, 1 }, { 0, 1, 3 }, { 3, 5, 5 } };
-			if (offset == 0) DrawGroundSpriteAt(MetroSprite(MetroSpriteId::Decoration, 0, decor[(_metro_underground_view_layer - 1) % 3][(hash >> 20) % 3]), PAL_NONE, 0, 0, 0);
+			/* Layer -1: roots, pipes, ruins, a chest; -2: skeletons, ammonites, a mine cart, mushrooms; -3: crystals, a lake, mushrooms, ruins. */
+			static const uint8_t decor[3][8] = { { 4, 4, 4, 2, 2, 2, 9, 7 }, { 0, 0, 1, 1, 1, 6, 6, 8 }, { 3, 3, 3, 5, 5, 6, 6, 9 } };
+			if (offset == 0) DrawGroundSpriteAt(MetroSprite(MetroSpriteId::Decoration, 0, decor[(_metro_underground_view_layer - 1) % 3][(hash >> 20) % 8]), PAL_NONE, 0, 0, 0);
 		} else DrawGroundSpriteAt(((hash >> 20) & 1 ? SPR_FLAT_ROCKY_LAND_1 : SPR_FLAT_ROCKY_LAND_2) + offset, PAL_NONE, 0, 0, 0);
 	}
 	if (_metro_underground.empty()) return;
@@ -896,6 +996,12 @@ void MetroUndergroundDrawTile(const TileInfo *ti)
 			DrawGroundSpriteAt(SPR_FLAT_BARE_LAND + SlopeToSpriteOffset(ti->tileh), PALETTE_TO_TRANSPARENT, 0, 0, 0);
 			TileInfo uti = *ti;
 			MetroOverlayDrawTile(&uti);
+			/* Walls of the tunnel, a lamp here and there. */
+			if (ut->depot == 0 && offset == 0 && (ut->tracks == TRACK_BIT_X || ut->tracks == TRACK_BIT_Y) && MetroHasSprite(MetroSpriteId::Tunnel)) {
+				bool y = ut->tracks == TRACK_BIT_Y;
+				bool lamp = (y ? TileY(ti->tile) : TileX(ti->tile)) % METRO_TUNNEL_LAMP_STEP == 0;
+				DrawGroundSpriteAt(MetroSprite(MetroSpriteId::Tunnel, 0, (y ? 1 : 0) + (lamp ? 2 : 0)), PAL_NONE, 0, 0, 0);
+			}
 			break;
 		}
 		DrawUndergroundTrack(ti, *ut, true);
@@ -1120,7 +1226,7 @@ static void MetroTestAddCar(CompanyID company, uint layer, TileIndex depot, Vehi
 bool ConMetroUnderground(std::span<std::string_view> argv)
 {
 	if (argv.size() < 2) {
-		IConsolePrint(CC_HELP, "Metro mod underground. Usage: metro_underground layers | info <x> <y> | line <x1> <y1> <x2> <y2> <layer 1-3> | remove <x1> <y1> <x2> <y2> <layer> | corner <x> <y> <layer> <0-3> | incline <x1> <y1> <x2> <y2> <upper layer 1-2> | depot <x> <y> <layer> <dir 0-3> [remove] | engines | levels | heat [filter <0-4> <0-1> | mode <0-16> | route <vehicle>|off] | malls | mall <station> <size 1-3, 0 close> | mallwindow | upgrade <x> <y> | extraentrance <x> <y> [remove] | testtrain <x> <y> <layer> | transformer <x> <y> <dir 0-3> | trains | entrance <x> <y> | view <0-3> | window | count");
+		IConsolePrint(CC_HELP, "Metro mod underground. Usage: metro_underground layers | rocks <layer> | info <x> <y> | line <x1> <y1> <x2> <y2> <layer 1-3> | remove <x1> <y1> <x2> <y2> <layer> | corner <x> <y> <layer> <0-3> | incline <x1> <y1> <x2> <y2> <upper layer 1-2> | depot <x> <y> <layer> <dir 0-3> [remove] | engines | levels | heat [filter <0-4> <0-1> | mode <0-16> | route <vehicle>|off] | malls | mall <station> <size 1-3, 0 close> | mallwindow | upgrade <x> <y> | extraentrance <x> <y> [remove] | testtrain <x> <y> <layer> | transformer <x> <y> <dir 0-3> | trains | entrance <x> <y> | view <0-3> | window | count");
 		return true;
 	}
 	std::string_view cmd = argv[1];
@@ -1128,6 +1234,23 @@ bool ConMetroUnderground(std::span<std::string_view> argv)
 		IConsolePrint(CC_DEFAULT, "first engines: electric {}, monorail {}, maglev {}", GetRailTypeFirstYear(RAILTYPE_LABEL_ELECTRIC, -1), GetRailTypeFirstYear(RAILTYPE_LABEL_MONO, -1), GetRailTypeFirstYear(RAILTYPE_LABEL_MAGLEV, -1));
 		for (uint layer = 1; layer <= METRO_LAYER_COUNT; layer++) {
 			IConsolePrint(CC_DEFAULT, "layer -{}: opens {}, {}", layer, GetMetroLayerYear(layer), IsMetroLayerAvailable(layer) ? "open" : "closed");
+		}
+		return true;
+	}
+	if (cmd == "rocks" && argv.size() > 2) {
+		/* Deposits of a layer: tiles, the first place and the price there. */
+		auto layer = ParseInteger(argv[2]);
+		if (!layer.has_value() || *layer < 1 || *layer > METRO_LAYER_COUNT) return true;
+		std::array<uint, std::size(_metro_rock_specs)> tiles{};
+		std::array<TileIndex, std::size(_metro_rock_specs)> first{};
+		for (TileIndex t(0); t < Map::Size(); t++) {
+			MetroRock rock = GetMetroRock(t, *layer);
+			if (rock != MetroRock::None && tiles[to_underlying(rock)]++ == 0) first[to_underlying(rock)] = t;
+		}
+		IConsolePrint(CC_DEFAULT, "ordinary earth of layer {}: {} per piece", *layer, static_cast<int64_t>(GetUndergroundPiecePrice(*layer)));
+		for (size_t i = 0; i < tiles.size(); i++) {
+			if (tiles[i] == 0) continue;
+			IConsolePrint(CC_DEFAULT, "{}: {} tiles, first at ({}, {}), {} per piece", GetString(_metro_rock_specs[i].name), tiles[i], TileX(first[i]), TileY(first[i]), static_cast<int64_t>(GetUndergroundPiecePriceAt(first[i], *layer)));
 		}
 		return true;
 	}

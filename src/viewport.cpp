@@ -1166,6 +1166,7 @@ static void AddChildSpriteToFoundation(SpriteID image, PaletteID pal, const SubS
  */
 void DrawGroundSpriteAt(SpriteID image, PaletteID pal, int32_t x, int32_t y, int z, const SubSprite *sub, int extra_offs_x, int extra_offs_y)
 {
+	if (_metro_surface_sprites == MetroSurfaceSprites::Ghost) return; // Metro mod: the earth of the layer is drawn instead.
 	/* Switch to first foundation part, if no foundation was drawn */
 	if (_vd.foundation_part == FoundationPart::None) _vd.foundation_part = FoundationPart::Normal;
 
@@ -1283,6 +1284,13 @@ static void AddCombinedSprite(SpriteID image, PaletteID pal, int x, int y, int z
  */
 void AddSortableSpriteToDraw(SpriteID image, PaletteID pal, int x, int y, int z, const SpriteBounds &bounds, bool transparent, const SubSprite *sub, ViewportSortableSpriteSpecialFlags special_flags)
 {
+	/* Metro mod: things of the surface in the underground view. */
+	if (_metro_surface_sprites == MetroSurfaceSprites::Dropped) {
+		_vd.last_child = NO_CHILD_STORE;
+		return;
+	}
+	if (_metro_surface_sprites == MetroSurfaceSprites::Ghost) transparent = true;
+
 	int32_t left, right, top, bottom;
 
 	dbg_assert((image & SPRITE_MASK) < MAX_SPRITES);
@@ -1484,6 +1492,7 @@ void AddChildSpriteScreen(SpriteID image, PaletteID pal, int x, int y, bool tran
 
 	/* If the ParentSprite was clipped by the viewport bounds, do not draw the ChildSprites either */
 	if (_vd.last_child == NO_CHILD_STORE) return;
+	if (_metro_surface_sprites == MetroSurfaceSprites::Ghost) transparent = true; // Metro mod.
 
 	/* make the sprites transparent with the right palette */
 	if (transparent) {
@@ -1978,17 +1987,31 @@ static void ViewportAddLandscape()
 				_vd.last_foundation_child[FoundationPart::Halftile] = NO_CHILD_STORE;
 
 				bool no_ground_tiles = min_visible_height > 0;
+				/* Metro mod: under the ground the buildings are only shadows, the rest of the surface is not drawn. */
+				if (_metro_underground_view) _metro_surface_sprites = MetroSurfaceSpritesOfTile(tile_type);
 				_tile_type_procs[tile_type]->draw_tile_proc(&_cur_ti, { min_visible_height, no_ground_tiles });
 				if (_cur_ti.tile != INVALID_TILE && min_visible_height <= 0) {
 					if (!_metro_underground_view) DrawTileSelection(&_cur_ti);
 					DrawTileZoning(&_cur_ti);
+					if (_metro_underground_view) _metro_surface_sprites = MetroSurfaceSprites::Dropped;
 					MetroCityDrawTile(&_cur_ti);
 					MetroPowerDrawTile(&_cur_ti);
 					MetroTrafficDrawTile(&_cur_ti);
-					MetroUndergroundDrawTile(&_cur_ti);
+					_metro_surface_sprites = MetroSurfaceSprites::Normal;
+					if (_metro_underground_view) {
+						/* The earth follows the ground, not the foundations of the surface. */
+						_vd.foundation_part = FoundationPart::None;
+						_vd.foundation[FoundationPart::Normal] = -1;
+						_vd.foundation[FoundationPart::Halftile] = -1;
+						_vd.last_foundation_child[FoundationPart::Normal] = NO_CHILD_STORE;
+						_vd.last_foundation_child[FoundationPart::Halftile] = NO_CHILD_STORE;
+						std::tie(_cur_ti.tileh, _cur_ti.z) = GetTilePixelSlope(_cur_ti.tile);
+						MetroUndergroundDrawTile(&_cur_ti);
+					}
 					if (_metro_underground_view) DrawTileSelection(&_cur_ti); // Metro mod: over the earth of the layer.
 					MetroStationsDrawTile(&_cur_ti);
 				}
+				_metro_surface_sprites = MetroSurfaceSprites::Normal;
 			}
 		}
 	}
