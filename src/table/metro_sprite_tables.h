@@ -107,7 +107,7 @@ static const MetroSpriteSpec _metro_sprite_specs[] = {
 	{ "city",        "park",                MetroSpriteKind::Single,  MetroSpriteAnchor::Building },
 	{ "metro", "portal", MetroSpriteKind::Numbered, MetroSpriteAnchor::Building, 4 },
 	{ "transport", "beam", MetroSpriteKind::Numbered, MetroSpriteAnchor::Deck, 10 },
-	{ "transport", "pillar", MetroSpriteKind::Numbered, MetroSpriteAnchor::Deck, 2 },
+	{ "transport", "pillar", MetroSpriteKind::Numbered, MetroSpriteAnchor::Deck, 3 },
 	{ "metro", "deco", MetroSpriteKind::Numbered, MetroSpriteAnchor::Ground, 10 },
 	{ "metro",       "rock_sand", MetroSpriteKind::Numbered, MetroSpriteAnchor::Slope, 19 },
 	{ "metro",       "rock_coal", MetroSpriteKind::Numbered, MetroSpriteAnchor::Slope, 19 },
@@ -141,6 +141,11 @@ static const MetroSpriteSpec _metro_sprite_specs[] = {
 	{ "metro", "icon_upgrade", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
 	{ "metro", "icon_mall", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
 	{ "metro", "icon_remove", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
+	{ "metro", "outline", MetroSpriteKind::Numbered, MetroSpriteAnchor::Slope, 4 },
+	{ "metro", "blocked", MetroSpriteKind::Single, MetroSpriteAnchor::Slope },
+	{ "metro", "icon_blocked", MetroSpriteKind::Single, MetroSpriteAnchor::Icon },
+	{ "electricity", "pylon", MetroSpriteKind::Numbered, MetroSpriteAnchor::Deck, 3 },
+	{ "electricity", "wire", MetroSpriteKind::Numbered, MetroSpriteAnchor::Deck, 42 },
 };
 static_assert(std::size(_metro_sprite_specs) == to_underlying(MetroSpriteId::End));
 

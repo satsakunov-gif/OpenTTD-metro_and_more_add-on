@@ -67,12 +67,20 @@ struct MetroPowerCompanyState {
 	bool tracks_first = false; ///< Blackout priority swapped: tracks are fed before the ventilation.
 };
 
-extern std::map<uint32_t, uint8_t> _metro_power_lines;              ///< Power line tiles and their owners.
+/**
+ * Pylons of the power lines: tile -> owner (bits 0..3) and spans. Pylons on neighbour tiles are always joined; a span
+ * bit joins the pylon with the next one of the owner up to METRO_POWER_LINE_MAX_SPAN tiles away towards +X or +Y.
+ */
+extern std::map<uint32_t, uint8_t> _metro_power_lines;
+static constexpr uint8_t METRO_POWER_LINE_OWNER_MASK = 0x0F;
+static constexpr uint8_t METRO_POWER_LINE_SPAN_X = 0x10;
+static constexpr uint8_t METRO_POWER_LINE_SPAN_Y = 0x20;
 extern std::vector<MetroPowerPlantState> _metro_power_plants;       ///< Plants with a state.
 extern std::map<uint8_t, MetroPowerCompanyState> _metro_power_companies;
 
 void MetroPowerReset();
 void MetroPowerAfterLoad();
+void MetroPowerThinOutLines();
 void MetroPowerMarkDirty();
 
 /* Buildings. */

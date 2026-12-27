@@ -27,7 +27,7 @@
 extern TransparencyOptions _metro_view_transparency; // metro_underground.cpp
 
 std::unordered_map<uint32_t, MetroOverlayTile> _metro_overlay;
-static int _metro_overlay_depth = 0; ///< Nesting of #MetroUndergroundScope; swapped in while > 0.
+int _metro_overlay_depth = 0;
 
 /** Swap one underground tile with the map; the height stays the surface one. */
 static void SwapTile(TileIndex t, MetroOverlayTile &o)
@@ -44,11 +44,6 @@ static void SwapAll()
 	for (auto &[tile, o] : _metro_overlay) SwapTile(TileIndex{tile}, o);
 	/* Path finder caches hold the tiles of the other world. */
 	YapfNotifyTrackLayoutChange(INVALID_TILE, INVALID_TRACK);
-}
-
-bool IsMetroOverlayActive()
-{
-	return _metro_overlay_depth > 0;
 }
 
 MetroUndergroundScope::MetroUndergroundScope(bool condition) : active(condition && !_metro_overlay.empty())
@@ -235,6 +230,18 @@ StationID MetroOverlayStationIndex(TileIndex tile)
 bool MetroIsUndergroundVehicleTile(TileIndex tile)
 {
 	return IsMetroOverlayTile(tile) && !IsMetroOverlayActive();
+}
+
+/** After loading: the trains of the metro run on flat ground at height 0 (in older saves they followed the land above). */
+void MetroOverlayAfterLoadTrains()
+{
+	for (Train *v : Train::Iterate()) {
+		if (!IsMetroOverlayTile(v->tile)) continue;
+		if (v->z_pos == 0 && !v->gv_flags.Any({GroundVehicleFlag::GoingUp, GroundVehicleFlag::GoingDown})) continue;
+		v->z_pos = 0;
+		v->gv_flags.Reset({GroundVehicleFlag::GoingUp, GroundVehicleFlag::GoingDown});
+		static_cast<Vehicle *>(v)->UpdateViewport(false);
+	}
 }
 
 /** Draw the real underground tile (rails, signals, depot) in the underground view. */

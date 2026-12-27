@@ -9,8 +9,17 @@
 
 #include "stdafx.h"
 #include "tile_map.h"
+#include "metro_overlay.h"
 
 #include "safeguards.h"
+
+bool _metro_flat_view = false;
+
+/** Metro mod: the levels under the ground are flat, whatever the land above them. */
+static inline bool IsFlatUnderground(TileIndex tile)
+{
+	return IsMetroOverlayActive() && IsMetroOverlayTile(tile);
+}
 
 /**
  * Get a tile's slope given the height of its four corners.
@@ -54,6 +63,8 @@ static std::pair<Slope, int> GetTileSlopeGivenHeight(int hnorth, int hwest, int 
  */
 std::pair<Slope, int> GetTileSlopeZ(TileIndex tile)
 {
+	if (IsFlatUnderground(tile)) return {SLOPE_FLAT, 0};
+
 	uint x1 = TileX(tile);
 	uint y1 = TileY(tile);
 	uint x2 = std::min(x1 + 1, Map::MaxX());
@@ -93,6 +104,11 @@ std::pair<Slope, int> GetTilePixelSlopeOutsideMap(int x, int y)
  */
 bool IsTileFlat(TileIndex tile, int *h)
 {
+	if (IsFlatUnderground(tile)) {
+		if (h != nullptr) *h = 0;
+		return true;
+	}
+
 	uint x1 = TileX(tile);
 	uint y1 = TileY(tile);
 	uint x2 = std::min(x1 + 1, Map::MaxX());
@@ -114,6 +130,8 @@ bool IsTileFlat(TileIndex tile, int *h)
  */
 int GetTileZ(TileIndex tile)
 {
+	if (IsFlatUnderground(tile)) return 0;
+
 	uint x1 = TileX(tile);
 	uint y1 = TileY(tile);
 	uint x2 = std::min(x1 + 1, Map::MaxX());
@@ -134,6 +152,8 @@ int GetTileZ(TileIndex tile)
  */
 int GetTileMaxZ(TileIndex t)
 {
+	if (IsFlatUnderground(t)) return 0;
+
 	uint x1 = TileX(t);
 	uint y1 = TileY(t);
 	uint x2 = std::min(x1 + 1, Map::MaxX());

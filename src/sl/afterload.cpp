@@ -4736,11 +4736,13 @@ bool AfterLoadGame()
 	}
 
 	/* Metro mod: networks, supply and the power of the trains are not saved. */
+	if (!SlXvIsFeaturePresent(XSLFI_METRO_POWER, 2)) MetroPowerThinOutLines();
 	MetroPowerAfterLoad();
 	if (!SlXvIsFeaturePresent(XSLFI_METRO_ELEVATED)) MetroElevatedAfterLoad();
 	MetroTramsAfterLoad();
 	MetroTrainsAfterLoad();
 	if (!SlXvIsFeaturePresent(XSLFI_METRO_UNDERGROUND, 4)) MetroUndergroundAfterLoadRailTypes();
+	MetroOverlayAfterLoadTrains();
 
 	return true;
 }

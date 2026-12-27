@@ -96,6 +96,11 @@ mod-sprites/
 | `electricity/wind_turbine` | Ветряк 1×1 | 64×112 |
 | `electricity/vent_shaft` | Вентшахта метро 1×1 | 64×56 |
 | `electricity/icon_grid` | Кнопка «Электросеть» на верхней панели | 20×20 |
+| `electricity/pylon` | Столб ЛЭП: вдоль X, вдоль Y, перекрёсток | 3 кадра |
+| `electricity/wire` | Провода над тайлом: 21 наклон × 2 оси | 42 кадра |
+| `metro/outline` | Красный контур станции, 4 стороны | 4 кадра |
+| `metro/blocked` | Синий тайл «здесь нельзя» | 64×32 |
+| `metro/icon_blocked` | Инструмент: показать, где нельзя строить | 20×20 |
 | `electricity/icon_line` | Инструмент: ЛЭП | 20×20 |
 | `electricity/icon_line_remove` | Инструмент: убрать ЛЭП | 20×20 |
 | `electricity/icon_substation` | Инструмент: подстанция | 20×20 |

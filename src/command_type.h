@@ -489,7 +489,7 @@ static constexpr CommandCost CMD_ERROR = CommandCost(INVALID_STRING_ID);
  *
  * @see _command_proc_table
  */
-enum class Commands : uint8_t {
+enum class Commands : uint16_t {
 	BuildRailLong,                          ///< build a rail track
 	RemoveRailLong,                         ///< remove a rail track
 	BuildRail,                              ///< build a single rail track
@@ -791,6 +791,7 @@ enum class Commands : uint8_t {
 	MetroBuildElevatedSpan,                 ///< Metro mod: build a span (bridge) of the elevated monorail
 	MetroContractAnswer,                    ///< Metro mod: accept or refuse a government contract
 	MetroDispatchControl,                   ///< Metro mod: dispatcher, manual control of a vehicle
+	MetroClearUnderground,                  ///< Metro mod: blow up everything on an underground layer of an area
 
 	End,                                    ///< Must ALWAYS be on the end of this list!! (period)
 };

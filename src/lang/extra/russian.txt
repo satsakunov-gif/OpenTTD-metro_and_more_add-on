@@ -2390,7 +2390,7 @@ STR_METRO_POWER_RAIL_BUTTON                                     :{BLACK}Сеть
 STR_METRO_POWER_RAIL_BUTTON_TOOLTIP                             :{BLACK}Электросеть: ЛЭП, электростанции, подстанции и вентшахты
 STR_METRO_POWER_TOOLBAR_CAPTION                                 :{WHITE}Электросеть
 STR_METRO_POWER_TOOLBAR_LIST_TOOLTIP                            :{BLACK}Выберите инструмент, затем кликните по карте
-STR_METRO_POWER_TOOLBAR_HINT                                    :{BLACK}ЛЭП тянется прямой линией над землёй, дорогами, путями и водой (не над зданиями). Станции, подстанции и вентшахты входят в сеть, если их касается ЛЭП или другая постройка сети; так же подключается ванильная угольная электростанция. Подстанция питает электровозы и вентшахты в радиусе 8 тайлов. Клик по постройке сети — окно сети.
+STR_METRO_POWER_TOOLBAR_HINT                                    :{BLACK}ЛЭП тянется прямой линией. Опора ставится не реже чем через 3 тайла, между опорами провода идут над дорогами, путями, водой и домами. Станции, подстанции и вентшахты входят в сеть, если их касается ЛЭП или другая постройка сети; так же подключается ванильная угольная электростанция. Подстанция питает электровозы и вентшахты в радиусе 8 тайлов. Клик по постройке сети — окно сети.
 STR_METRO_POWER_ROW_LINE                                        :{BLACK}ЛЭП: {CURRENCY_LONG} за тайл
 STR_METRO_POWER_ROW_LINE_REMOVE                                 :{BLACK}Убрать ЛЭП
 STR_METRO_POWER_ROW_LOCKED                                      :{SILVER}{STRING}: с {NUM} года
@@ -2440,7 +2440,8 @@ STR_METRO_POWER_NEWS_BLACKOUT_OVER                              :{WHITE}Блэк
 STR_METRO_POWER_ERR_CANT_BUILD                                  :{WHITE}Здесь нельзя построить...
 STR_METRO_POWER_ERR_CANT_BUILD_LINE                             :{WHITE}Здесь нельзя провести ЛЭП...
 STR_METRO_POWER_ERR_CANT_REMOVE_LINE                            :{WHITE}Здесь нельзя убрать ЛЭП...
-STR_METRO_POWER_ERR_BUILDING                                    :{WHITE}... ЛЭП не проходит над зданиями
+STR_METRO_POWER_ERR_BUILDING                                    :{WHITE}... опора ЛЭП не может стоять на постройке
+STR_METRO_POWER_ERR_SPAN                                        :{WHITE}... между опорами не больше 3 тайлов, препятствие шире
 STR_METRO_POWER_ERR_STRAIGHT                                    :{WHITE}... линия должна быть прямой
 STR_METRO_POWER_ERR_NO_LINE                                     :{WHITE}... здесь нет ЛЭП
 STR_METRO_POWER_ERR_NOT_OWNER                                   :{WHITE}... ЛЭП принадлежит другой компании
@@ -2522,7 +2523,7 @@ STR_METRO_LEVEL_UNDERGROUND                                     :−{NUM}: ме�
 STR_METRO_LEVEL_UNDERGROUND_CLOSED                              :−{NUM}: метро, {STRING} — откроется в {NUM}
 STR_METRO_UNDERGROUND_TOOLBAR_CAPTION                           :{WHITE}Метро
 STR_METRO_UNDERGROUND_TOOLBAR_LIST_TOOLTIP                      :{BLACK}Щёлкните по виду или слою, чтобы сменить их, выберите инструмент и щёлкните по карте. В подземке выбранный слой яркий, остальные блёклые
-STR_METRO_UNDERGROUND_TOOLBAR_HINT                              :{BLACK}Слой −1 (с 1960): только под пустой землёй, дорогами и маленькими домами. Слой −2: под любыми зданиями, но не под водой. Слой −3: везде, и под реками. Слои пересекаются свободно; на одном слое пути сходятся на тайле стрелкой; наклон (2–3 тайла) ведёт на слой глубже. Ctrl+U — поверхность / подземка, Ctrl+Shift+U — следующий слой. Вход: павильон на 1 тайл на свободной земле. Через залежи угля, руды, гранита, золота и прочего копать в 1,5–5 раз дороже: наведите курсор, чтобы увидеть цену.
+STR_METRO_UNDERGROUND_TOOLBAR_HINT                              :{BLACK}Под землёй всё плоско, какой бы ни была земля сверху. Наземные станции обведены красным. Слой −1 (с 1960): только под пустой землёй, дорогами и маленькими домами. Слой −2: под любыми зданиями, но не под водой. Слой −3: везде, и под реками. Слои пересекаются свободно; на одном слое пути сходятся на тайле стрелкой; наклон (2–3 тайла) ведёт на слой глубже. Ctrl+U — поверхность / подземка, Ctrl+Shift+U — следующий слой. Вход: павильон на 1 тайл на свободной земле. Через залежи угля, руды, гранита, золота и прочего копать в 1,5–5 раз дороже: наведите курсор, чтобы увидеть цену.
 STR_METRO_ROCK_SAND                                             :Песок
 STR_METRO_ROCK_COAL                                             :Уголь
 STR_METRO_ROCK_WATER                                            :Грунтовые воды
@@ -2557,6 +2558,7 @@ STR_METRO_UNDERGROUND_ERR_NO_TRACK                              :{WHITE}... зд
 STR_METRO_UNDERGROUND_ERR_ENTRANCE_PLACE                        :{WHITE}... для входа нужна свободная земля
 STR_METRO_UNDERGROUND_ROW_VIEW_SURFACE                          :Вид: поверхность (щелчок или Ctrl+U — подземка)
 STR_METRO_UNDERGROUND_ROW_VIEW_UNDER                            :Вид: подземка (щелчок или Ctrl+U — поверхность)
+STR_METRO_UNDERGROUND_ROW_BLOCKED                               :Закрасить синим клетки, где этот слой не пройдёт
 STR_METRO_UNDERGROUND_ROW_INCLINE                               :Наклон {STRING} → {STRING}: протянуть 2–3 тайла от верхнего конца
 STR_METRO_UNDERGROUND_ROW_INCLINE_NONE                          :Наклон: ниже −3 слоёв нет
 STR_METRO_UNDERGROUND_ERR_CANT_INCLINE                          :{WHITE}Здесь нельзя построить наклон...
@@ -2581,6 +2583,8 @@ STR_METRO_UNDERGROUND_ERR_NO_DEPOT                              :{WHITE}... зд
 STR_METRO_UNDERGROUND_ERR_OTHER_LAYER                           :{WHITE}... здесь путь другого слоя (слои пересекаются только под прямым углом)
 STR_METRO_UNDERGROUND_ERR_SURFACE_JOIN                          :{WHITE}... путь метро не может соединяться с путём на поверхности (это будет делать трансформер)
 STR_METRO_UNDERGROUND_ERR_ABOVE                                 :{WHITE}... под этим тайлом метро
+STR_METRO_UNDERGROUND_ERR_NOTHING_HERE                          :{WHITE}... на этом слое здесь нет ничего вашего
+STR_METRO_UNDERGROUND_ERR_NO_TERRAFORM                          :{WHITE}... под землёй всё плоско: меняйте рельеф в виде поверхности (Ctrl+U)
 STR_METRO_UNDERGROUND_ERR_UNDER_RAIL                            :{WHITE}... метро не может лежать под путями поверхности
 STR_METRO_UNDERGROUND_ROW_STATION                               :Подземная платформа: протянуть по X или Y (вход в пределах 3 тайлов)
 STR_METRO_UNDERGROUND_ERR_CANT_STATION                          :{WHITE}Здесь нельзя построить подземную платформу...

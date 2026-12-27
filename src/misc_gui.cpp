@@ -36,6 +36,7 @@
 #include "viewport_type.h"
 #include "guitimer_func.h"
 #include "viewport_func.h"
+#include "metro_underground.h"
 #include "tile_cmd.h"
 #include "rev.h"
 #include "core/backup_type.hpp"
@@ -562,7 +563,7 @@ void ShowCostOrIncomeAnimation(int x, int y, int z, Money cost)
 {
 	if (IsHeadless() || !HasBit(_extra_display_opt, XDO_SHOW_MONEY_TEXT_EFFECTS) || cost == 0) return;
 
-	Point pt = RemapCoords(x, y, z);
+	Point pt = RemapCoords(x, y, MetroViewZ(x, y, z));
 	StringID msg = STR_INCOME_FLOAT_COST;
 
 	if (cost < 0) {
@@ -584,7 +585,7 @@ void ShowFeederIncomeAnimation(int x, int y, int z, Money transfer, Money income
 {
 	if (IsHeadless() || !HasBit(_extra_display_opt, XDO_SHOW_MONEY_TEXT_EFFECTS)) return;
 
-	Point pt = RemapCoords(x, y, z);
+	Point pt = RemapCoords(x, y, MetroViewZ(x, y, z));
 
 	if (income == 0) {
 		AddTextEffect(STR_FEEDER, pt.x, pt.y, DAY_TICKS, TextEffectMode::Rising, transfer);
@@ -609,7 +610,7 @@ void ShowFeederIncomeAnimation(int x, int y, int z, Money transfer, Money income
  */
 TextEffectID ShowFillingPercent(int x, int y, int z, uint8_t percent, StringID string)
 {
-	Point pt = RemapCoords(x, y, z);
+	Point pt = RemapCoords(x, y, MetroViewZ(x, y, z));
 
 	assert(string != STR_NULL);
 

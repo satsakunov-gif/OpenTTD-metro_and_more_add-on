@@ -48,6 +48,9 @@
 
 #include "table/strings.h"
 
+#include "metro_underground.h"
+#include "metro_underground_cmd.h"
+
 #include "safeguards.h"
 
 enum DemolishConfirmMode {
@@ -260,6 +263,11 @@ bool GUIPlaceProcDragXY(ViewportDragDropSelectionProcess proc, TileIndex start_t
 {
 	switch (proc) {
 		case DDSP_DEMOLISH_AREA: {
+			if (_metro_underground_view) {
+				/* Metro mod: dynamite works on the layer that is shown. */
+				Command<Commands::MetroClearUnderground>::Post(STR_ERROR_CAN_T_CLEAR_THIS_AREA, CommandCallback::PlaySound_EXPLOSION, end_tile, start_tile, _metro_underground_view_layer, _ctrl_pressed);
+				break;
+			}
 			_demolish_area_command = CommandContainer<Commands::ClearArea>(STR_ERROR_CAN_T_CLEAR_THIS_AREA, end_tile,
 					CmdPayload<Commands::ClearArea>::Make(start_tile, _ctrl_pressed), CommandCallback::PlaySound_EXPLOSION);
 

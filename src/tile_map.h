@@ -19,6 +19,22 @@
 #include "tile_map_extra.h"
 #endif
 
+extern bool _metro_flat_view; ///< Metro mod: all land counts as flat at height 0, see #MetroFlatViewScope.
+
+/**
+ * Metro mod: the underground levels are flat. While the underground view is on, the code of the viewports (drawing,
+ * the tile under the cursor, scrolling, redrawing) works on a flat map within this scope.
+ * Only for the local display, never around anything that changes the game state.
+ */
+class MetroFlatViewScope {
+	bool old;
+public:
+	explicit MetroFlatViewScope(bool condition) : old(_metro_flat_view) { if (condition) _metro_flat_view = true; }
+	~MetroFlatViewScope() { _metro_flat_view = this->old; }
+	MetroFlatViewScope(const MetroFlatViewScope &) = delete;
+	MetroFlatViewScope &operator=(const MetroFlatViewScope &) = delete;
+};
+
 /**
  * Returns the height of a tile
  *
@@ -32,6 +48,7 @@
  */
 [[debug_inline]] static inline uint TileHeight(TileIndex tile)
 {
+	if (_metro_flat_view) [[unlikely]] return 0;
 	/* this method is inlined in many places and is performance-critical, drop assertion in non-debug builds */
 #ifdef _DEBUG
 	dbg_assert_tile(tile < Map::Size(), tile);

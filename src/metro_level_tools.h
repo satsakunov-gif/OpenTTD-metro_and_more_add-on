@@ -27,7 +27,7 @@ struct Window;
  * The toolbar forwards clicks on the list and the placement events of the tool to these.
  */
 struct MetroLevelTools {
-	static constexpr int MAX_ROWS = 11; ///< Buttons that the rail toolbar has for the tools.
+	static constexpr int MAX_ROWS = 12; ///< Buttons that the rail toolbar has for the tools.
 
 	int selected = -1; ///< Row of the active tool, or -1.
 

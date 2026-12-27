@@ -18,6 +18,7 @@ CommandCost CmdMetroUpgradeStation(DoCommandFlags flags, TileIndex tile);
 CommandCost CmdMetroBuildExtraEntrance(DoCommandFlags flags, TileIndex tile, bool remove);
 
 DEF_CMD_TUPLE(Commands::MetroBuildUndergroundTrack, CmdMetroBuildUndergroundTrack, CMD_AUTO,                CommandType::LandscapeConstruction, CmdDataT<TileIndex, uint8_t, Track, bool>)
+DEF_CMD_TUPLE(Commands::MetroClearUnderground,     CmdMetroClearUnderground,      CMD_NO_TEST,             CommandType::LandscapeConstruction, CmdDataT<TileIndex, uint8_t, bool>) // pieces removed together make the cost of test and execution differ
 DEF_CMD_TUPLE(Commands::MetroBuildIncline,          CmdMetroBuildIncline,          CMD_AUTO,                CommandType::LandscapeConstruction, CmdDataT<TileIndex, uint8_t>)
 DEF_CMD_TUPLE(Commands::MetroBuildUndergroundDepot, CmdMetroBuildUndergroundDepot, CMD_AUTO,                CommandType::LandscapeConstruction, CmdDataT<uint8_t, DiagDirection, bool>)
 DEF_CMD_TUPLE(Commands::MetroBuildUndergroundStation, CmdMetroBuildUndergroundStation, CMD_AUTO,              CommandType::LandscapeConstruction, CmdDataT<TileIndex, uint8_t>)

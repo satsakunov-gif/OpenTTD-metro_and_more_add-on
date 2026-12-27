@@ -52,6 +52,8 @@
 #include "console_type.h"
 #include "date_func.h"
 #include "economy_func.h"
+#include "effectvehicle_base.h"
+#include "effectvehicle_func.h"
 #include "engine_base.h"
 #include "gfx_func.h"
 #include "gui.h"
@@ -85,20 +87,27 @@
 #include "table/sprites.h"
 #include "table/metro_underground_tables.h"
 
+#include <set>
+
 #include "safeguards.h"
 
 std::map<uint64_t, MetroUndergroundTile> _metro_underground;
 bool _metro_underground_view = false;
 uint8_t _metro_underground_view_layer = 1;
+static bool _metro_show_blocked = false; ///< Tiles where the layer of the view cannot pass are painted blue.
 TransparencyOptions _metro_view_transparency; ///< Extra transparency while the underground view is on (the player's settings stay untouched).
 
+/** Height of the effects under the ground, which mark them; the surface has no heights below 0. */
+static constexpr int METRO_UNDERGROUND_EFFECT_Z = -1;
+
+static void SetUndergroundView(bool underground);
 
 void MetroUndergroundReset()
 {
 	_metro_underground.clear();
 	MetroOverlayReset();
 	MetroStationsReset();
-	if (_metro_underground_view) MetroToggleUndergroundView();
+	SetUndergroundView(false);
 	_metro_underground_view_layer = 1;
 }
 
@@ -709,6 +718,78 @@ CommandCost CmdMetroBuildUndergroundDepot(DoCommandFlags flags, TileIndex tile, 
 	return ret;
 }
 
+/**
+ * Blow up everything of the company on a layer of an area: track, inclines, platforms, depots, transformers, and the
+ * entrance pavilions above (dynamite in the underground view).
+ * @param flags type of operation
+ * @param tile end tile of the area
+ * @param start start tile of the area
+ * @param layer 1..3
+ * @param diagonal the area is a diagonal one
+ */
+CommandCost CmdMetroClearUnderground(DoCommandFlags flags, TileIndex tile, TileIndex start, uint8_t layer, bool diagonal)
+{
+	if (start >= Map::Size() || layer < 1 || layer > METRO_LAYER_COUNT || !Company::IsValidID(_current_company)) return CMD_ERROR;
+
+	CommandCost cost(ExpensesType::Construction);
+	CommandCost last_error(STR_METRO_UNDERGROUND_ERR_NOTHING_HERE);
+	bool done = false;
+	std::set<uint64_t> inclines; // Upper ends of the inclines already counted: they go as a whole.
+	Money money = GetAvailableMoneyForCommand();
+
+	for (OrthogonalOrDiagonalTileIterator iter(tile, start, diagonal); *iter != INVALID_TILE; ++iter) {
+		const TileIndex t = *iter;
+		bool here = false;
+		auto add = [&](auto &&remove) {
+			CommandCost ret = remove(DoCommandFlags{flags}.Reset(DoCommandFlag::Execute));
+			if (ret.Failed()) {
+				last_error = std::move(ret);
+				return;
+			}
+			if (flags.Test(DoCommandFlag::Execute)) {
+				money -= ret.GetCost();
+				if (ret.GetCost() > 0 && money < 0) {
+					cost.SetAdditionalCashRequired(ret.GetCost());
+					return;
+				}
+				remove(flags);
+			}
+			cost.AddCost(ret.GetCost());
+			here = true;
+		};
+		/* An incline belongs to the layer above it but reaches this one too. */
+		for (uint8_t l = layer; l >= 1 && l + 1 >= layer; l--) {
+			const MetroUndergroundTile *found = GetMetroUndergroundTile(t, l);
+			if (found == nullptr || (l != layer && !found->IsIncline())) continue;
+			const MetroUndergroundTile ut = *found;
+			if (ut.IsIncline()) {
+				TileIndex top = t;
+				for (uint i = 0; i < ut.GetInclineIndex(); i++) top = TileAddByDiagDir(top, ReverseDiagDir(ut.GetInclineDown()));
+				if (!inclines.insert(MetroUndergroundKey(top, l)).second) continue;
+			}
+			if (ut.tracks == 0) {
+				add([&](DoCommandFlags f) { return Command<Commands::MetroBuildUndergroundDepot>::Do(f, t, l, DiagDirection::NE, true); });
+				continue;
+			}
+			for (Track track : SetTrackBitIterator(static_cast<TrackBits>(ut.tracks))) {
+				add([&](DoCommandFlags f) { return Command<Commands::MetroBuildUndergroundTrack>::Do(f, t, t, l, track, true); });
+			}
+			if (cost.GetAdditionalCashRequired() > 0) return cost;
+		}
+		/* A pavilion on the surface is seen here as well; the portal of a transformer went with its track. */
+		if (IsTileType(t, TileType::Object) && GetObjectType(t) == OBJECT_METRO_ENTRANCE && Object::GetByTile(t)->view == 0) {
+			add([&](DoCommandFlags f) { return Command<Commands::LandscapeClear>::Do(DoCommandFlags{f}.Reset(DoCommandFlag::Auto), t); });
+		}
+		if (cost.GetAdditionalCashRequired() > 0) return cost;
+		if (!here) continue;
+		done = true;
+		if (flags.Test(DoCommandFlag::Execute) && _pause_mode.None()) {
+			CreateEffectVehicle(TileX(t) * TILE_SIZE + TILE_SIZE / 2, TileY(t) * TILE_SIZE + TILE_SIZE / 2, METRO_UNDERGROUND_EFFECT_Z, tile == start ? EV_EXPLOSION_SMALL : EV_EXPLOSION_LARGE);
+		}
+	}
+	return done ? cost : last_error;
+}
+
 /** Whether an entrance of the company (pavilion, sidewalk or basement) stands within #METRO_ENTRANCE_PLATFORM_RADIUS of the tile. */
 static bool HasEntranceNear(TileIndex tile, Owner owner)
 {
@@ -860,9 +941,10 @@ CommandCost CmdMetroBuildEntrance(DoCommandFlags flags, TileIndex tile, [[maybe_
 static const TransparencyOptions METRO_VIEW_TRANSPARENT{TransparencyOption::Trees, TransparencyOption::Houses, TransparencyOption::Industries,
 		TransparencyOption::Buildings, TransparencyOption::Bridges, TransparencyOption::Structures, TransparencyOption::Catenary};
 
-void MetroToggleUndergroundView()
+static void SetUndergroundView(bool underground)
 {
-	_metro_underground_view = !_metro_underground_view;
+	if (_metro_underground_view == underground) return;
+	_metro_underground_view = underground;
 	if (_metro_underground_view) {
 		_metro_view_transparency = METRO_VIEW_TRANSPARENT;
 		if (_metro_underground_view_layer < 1 || _metro_underground_view_layer > METRO_LAYER_COUNT) _metro_underground_view_layer = 1;
@@ -875,16 +957,44 @@ void MetroToggleUndergroundView()
 	SetWindowClassesDirty(WindowClass::TransparencyToolbar);
 }
 
+void MetroToggleUndergroundView()
+{
+	/* The underground is flat: every viewport keeps the tile in its middle, not the height. */
+	std::vector<std::pair<Window *, Point>> places;
+	for (Window *w : Window::Iterate()) {
+		if (w->viewport == nullptr) continue;
+		ClearViewportLandPixelCache(w->viewport);
+		if (w->viewport->follow_vehicle != VehicleID::Invalid()) continue;
+		places.emplace_back(w, InverseRemapCoords2(w->viewport->scrollpos_x + w->viewport->virtual_width / 2, w->viewport->scrollpos_y + w->viewport->virtual_height / 2, true));
+	}
+	SetUndergroundView(!_metro_underground_view);
+	for (auto [w, pt] : places) ScrollWindowTo(pt.x, pt.y, -1, w, true);
+}
+
+/**
+ * Height at which something of the map is shown: the underground view is flat, and in the surface view the things under
+ * the ground (at height 0) are placed on the land above them.
+ */
+int MetroViewZ(int x, int y, int z)
+{
+	if (_metro_underground_view) return 0;
+	if (z != 0 || _metro_overlay.empty() || x < 0 || y < 0 || x >= static_cast<int>(Map::SizeX() * TILE_SIZE) || y >= static_cast<int>(Map::SizeY() * TILE_SIZE)) return z;
+	TileIndex tile = TileVirtXY(x, y);
+	return IsMetroOverlayTile(tile) ? static_cast<int>(TilePixelHeight(tile)) : z;
+}
+
 MetroSurfaceSprites _metro_surface_sprites = MetroSurfaceSprites::Normal;
 
-/** What stays of the surface in the underground view: the shadows of what the shallow layers must go around. */
-MetroSurfaceSprites MetroSurfaceSpritesOfTile(TileType type)
+/** What stays of the surface in the underground view: the shadows of what the shallow layers must go around, and the entrances. */
+MetroSurfaceSprites MetroSurfaceSpritesOfTile(TileIndex tile)
 {
-	switch (type) {
-		case TileType::House:
-		case TileType::Industry:
+	if (tile == INVALID_TILE) return MetroSurfaceSprites::Normal; // Outside the map.
+	switch (GetTileType(tile)) {
 		case TileType::Object:
-		case TileType::Station: return MetroSurfaceSprites::Ghost;
+			if (IsMetroEntranceObject(GetObjectType(tile))) return MetroSurfaceSprites::Building;
+			[[fallthrough]];
+		case TileType::House:
+		case TileType::Industry: return MetroSurfaceSprites::Ghost;
 		default: return MetroSurfaceSprites::Dropped;
 	}
 }
@@ -892,6 +1002,7 @@ MetroSurfaceSprites MetroSurfaceSpritesOfTile(TileType type)
 /** Whether a vehicle is drawn (and can be clicked) in the current view: trains of the metro only under the ground, all others only above. */
 bool MetroIsVehicleShown(const Vehicle *v)
 {
+	if (v->type == VehicleType::Effect && v->z_pos < 0) return _metro_underground_view;
 	return MetroIsUndergroundVehicleTile(v->tile) == _metro_underground_view;
 }
 
@@ -947,6 +1058,34 @@ static void DrawUndergroundTrack(const TileInfo *ti, const MetroUndergroundTile 
 	for (Track t : SetTrackBitIterator(static_cast<TrackBits>(ut.tracks))) DrawGroundSpriteAt(pieces[t] | transparent, pal, 0, 0, 0);
 }
 
+/** Whether track of the layer can pass the tile neither along X nor along Y (own things of the layer are no obstacle). */
+static bool IsUndergroundTileBlocked(TileIndex tile, uint layer)
+{
+	if (const MetroUndergroundTile *ut = GetMetroUndergroundTile(tile, layer); ut != nullptr) return Owner{ut->owner} != _local_company;
+	if (layer > 1) {
+		const MetroUndergroundTile *above = GetMetroUndergroundTile(tile, layer - 1);
+		if (above != nullptr && above->IsIncline()) return Owner{above->owner} != _local_company;
+	}
+	if (MetroCheckUndergroundSurface(tile, layer).Failed()) return true;
+	for (TrackBits bit : {TRACK_BIT_X, TRACK_BIT_Y}) {
+		if (CheckOtherLayers(tile, layer, bit).Succeeded() && CheckSurfaceJoin(tile, bit).Succeeded()) return false;
+	}
+	return true;
+}
+
+/** Outline of a station of the surface: a red line along the edges where the station ends. */
+static void DrawSurfaceStationOutline(TileIndex tile)
+{
+	if (!IsTileType(tile, TileType::Station) || IsBuoy(tile) || !MetroHasSprite(MetroSpriteId::StationOutline)) return;
+	for (DiagDirection dir : EnumRange(DiagDirection::End)) {
+		TileIndex next = TileAddByDiagDir(tile, dir);
+		if (IsValidTile(next) && IsTileType(next, TileType::Station) && GetStationIndex(next) == GetStationIndex(tile) && !IsBuoy(next)) continue;
+		DrawGroundSpriteAt(MetroSprite(MetroSpriteId::StationOutline, 0, to_underlying(dir)), PAL_NONE, 0, 0, 0);
+	}
+}
+
+static void DrawUndergroundLayers(const TileInfo *ti);
+
 void MetroUndergroundDrawTile(const TileInfo *ti)
 {
 	if (!_metro_underground_view) return;
@@ -967,8 +1106,10 @@ void MetroUndergroundDrawTile(const TileInfo *ti)
 		MetroSpriteId sprite = static_cast<MetroSpriteId>(to_underlying(MetroSpriteId::RockFirst) + to_underlying(rock));
 		DrawGroundSpriteAt(MetroSprite(sprite, SPR_FLAT_ROCKY_LAND_1 + offset, offset), PAL_NONE, 0, 0, 0);
 	}
+	const bool blocked = _metro_show_blocked && MetroHasSprite(MetroSpriteId::Blocked) && IsUndergroundTileBlocked(ti->tile, _metro_underground_view_layer);
+	if (blocked) DrawGroundSpriteAt(MetroSprite(MetroSpriteId::Blocked, 0), PAL_NONE, 0, 0, 0);
 	/* Decorations in the earth where no metro is: placeholders (rocks) for fossils, dinosaur skeletons, worms... */
-	if (rock == MetroRock::None && GetMetroUndergroundTile(ti->tile, _metro_underground_view_layer) == nullptr) {
+	if (!blocked && rock == MetroRock::None && GetMetroUndergroundTile(ti->tile, _metro_underground_view_layer) == nullptr) {
 		uint32_t hash = (ti->tile.base() * 2654435761U) ^ (_metro_underground_view_layer * 40503U);
 		if ((hash >> 8) % METRO_UNDERGROUND_DECOR_RARITY != 0) {
 			/* Nothing here. */
@@ -978,8 +1119,15 @@ void MetroUndergroundDrawTile(const TileInfo *ti)
 			if (offset == 0) DrawGroundSpriteAt(MetroSprite(MetroSpriteId::Decoration, 0, decor[(_metro_underground_view_layer - 1) % 3][(hash >> 20) % 8]), PAL_NONE, 0, 0, 0);
 		} else DrawGroundSpriteAt(((hash >> 20) & 1 ? SPR_FLAT_ROCKY_LAND_1 : SPR_FLAT_ROCKY_LAND_2) + offset, PAL_NONE, 0, 0, 0);
 	}
+	DrawUndergroundLayers(ti);
+	DrawSurfaceStationOutline(ti->tile);
+}
+
+/** Draw what is built under the ground on the tile: other layers faded first, the chosen one bright on top. */
+static void DrawUndergroundLayers(const TileInfo *ti)
+{
 	if (_metro_underground.empty()) return;
-	/* Other layers faded first, the chosen one bright on top. */
+	const uint offset = SlopeToSpriteOffset(ti->tileh);
 	for (uint layer = 1; layer <= METRO_LAYER_COUNT; layer++) {
 		const MetroUndergroundTile *ut = GetMetroUndergroundTile(ti->tile, layer);
 		if (ut == nullptr) continue;
@@ -1015,6 +1163,7 @@ void MetroUndergroundDrawTile(const TileInfo *ti)
 /** Rows of the underground tools. */
 enum MetroUndergroundRow : int {
 	MUR_VIEW,   ///< View "surface / underground" (Ctrl+U).
+	MUR_BLOCKED, ///< Paint the tiles where the layer cannot pass.
 	MUR_LINE,   ///< Track, dragged in any direction as with the autorail tool.
 	MUR_INCLINE, ///< Incline to the next deeper layer, dragged from the upper end.
 	MUR_STATION, ///< Underground platform, dragged along X or Y.
@@ -1038,18 +1187,18 @@ struct MetroUndergroundTools : MetroLevelTools {
 	uint8_t Layer() const { return _metro_underground_view_layer; }
 
 	int RowCount() const override { return MUR_COUNT; }
-	bool IsRowActive(int row) const override { return row == MUR_VIEW ? _metro_underground_view : row == this->selected; }
+	bool IsRowActive(int row) const override { return row == MUR_VIEW ? _metro_underground_view : (row == MUR_BLOCKED ? _metro_show_blocked : row == this->selected); }
 	int RowDirection(int row) const override { return row == MUR_DEPOT || row == MUR_TRANSFORMER ? this->depot_dir : -1; }
 	StringID Hint() const override { return STR_METRO_UNDERGROUND_TOOLBAR_HINT; }
 
 	SpriteID GetRowSprite(int row) const override
 	{
 		static const SpriteID sprites[MUR_COUNT] = {
-			SPR_IMG_SHOW_COUNTOURS, SPR_IMG_RAIL_NE, SPR_IMG_TERRAFORM_DOWN, SPR_IMG_RAIL_STATION, SPR_IMG_DEPOT_RAIL,
+			SPR_IMG_SHOW_COUNTOURS, SPR_IMG_SHOW_VEHICLES, SPR_IMG_RAIL_NE, SPR_IMG_TERRAFORM_DOWN, SPR_IMG_RAIL_STATION, SPR_IMG_DEPOT_RAIL,
 			SPR_IMG_TUNNEL_RAIL, SPR_IMG_DYNAMITE, SPR_IMG_TOWN, SPR_IMG_SIGN, SPR_IMG_SUBSIDIES, SPR_IMG_COMPANY_FINANCE,
 		};
 		static const MetroSpriteId own[MUR_COUNT] = {
-			MetroSpriteId::IconMetroView, MetroSpriteId::IconMetroLine, MetroSpriteId::IconMetroIncline, MetroSpriteId::IconMetroPlatform, MetroSpriteId::IconMetroDepot,
+			MetroSpriteId::IconMetroView, MetroSpriteId::IconMetroBlocked, MetroSpriteId::IconMetroLine, MetroSpriteId::IconMetroIncline, MetroSpriteId::IconMetroPlatform, MetroSpriteId::IconMetroDepot,
 			MetroSpriteId::IconMetroTransformer, MetroSpriteId::IconMetroRemove, MetroSpriteId::IconMetroEntrance, MetroSpriteId::IconMetroSidewalk, MetroSpriteId::IconMetroUpgrade, MetroSpriteId::IconMetroMall,
 		};
 		return MetroSprite(own[row], sprites[row]);
@@ -1062,6 +1211,7 @@ struct MetroUndergroundTools : MetroLevelTools {
 			case MUR_VIEW:
 				available = true;
 				return GetString(_metro_underground_view ? STR_METRO_UNDERGROUND_ROW_VIEW_UNDER : STR_METRO_UNDERGROUND_ROW_VIEW_SURFACE);
+			case MUR_BLOCKED: available = true; return GetString(STR_METRO_UNDERGROUND_ROW_BLOCKED);
 			case MUR_LINE: return GetString(STR_METRO_UNDERGROUND_ROW_LINE, GetUndergroundPiecePrice(this->Layer()));
 			case MUR_INCLINE:
 				if (this->Layer() >= METRO_LAYER_COUNT) {
@@ -1088,6 +1238,12 @@ struct MetroUndergroundTools : MetroLevelTools {
 		if (row < 0 || row >= MUR_COUNT) return false;
 		if (row == MUR_VIEW) {
 			MetroToggleUndergroundView();
+			return this->selected >= 0;
+		}
+		if (row == MUR_BLOCKED) {
+			_metro_show_blocked = !_metro_show_blocked;
+			if (_metro_show_blocked && !_metro_underground_view) MetroToggleUndergroundView();
+			MarkWholeScreenDirty();
 			return this->selected >= 0;
 		}
 		if (row == MUR_MALLS) {
@@ -1624,6 +1780,13 @@ bool ConMetroUnderground(std::span<std::string_view> argv)
 		uint8_t layer = static_cast<uint8_t>(ParseInteger<uint>(argv[4]).value_or(0));
 		uint corner = std::min<uint>(ParseInteger<uint>(argv[5]).value_or(0), 3);
 		ConsoleCommand<Commands::MetroBuildUndergroundTrack>(*t, *t, layer, _metro_corner_tracks[corner], false);
+		return true;
+	}
+	if (cmd == "clear" && argv.size() > 6) {
+		auto a = ParseConsoleTile(argv[2], argv[3]);
+		auto b = ParseConsoleTile(argv[4], argv[5]);
+		if (!a.has_value() || !b.has_value()) return false;
+		ConsoleCommand<Commands::MetroClearUnderground>(*b, *a, static_cast<uint8_t>(ParseInteger<uint>(argv[6]).value_or(1)), false);
 		return true;
 	}
 	if ((cmd == "line" || cmd == "remove") && argv.size() > 6) {

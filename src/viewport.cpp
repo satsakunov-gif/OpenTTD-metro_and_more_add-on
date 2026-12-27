@@ -144,6 +144,9 @@
 #include "metro_power.h"
 #include "metro_traffic.h"
 #include "metro_underground.h"
+#include "error.h"
+
+extern TransparencyOptions _metro_view_transparency; // metro_underground.cpp
 
 #include "safeguards.h"
 
@@ -714,13 +717,13 @@ void InitializeWindowViewport(Window *w, int x, int y,
 
 		vp->follow_vehicle = (VehicleID)(follow_flags & 0xFFFFF);
 		veh = Vehicle::Get(vp->follow_vehicle)->GetMovingFront();
-		pt = MapXYZToViewport(vp, veh->x_pos, veh->y_pos, veh->z_pos);
+		pt = MapXYZToViewport(vp, veh->x_pos, veh->y_pos, MetroViewZ(veh->x_pos, veh->y_pos, veh->z_pos));
 	} else {
 		x = TileX(TileIndex{follow_flags}) * TILE_SIZE;
 		y = TileY(TileIndex{follow_flags}) * TILE_SIZE;
 
 		vp->follow_vehicle = VehicleID::Invalid();
-		pt = MapXYZToViewport(vp, x, y, GetSlopePixelZ(x, y));
+		pt = MapXYZToViewport(vp, x, y, MetroViewZ(x, y, GetSlopePixelZ(x, y)));
 	}
 
 	vp->scrollpos_x = pt.x;
@@ -1166,7 +1169,7 @@ static void AddChildSpriteToFoundation(SpriteID image, PaletteID pal, const SubS
  */
 void DrawGroundSpriteAt(SpriteID image, PaletteID pal, int32_t x, int32_t y, int z, const SubSprite *sub, int extra_offs_x, int extra_offs_y)
 {
-	if (_metro_surface_sprites == MetroSurfaceSprites::Ghost) return; // Metro mod: the earth of the layer is drawn instead.
+	if (_metro_surface_sprites != MetroSurfaceSprites::Normal) return; // Metro mod: the earth of the layer is drawn instead.
 	/* Switch to first foundation part, if no foundation was drawn */
 	if (_vd.foundation_part == FoundationPart::None) _vd.foundation_part = FoundationPart::Normal;
 
@@ -1988,8 +1991,12 @@ static void ViewportAddLandscape()
 
 				bool no_ground_tiles = min_visible_height > 0;
 				/* Metro mod: under the ground the buildings are only shadows, the rest of the surface is not drawn. */
-				if (_metro_underground_view) _metro_surface_sprites = MetroSurfaceSpritesOfTile(tile_type);
-				_tile_type_procs[tile_type]->draw_tile_proc(&_cur_ti, { min_visible_height, no_ground_tiles });
+				const TransparencyOptions metro_transparency = _metro_view_transparency;
+				if (_metro_underground_view) _metro_surface_sprites = MetroSurfaceSpritesOfTile(_cur_ti.tile);
+				if (_metro_surface_sprites == MetroSurfaceSprites::Building) _metro_view_transparency = {};
+				/* What is not shown is not drawn at all: shores and rivers cannot be drawn on flat land. */
+				if (_metro_surface_sprites != MetroSurfaceSprites::Dropped) _tile_type_procs[tile_type]->draw_tile_proc(&_cur_ti, { min_visible_height, no_ground_tiles });
+				_metro_view_transparency = metro_transparency;
 				if (_cur_ti.tile != INVALID_TILE && min_visible_height <= 0) {
 					if (!_metro_underground_view) DrawTileSelection(&_cur_ti);
 					DrawTileZoning(&_cur_ti);
@@ -2065,6 +2072,35 @@ void ViewportAddString(ViewportDrawerDynamic *vdd, const DrawPixelInfo *dpi, con
 	}
 }
 
+/**
+ * Metro mod: the sign of a town, station or waypoint where the underground view shows it, on the flat ground.
+ * @param sign the sign, placed on the surface
+ * @param xy the tile it belongs to
+ * @param above how far above the tile it hangs
+ */
+static ViewportSign MetroViewSign(const ViewportSign &sign, TileIndex xy, int above)
+{
+	ViewportSign s = sign;
+	if (_metro_underground_view) s.top = RemapCoords(TileX(xy) * TILE_SIZE, TileY(xy) * TILE_SIZE, 0).y - above * ZOOM_BASE;
+	return s;
+}
+
+static ViewportSign MetroViewSign(const BaseStation *st) { return MetroViewSign(st->sign, st->xy, 32); }
+static ViewportSign MetroViewSign(const Town *t) { return MetroViewSign(t->cache.sign, t->xy, 24); }
+
+static ViewportSign MetroViewSign(const Sign *si)
+{
+	ViewportSign s = si->sign;
+	if (_metro_underground_view) s.top = RemapCoords(si->x, si->y, 0).y - 6 * ZOOM_BASE;
+	return s;
+}
+
+/** Metro mod: the signs are searched where they are on the surface: up to the highest mountain above their place in the flat view. */
+static int MetroViewSignSearchMargin()
+{
+	return _metro_underground_view ? (_settings_game.construction.map_height_limit * TILE_HEIGHT + 32) * ZOOM_BASE : 0;
+}
+
 static Rect ExpandRectWithViewportSignMargins(Rect r, ZoomLevel zoom)
 {
 	const int fh = std::max(GetCharacterHeight(FontSize::Normal), GetCharacterHeight(FontSize::Small));
@@ -2074,7 +2110,7 @@ static Rect ExpandRectWithViewportSignMargins(Rect r, ZoomLevel zoom)
 
 	r.left -= expand_x;
 	r.right += expand_x;
-	r.top -= expand_y;
+	r.top -= expand_y + MetroViewSignSearchMargin();
 	r.bottom += expand_y;
 
 	return r;
@@ -2094,7 +2130,8 @@ static void ViewportAddTownStrings(ViewportDrawerDynamic *vdd, DrawPixelInfo *dp
 
 	StringID stringid = small ? STR_VIEWPORT_TOWN_LABEL_TINY : STR_VIEWPORT_TOWN_LABEL;
 	for (const Town *t : towns) {
-		StringSpriteToDraw *str = ViewportAddString(vdd, dpi, &t->cache.sign, flags);
+		const ViewportSign sign = MetroViewSign(t);
+		StringSpriteToDraw *str = ViewportAddString(vdd, dpi, &sign, flags);
 		if (str != nullptr) {
 			str->FillDetails(stringid, t->index.base(), t->LabelParam2(), Colours::Invalid);
 		}
@@ -2119,7 +2156,8 @@ static void ViewportAddSignStrings(ViewportDrawerDynamic *vdd, DrawPixelInfo *dp
 	flags.Set(vdd->IsTransparencySet(TransparencyOption::Signs) ? ViewportStringFlag::TransparentRect : ViewportStringFlag::ColourRect);
 
 	for (const Sign *si : signs) {
-		StringSpriteToDraw *str = ViewportAddString(vdd, dpi, &si->sign, (si->owner == OWNER_DEITY) ? deity_flags : flags);
+		const ViewportSign sign = MetroViewSign(si);
+		StringSpriteToDraw *str = ViewportAddString(vdd, dpi, &sign, (si->owner == OWNER_DEITY) ? deity_flags : flags);
 		if (str != nullptr) {
 			Colours colour;
 			if (si->owner == OWNER_NONE) {
@@ -2148,7 +2186,8 @@ static void ViewportAddStationStrings(ViewportDrawerDynamic *vdd, DrawPixelInfo 
 	if (small) flags.Set(ViewportStringFlag::Small);
 
 	for (const BaseStation *st : stations) {
-		StringSpriteToDraw *str = ViewportAddString(vdd, dpi, &st->sign, flags);
+		const ViewportSign sign = MetroViewSign(st);
+		StringSpriteToDraw *str = ViewportAddString(vdd, dpi, &sign, flags);
 		if (str == nullptr) continue;
 
 		Colours colour = (st->owner == OWNER_NONE || !st->IsInUse()) ? Colours::Grey : _company_colours[st->owner];
@@ -2300,7 +2339,7 @@ void ViewportSign::MarkDirty(ZoomLevel maxzoom) const
 		zl.left   = this->center - ScaleByZoom(width / 2 + 1, zoom);
 		zl.top    = this->top    - ScaleByZoom(1, zoom);
 		zl.right  = this->center + ScaleByZoom(width / 2 + 1, zoom);
-		zl.bottom = this->top    + ScaleByZoom((zoom >= small_from) ? small_height : normal_height, zoom);
+		zl.bottom = this->top    + ScaleByZoom((zoom >= small_from) ? small_height : normal_height, zoom) + MetroViewSignSearchMargin();
 	}
 
 	for (Viewport *vp : _viewport_window_cache) {
@@ -4152,6 +4191,7 @@ static void ViewportDoDrawRenderJob(Viewport *vp, ViewportDrawerDynamic *vdd);
 /* This is run in the main thread */
 void ViewportDoDraw(Viewport *vp, int left, int top, int right, int bottom, NWidgetDisplayFlags display_flags)
 {
+	MetroFlatViewScope flat(_metro_underground_view); // Metro mod: the levels under the ground are flat.
 	if (_spare_viewport_drawers.empty()) {
 		_vdd.reset(new ViewportDrawerDynamic());
 	} else {
@@ -4517,6 +4557,7 @@ void Window::DrawViewport(NWidgetDisplayFlags display_flags) const
  */
 static inline void ClampViewportToMap(const Viewport *vp, int *scroll_x, int *scroll_y)
 {
+	MetroFlatViewScope flat(_metro_underground_view); // Metro mod: the levels under the ground are flat.
 	/* Centre of the viewport is hot spot. */
 	Point pt = {
 		*scroll_x + vp->virtual_width / 2,
@@ -4582,7 +4623,7 @@ void UpdateNextViewportPosition(Window *w, uint32_t delta_ms)
 
 	if (w->viewport->follow_vehicle != VehicleID::Invalid()) {
 		const Vehicle *veh = Vehicle::Get(w->viewport->follow_vehicle)->GetMovingFront();
-		Point pt = MapXYZToViewport(vp, veh->x_pos, veh->y_pos, veh->z_pos);
+		Point pt = MapXYZToViewport(vp, veh->x_pos, veh->y_pos, MetroViewZ(veh->x_pos, veh->y_pos, veh->z_pos));
 
 		w->viewport->next_scrollpos_x = pt.x;
 		w->viewport->next_scrollpos_y = pt.y;
@@ -4933,6 +4974,7 @@ void ConstrainAllViewportsZoom()
  */
 void MarkTileDirtyByTile(TileIndex tile, ViewportMarkDirtyFlags flags, int bridge_level_offset, int tile_height_override)
 {
+	if (_metro_underground_view) tile_height_override = 0; // Metro mod: the levels under the ground are flat.
 	Point pt = RemapCoords(TileX(tile) * TILE_SIZE, TileY(tile) * TILE_SIZE, tile_height_override * TILE_HEIGHT);
 	MarkAllViewportsDirty(
 			pt.x - 31  * ZOOM_BASE,
@@ -4945,6 +4987,7 @@ void MarkTileDirtyByTile(TileIndex tile, ViewportMarkDirtyFlags flags, int bridg
 
 void MarkTileGroundDirtyByTile(TileIndex tile, ViewportMarkDirtyFlags flags)
 {
+	MetroFlatViewScope flat(_metro_underground_view); // Metro mod: the levels under the ground are flat.
 	int x = TileX(tile) * TILE_SIZE;
 	int y = TileY(tile) * TILE_SIZE;
 	Point top = RemapCoords(x, y, GetTileMaxPixelZ(tile));
@@ -4989,6 +5032,7 @@ void MarkViewportLineDirty(Viewport * const vp, const Point from_pt, const Point
 
 void MarkTileLineDirty(const TileIndex from_tile, const TileIndex to_tile, ViewportMarkDirtyFlags flags)
 {
+	MetroFlatViewScope flat(_metro_underground_view); // Metro mod: the levels under the ground are flat.
 	dbg_assert(from_tile != INVALID_TILE);
 	dbg_assert(to_tile != INVALID_TILE);
 
@@ -5105,6 +5149,7 @@ void ChangeFixedViewportRoutePath(VehicleID from, VehicleID to)
  */
 static void SetSelectionTilesDirty()
 {
+	MetroFlatViewScope flat(_metro_underground_view); // Metro mod: the levels under the ground are flat.
 	int x_size = _thd.size.x;
 	int y_size = _thd.size.y;
 
@@ -5236,14 +5281,14 @@ void SetSelectionPalette(PaletteID pal)
  * @param sign the sign to check
  * @return true if the sign was hit
  */
-static bool CheckClickOnViewportSign(const Viewport *vp, int x, int y, const ViewportSign *sign)
+static bool CheckClickOnViewportSign(const Viewport *vp, int x, int y, const ViewportSign &sign)
 {
 	bool small = (vp->zoom >= ZoomLevel::Out4x);
-	int sign_half_width = ScaleByZoom((small ? sign->width_small : sign->width_normal) / 2, vp->zoom);
+	int sign_half_width = ScaleByZoom((small ? sign.width_small : sign.width_normal) / 2, vp->zoom);
 	int sign_height = ScaleByZoom(WidgetDimensions::scaled.fullbevel.top + GetCharacterHeight(small ? FontSize::Small : FontSize::Normal) + WidgetDimensions::scaled.fullbevel.bottom, vp->zoom);
 
-	return y >= sign->top && y < sign->top + sign_height &&
-			x >= sign->center - sign_half_width && x < sign->center + sign_half_width;
+	return y >= sign.top && y < sign.top + sign_height &&
+			x >= sign.center - sign_half_width && x < sign.center + sign_half_width;
 }
 
 
@@ -5288,7 +5333,7 @@ static bool CheckClickOnViewportSign(const Viewport *vp, int x, int y)
 				if (facilities.None()) facilities = STATION_FACILITY_GHOST;
 				if (!facilities.Any(_facility_display_opt)) break;
 
-				if (CheckClickOnViewportSign(vp, x, y, &st->sign)) last_st = st;
+				if (CheckClickOnViewportSign(vp, x, y, MetroViewSign(st))) last_st = st;
 				break;
 			}
 
@@ -5297,20 +5342,20 @@ static bool CheckClickOnViewportSign(const Viewport *vp, int x, int y)
 				st = BaseStation::Get(item.GetIdAs<StationID>());
 				if (!show_competitors && _local_company != st->owner && st->owner != OWNER_NONE) break;
 				if (hide_hidden_waypoints && HasBit(Waypoint::From(st)->waypoint_flags, WPF_HIDE_LABEL)) break;
-				if (CheckClickOnViewportSign(vp, x, y, &st->sign)) last_st = st;
+				if (CheckClickOnViewportSign(vp, x, y, MetroViewSign(st))) last_st = st;
 				break;
 
 			case ViewportSignKdtreeItem::VKI_TOWN:
 				if (!show_towns) break;
 				t = Town::Get(item.GetIdAs<TownID>());
-				if (CheckClickOnViewportSign(vp, x, y, &t->cache.sign)) last_t = t;
+				if (CheckClickOnViewportSign(vp, x, y, MetroViewSign(t))) last_t = t;
 				break;
 
 			case ViewportSignKdtreeItem::VKI_SIGN:
 				if (!show_signs) break;
 				si = Sign::Get(item.GetIdAs<SignID>());
 				if (!show_competitors && _local_company != si->owner && si->owner != OWNER_DEITY) break;
-				if (CheckClickOnViewportSign(vp, x, y, &si->sign)) last_si = si;
+				if (CheckClickOnViewportSign(vp, x, y, MetroViewSign(si))) last_si = si;
 				break;
 
 			default:
@@ -5574,6 +5619,7 @@ bool ScrollWindowTo(int x, int y, int z, Window *w, bool instant)
 			z = TileHeightOutsideMap(x / (int)TILE_SIZE, y / (int)TILE_SIZE);
 		}
 	}
+	z = MetroViewZ(x, y, z);
 
 	Point pt = MapXYZToViewport(w->viewport, x, y, z);
 	w->viewport->CancelFollow(*w);
@@ -5898,6 +5944,11 @@ static void HideMeasurementTooltips()
  */
 void VpStartPlaceSizing(TileIndex tile, ViewportPlaceMethod method, ViewportDragDropSelectionProcess process)
 {
+	if (_metro_underground_view && (process == DDSP_RAISE_AND_LEVEL_AREA || process == DDSP_LOWER_AND_LEVEL_AREA || process == DDSP_LEVEL_AREA)) {
+		/* Metro mod: the levels under the ground are flat. */
+		ShowErrorMessage(GetEncodedString(STR_ERROR_CAN_T_LEVEL_LAND_HERE), GetEncodedString(STR_METRO_UNDERGROUND_ERR_NO_TERRAFORM), WarningLevel::Info);
+		return;
+	}
 	_thd.select_method = method;
 	_thd.select_proc   = process;
 	_thd.selend.x = TileX(tile) * TILE_SIZE;

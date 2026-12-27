@@ -15,6 +15,7 @@
 #include "spritecache.h"
 #include "station_map.h"
 #include "viewport_func.h"
+#include "metro_underground.h"
 #include "command_func.h"
 #include "landscape.h"
 #include "void_map.h"
@@ -143,6 +144,7 @@ uint8_t _cached_tree_placement_highest_snowline = 0;
 Point InverseRemapCoords2(int x, int y, bool clamp_to_map, bool *clamped)
 {
 	if (clamped != nullptr) *clamped = false; // Not clamping yet.
+	MetroFlatViewScope flat(_metro_underground_view); // Metro mod: the levels under the ground are flat.
 
 	/* Initial x/y world coordinate is like if the landscape
 	 * was completely flat on height 0. */

@@ -11,7 +11,7 @@
  * Every underground tile is kept as a complete map tile (rail track, depot, later stations): #_metro_overlay maps
  * the surface tile index to its tile data. While the engine works on the underground - the trains tick, a command
  * builds a depot or a train under the ground - #MetroUndergroundScope swaps all these tiles into the map in place of
- * the surface (the height stays the surface one) and back afterwards. So the vanilla code for trains, signals, path
+ * the surface and back afterwards; the underground is flat, at height 0 (see tile_map.cpp). So the vanilla code for trains, signals, path
  * finding and depots runs unchanged on the underground. Track of the underground never joins track of the surface
  * (construction checks both ways); the transformer will be the only way between them.
  */
@@ -40,8 +40,13 @@ inline bool IsMetroOverlayTile(TileIndex tile)
 	return !_metro_overlay.empty() && _metro_overlay.contains(tile.base());
 }
 
+extern int _metro_overlay_depth; ///< Nesting of #MetroUndergroundScope; swapped in while > 0.
+
 /** Whether the underground tiles are swapped into the map now. */
-bool IsMetroOverlayActive();
+inline bool IsMetroOverlayActive()
+{
+	return _metro_overlay_depth > 0;
+}
 
 /** Swaps the underground into the map for its lifetime (nested scopes swap once). */
 class MetroUndergroundScope {
@@ -65,6 +70,7 @@ bool MetroOverlayHasTrainOn(TileIndex tile);
 bool MetroIsUndergroundVehicleTile(TileIndex tile);
 StationID MetroOverlayStationIndex(TileIndex tile);
 void MetroOverlayAfterLoadStationRects();
+void MetroOverlayAfterLoadTrains();
 void MetroOverlayDrawTile(struct TileInfo *ti);
 
 #endif /* METRO_OVERLAY_H */

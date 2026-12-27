@@ -66,10 +66,12 @@ extern uint8_t _metro_underground_view_layer; ///< Layer shown bright in the und
 enum class MetroSurfaceSprites : uint8_t {
 	Normal,  ///< As they are.
 	Ghost,   ///< Shadows only: buildings in the underground view.
-	Dropped, ///< Not at all: people, cars, trees, fences... in the underground view.
+	Building, ///< The building as it is without its ground: entrances of the metro in the underground view.
+	Dropped, ///< Not at all: people, cars, trees, fences, stations (only outlined)... in the underground view.
 };
 extern MetroSurfaceSprites _metro_surface_sprites; ///< State while a tile of the surface is drawn.
-MetroSurfaceSprites MetroSurfaceSpritesOfTile(TileType type);
+MetroSurfaceSprites MetroSurfaceSpritesOfTile(TileIndex tile);
+int MetroViewZ(int x, int y, int z);
 bool MetroIsVehicleShown(const Vehicle *v);
 bool MetroIsVehicleFaded(const Vehicle *v);
 

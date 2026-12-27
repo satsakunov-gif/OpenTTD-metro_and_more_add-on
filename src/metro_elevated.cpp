@@ -181,7 +181,10 @@ void MetroDrawElevatedBase(TileInfo *ti, uint level, Axis axis)
 	DrawGroundSprite(SPR_FLAT_GRASS_TILE, PAL_NONE);
 
 	int deck = ti->z + static_cast<int>(level * TILE_HEIGHT);
-	if (!IsInvisibilitySet(TransparencyOption::Bridges)) {
+	/* A pillar under every second tile of a straight line, and under every other piece. */
+	const bool straight = IsPlainRailTile(ti->tile) && !IsMetroRamp(ti->tile) && (GetTrackBits(ti->tile) == TRACK_BIT_X || GetTrackBits(ti->tile) == TRACK_BIT_Y);
+	const bool has_pillar = !straight || (TileX(ti->tile) + TileY(ti->tile)) % 2 == 0;
+	if (has_pillar && !IsInvisibilitySet(TransparencyOption::Bridges)) {
 		/* One pillar in the middle of the tile, under the beam. */
 		SpriteID pillar = axis == Axis::X ? METRO_ELEVATED_PILLAR_X : METRO_ELEVATED_PILLAR_Y;
 		uint8_t w = axis == Axis::X ? TILE_SIZE : 2;
@@ -190,12 +193,14 @@ void MetroDrawElevatedBase(TileInfo *ti, uint level, Axis axis)
 		int x = ti->x + (axis == Axis::X ? 0 : METRO_ELEVATED_PILLAR_OFFSET);
 		int y = ti->y + (axis == Axis::X ? METRO_ELEVATED_PILLAR_OFFSET : 0);
 		if (MetroHasSprite(MetroSpriteId::Pillar)) {
-			/* Own round pillar: storeys from the ground, the last one up to the head under the beam. */
+			/* Own concrete pillar: the foot, storeys from the ground, the last one up to the head under the beam. */
 			static constexpr SpriteBounds storey({7, 7, 0}, {2, 2, TILE_HEIGHT}, {-7, -7, 0});
-			int top = deck - METRO_ELEVATED_HEAD_DROP - static_cast<int>(TILE_HEIGHT);
+			const int beam = deck + (IsMetroRamp(ti->tile) ? static_cast<int>(TILE_HEIGHT) / 2 : 0); // Height of the beam in the middle of the tile.
+			const int top = beam - METRO_ELEVATED_HEAD_DROP - static_cast<int>(TILE_HEIGHT);
+			AddSortableSpriteToDraw(MetroSprite(MetroSpriteId::Pillar, 0, 2), PAL_NONE, ti->x, ti->y, ti->z, SpriteBounds({7, 7, 0}, {2, 2, 1}, {-7, -7, 0}), transparent);
 			for (int z = ti->z; z < top; z += TILE_HEIGHT) AddSortableSpriteToDraw(MetroSprite(MetroSpriteId::Pillar, 0, 0), PAL_NONE, ti->x, ti->y, z, storey, transparent);
-			AddSortableSpriteToDraw(MetroSprite(MetroSpriteId::Pillar, 0, 0), PAL_NONE, ti->x, ti->y, top, storey, transparent);
-			AddSortableSpriteToDraw(MetroSprite(MetroSpriteId::Pillar, 0, 1), PAL_NONE, ti->x, ti->y, deck, SpriteBounds({7, 7, -METRO_ELEVATED_HEAD_DROP}, {2, 2, 2}, {-7, -7, METRO_ELEVATED_HEAD_DROP}), transparent);
+			if (beam - METRO_ELEVATED_HEAD_DROP > ti->z + 2) AddSortableSpriteToDraw(MetroSprite(MetroSpriteId::Pillar, 0, 0), PAL_NONE, ti->x, ti->y, std::max(top, ti->z), storey, transparent);
+			AddSortableSpriteToDraw(MetroSprite(MetroSpriteId::Pillar, 0, 1), PAL_NONE, ti->x, ti->y, beam, SpriteBounds({7, 7, -METRO_ELEVATED_HEAD_DROP}, {2, 2, 2}, {-7, -7, METRO_ELEVATED_HEAD_DROP}), transparent);
 		} else for (int z = deck - BRIDGE_Z_START; z >= ti->z - BRIDGE_Z_START; z -= TILE_HEIGHT) {
 			AddSortableSpriteToDraw(pillar, PAL_NONE, x, y, z, {{0, 0, -PILLAR_Z_OFFSET}, {w, h, BB_HEIGHT_UNDER_BRIDGE}, {0, 0, PILLAR_Z_OFFSET}}, transparent);
 		}

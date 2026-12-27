@@ -52,6 +52,7 @@ static constexpr uint METRO_POWER_VENT_RADIUS = 8;                ///< A vent sh
 static constexpr int32_t METRO_POWER_DIESEL_YEAR = 1970;          ///< From this year vent shafts have an emergency diesel generator.
 static constexpr uint8_t METRO_POWER_DIESEL_COST_SHIFT = 13;      ///< Daily cost of a running diesel generator: town action base price >> this.
 
+static constexpr int METRO_POWER_LINE_MAX_SPAN = 3;                ///< The pylons of a power line stand at most this many tiles apart.
 static constexpr uint8_t METRO_POWER_LINE_COST_FACTOR = 3;        ///< Build cost of a power line tile, in rail build prices.
 static constexpr uint8_t METRO_POWER_LINE_REMOVE_FACTOR = 1;      ///< Removal cost of a power line tile, in rail build prices.
 static constexpr uint8_t METRO_POWER_LINE_UPKEEP_SHIFT = 5;       ///< Monthly upkeep of a power line tile: rail build price >> this.

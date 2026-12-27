@@ -2709,7 +2709,7 @@ STR_METRO_POWER_RAIL_BUTTON                                     :{BLACK}Grid
 STR_METRO_POWER_RAIL_BUTTON_TOOLTIP                             :{BLACK}Power grid: power lines, plants, substations and vent shafts
 STR_METRO_POWER_TOOLBAR_CAPTION                                 :{WHITE}Power grid
 STR_METRO_POWER_TOOLBAR_LIST_TOOLTIP                            :{BLACK}Click a tool, then the map
-STR_METRO_POWER_TOOLBAR_HINT                                    :{BLACK}Drag power lines along a straight line over land, roads, rails and water (not over buildings). Plants, substations and vent shafts join a network when a line or another grid building touches them, as does a vanilla coal power station. A substation feeds electric trains and vent shafts 8 tiles around it. Click a grid building for its network.
+STR_METRO_POWER_TOOLBAR_HINT                                    :{BLACK}Drag power lines along a straight line. A pylon goes up at most every 3 tiles, between them the wires pass over roads, tracks, water and houses. Plants, substations and vent shafts join a network when a line or another grid building touches them, as does a vanilla coal power station. A substation feeds electric trains and vent shafts 8 tiles around it. Click a grid building for its network.
 STR_METRO_POWER_ROW_LINE                                        :{BLACK}Power line: {CURRENCY_LONG} per tile
 STR_METRO_POWER_ROW_LINE_REMOVE                                 :{BLACK}Remove power line
 STR_METRO_POWER_ROW_LOCKED                                      :{SILVER}{STRING}: from {NUM}
@@ -2759,7 +2759,8 @@ STR_METRO_POWER_NEWS_BLACKOUT_OVER                              :{WHITE}The blac
 STR_METRO_POWER_ERR_CANT_BUILD                                  :{WHITE}Can't build this here...
 STR_METRO_POWER_ERR_CANT_BUILD_LINE                             :{WHITE}Can't build the power line here...
 STR_METRO_POWER_ERR_CANT_REMOVE_LINE                            :{WHITE}Can't remove the power line here...
-STR_METRO_POWER_ERR_BUILDING                                    :{WHITE}... a power line can't pass over buildings
+STR_METRO_POWER_ERR_BUILDING                                    :{WHITE}... a pylon can't stand on buildings
+STR_METRO_POWER_ERR_SPAN                                        :{WHITE}... pylons may stand at most 3 tiles apart; the obstacle is wider
 STR_METRO_POWER_ERR_STRAIGHT                                    :{WHITE}... the line must be straight
 STR_METRO_POWER_ERR_NO_LINE                                     :{WHITE}... there is no power line
 STR_METRO_POWER_ERR_NOT_OWNER                                   :{WHITE}... the power line belongs to another company
@@ -2841,7 +2842,7 @@ STR_METRO_LEVEL_UNDERGROUND                                     :-{NUM}: metro, 
 STR_METRO_LEVEL_UNDERGROUND_CLOSED                              :-{NUM}: metro, {STRING} - opens in {NUM}
 STR_METRO_UNDERGROUND_TOOLBAR_CAPTION                           :{WHITE}Metro
 STR_METRO_UNDERGROUND_TOOLBAR_LIST_TOOLTIP                      :{BLACK}Click the view or the layer to switch them, click a tool, then the map. In the underground view the chosen layer is bright, the others faded
-STR_METRO_UNDERGROUND_TOOLBAR_HINT                              :{BLACK}Layer -1 (from 1960): only under open land, roads and small houses. Layer -2: under any buildings, not under water. Layer -3: everywhere, rivers too. Layers cross freely; track of one layer meets on a tile as a switch; an incline (2-3 tiles) leads to the next deeper layer. Ctrl+U: surface / underground, Ctrl+Shift+U: next layer. Entrance: a one-tile pavilion on free land. Deposits of coal, ore, granite, gold and so on make digging 1.5 to 5 times dearer: rest the cursor on one to see the price.
+STR_METRO_UNDERGROUND_TOOLBAR_HINT                              :{BLACK}The levels under the ground are flat, whatever the land above. Stations of the surface are outlined in red. Layer -1 (from 1960): only under open land, roads and small houses. Layer -2: under any buildings, not under water. Layer -3: everywhere, rivers too. Layers cross freely; track of one layer meets on a tile as a switch; an incline (2-3 tiles) leads to the next deeper layer. Ctrl+U: surface / underground, Ctrl+Shift+U: next layer. Entrance: a one-tile pavilion on free land. Deposits of coal, ore, granite, gold and so on make digging 1.5 to 5 times dearer: rest the cursor on one to see the price.
 STR_METRO_ROCK_SAND                                             :Sand
 STR_METRO_ROCK_COAL                                             :Coal
 STR_METRO_ROCK_WATER                                            :Ground water
@@ -2876,6 +2877,7 @@ STR_METRO_UNDERGROUND_ERR_NO_TRACK                              :{WHITE}... no m
 STR_METRO_UNDERGROUND_ERR_ENTRANCE_PLACE                        :{WHITE}... an entrance needs free land
 STR_METRO_UNDERGROUND_ROW_VIEW_SURFACE                          :View: surface (click or Ctrl+U for the underground)
 STR_METRO_UNDERGROUND_ROW_VIEW_UNDER                            :View: underground (click or Ctrl+U for the surface)
+STR_METRO_UNDERGROUND_ROW_BLOCKED                               :Paint blue the tiles where this layer can't pass
 STR_METRO_UNDERGROUND_ROW_INCLINE                               :Incline {STRING} > {STRING}: drag 2-3 tiles from the upper end
 STR_METRO_UNDERGROUND_ROW_INCLINE_NONE                          :Incline: there is no layer below -3
 STR_METRO_UNDERGROUND_ERR_CANT_INCLINE                          :{WHITE}Can't build the incline here...
@@ -2900,6 +2902,8 @@ STR_METRO_UNDERGROUND_ERR_NO_DEPOT                              :{WHITE}... no u
 STR_METRO_UNDERGROUND_ERR_OTHER_LAYER                           :{WHITE}... track of another layer is here (layers may only cross at right angles)
 STR_METRO_UNDERGROUND_ERR_SURFACE_JOIN                          :{WHITE}... metro track can't join track on the surface (a transformer will)
 STR_METRO_UNDERGROUND_ERR_ABOVE                                 :{WHITE}... the metro lies under this tile
+STR_METRO_UNDERGROUND_ERR_NOTHING_HERE                          :{WHITE}... there is nothing of yours on this layer here
+STR_METRO_UNDERGROUND_ERR_NO_TERRAFORM                          :{WHITE}... the underground is flat: change the land in the surface view (Ctrl+U)
 STR_METRO_UNDERGROUND_ERR_UNDER_RAIL                            :{WHITE}... the metro can't lie under track on the surface
 STR_METRO_UNDERGROUND_ROW_STATION                               :Underground platform: drag along X or Y (an entrance within 3 tiles)
 STR_METRO_UNDERGROUND_ERR_CANT_STATION                          :{WHITE}Can't build the underground platform here...

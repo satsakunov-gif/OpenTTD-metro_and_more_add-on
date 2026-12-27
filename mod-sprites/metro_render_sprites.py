@@ -880,10 +880,10 @@ def portal(D):
     return sc.images()
 
 
-def vb(sc, P, s0, s1, y0, y1, z0, z1, col):
+def vb(sc, P, s0, s1, y0, y1, z0, z1, col, caps=True):
     sc.n += 1; me = sc.n; ctr = P((s0 + s1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)
     F = [[(s0, y0, z0), (s1, y0, z0), (s1, y0, z1), (s0, y0, z1)], [(s0, y1, z0), (s1, y1, z0), (s1, y1, z1), (s0, y1, z1)], [(s0, y0, z0), (s0, y1, z0), (s0, y1, z1), (s0, y0, z1)], [(s1, y0, z0), (s1, y1, z0), (s1, y1, z1), (s1, y0, z1)], [(s0, y0, z1), (s1, y0, z1), (s1, y1, z1), (s0, y1, z1)]]
-    for q in F:
+    for q in F if caps else F[:2] + F[4:]:
         W = [P(*p) for p in q]; sc.poly(W, col, nrm=np.mean(W, 0) - ctr, ident=me)
 
 
@@ -901,23 +901,85 @@ def beam(kind):
     p, q = np.array([*ends[0], 0.0]), np.array([*ends[1], rise])
     d = q - p; f = d.copy(); f[2] = 0; f /= np.linalg.norm(f); r = np.array([-f[1], f[0], 0]); L = 1.0
     P = lambda t, y, z: p + d * t + r * y + np.array([0, 0, z])
-    con, dark = c('c3c4c0'), c('8f918f')
-    vb(sc, P, 0, 1, -.62, .62, -1.5, .12, con); vb(sc, P, 0, 1, -.85, .85, -.12, .16, c('dadbd7')); vb(sc, P, 0, 1, -.22, .22, .16, .34, c('5c6066'))
-    vb(sc, P, 0, 1, -.66, .66, -.95, -.72, dark)
+    flat = rise == 0    # A ramp has no end faces: they would lie over the lower neighbour, which is drawn first.
+    # A deep box girder: light slab, body in the shade of the slab, dark lower edge, the guide rail on top.
+    joint = lambda col: lambda l: np.where(((np.abs(((l[:, 0] + l[:, 1]) % 8) - 8 * 0) < .22) & (kind in 'xy'))[:, None], np.asarray(col, float) * .74, np.asarray(col, float))
+    vb(sc, P, 0, 1, -1.05, 1.05, -7 * UZ, -1.6 * UZ, joint(c('aaa598')), flat); vb(sc, P, 0, 1, -1.1, 1.1, -7.1 * UZ, -5.7 * UZ, c('77736a'), flat)
+    vb(sc, P, 0, 1, -1.5, 1.5, -1.8 * UZ, 0, joint(c('cbc6b8')), flat)
+    vb(sc, P, 0, 1, -.42, .42, 0, .9 * UZ, c('585c62'), flat); vb(sc, P, 0, 1, -.14, .14, .9 * UZ, 1.0 * UZ, c('b9bec4'), flat)
     return sc.images(outline=False)
 
 
 def pillar():
-    """One storey (8 game pixels) of the round pillar and its head."""
-    out = []
-    for head in (0, 1):
+    """One storey (8 game pixels) of the square pillar, its wide head and its foot."""
+    out = []; con = c('b4afa2')
+    for part in range(3):
         sc = Scene(-32, -24, 32, 40)
-        if head:
-            sc.lathe(8, 8, [(1.0, -2.6), (1.0, -2.4), (1.75, -1.55), (1.75, -1.35)], c('b2b4b1'), 24, cap=c('c8cac6'))
-        else:
-            sc.lathe(8, 8, [(1.0, 0), (1.0, 8 * UZ + .05)], c('b2b4b1'), 24)
+        def slab(r, z0, z1, col): sc.box(8 - r, 8 - r, z0 * UZ, 8 + r, 8 + r, z1 * UZ, col)
+        if part == 0: slab(1.05, 0, 8.1, con)
+        elif part == 1:
+            for i, r in enumerate((1.25, 1.6, 1.95)): slab(r, -11.5 + i * 1.5, -10 + i * 1.5, con * (1.04 + i * .03))
+        else: slab(1.4, 0, 1.6, con * .86)
         out.append(sc.images(outline=False))
     return out
+
+
+# ------------------------------------------------------------------------------------------------- power lines
+WIRE_RISES = range(-10, 11)                                             # Rise of a wire over half a tile, in game height pixels.
+
+
+def line_pylon(kind):
+    """A steel lattice pylon in the middle of the tile, 28 game pixels high; kind: 0 line along x, 1 along y, 2 both."""
+    sc = Scene(-32, -24, 32, 40); st = c('8d969e'); dk = c('6b747c'); H = 28 * UZ
+    foot, k = 2.3, .13
+    leg = [(-foot, -foot), (foot, -foot), (foot, foot), (-foot, foot)]
+    at = lambda q, z: (8 + q[0] * (1 - z / H * (1 - k)), 8 + q[1] * (1 - z / H * (1 - k)), z)
+    for q in leg: sc.beam(at(q, 0), at(q, H), .52, st)
+    lv = [H * v for v in (0, .2, .38, .54, .68, .8)]
+    for z0, z1 in zip(lv, lv[1:]):
+        for a, b in zip(leg, leg[1:] + leg[:1]):
+            sc.beam(at(a, z0), at(b, z1), .3, dk); sc.beam(at(b, z0), at(a, z1), .3, dk)
+    arms = ([(0, 1)] if kind in (0, 2) else []) + ([(1, 0)] if kind in (1, 2) else [])
+    for dx, dy in arms:
+        z = 22 * UZ
+        for s_ in (-1, 1):
+            tip = (8 + dx * WIRE_OUT * s_, 8 + dy * WIRE_OUT * s_, z)
+            sc.beam((8, 8, z), tip, .5, st); sc.beam((8, 8, z + 3 * UZ), tip, .36, st)
+            sc.beam(tip, (tip[0], tip[1], 20 * UZ), .5, c('9a4a2c'))
+    return sc.images(outline=False)
+
+
+WIRE_OUT = 3.4                                                          # The conductors hang this far from the middle of the line.
+
+
+def wire(i):
+    """Half a tile of the wires from (0, 8) along x or (8, 0) along y, rising by a number of game pixels; height 0 is where they hang."""
+    axis, rise = divmod(i, len(WIRE_RISES)); rise = WIRE_RISES[rise] * UZ
+    sc = Scene(-32, -24, 32, 40); col = c('34383c')
+    for off in (-WIRE_OUT, WIRE_OUT):
+        a, b = (0, 8 + off, 0), (8, 8 + off, rise)
+        if axis: a, b = (a[1], a[0], a[2]), (b[1], b[0], b[2])
+        sc.beam(a, b, .5, col, light=False)
+    return sc.images(outline=False, edges=False)
+
+
+# ------------------------------------------------------------------------------------------------- marks of the underground view
+def station_edge(i):
+    """Red line inside one edge of the tile (NE, SE, SW, NW): the outline of a station of the surface."""
+    sc = Scene(-32, -16, 32, 32); a, b = .7, 2.1    # Clear of the rim that the neighbour tiles are drawn over.
+    x0, y0, x1, y1 = [(a, 0, b, 16), (0, 16 - b, 16, 16 - a), (16 - b, 0, 16 - a, 16), (0, a, 16, b)][i]
+    sc.poly([(x0, y0, 0), (x1, y0, 0), (x1, y1, 0), (x0, y1, 0)], c('e0281c'), nrm=(0, 0, 1), light=False)
+    return sc.images(outline=False, edges=False, ground=True)
+
+
+def blocked_tile():
+    """Blue tile: the metro cannot pass here."""
+    def p(l):
+        x, y = l[:, 0], l[:, 1]; cc = np.broadcast_to(c('2c5fc4'), (len(l), 3)) * noise(41, l, .6, .10)[:, None]
+        cc[((x + y) % 4) < 1.3] *= 1.22
+        cc[(np.minimum(x, y) < .5) | (np.maximum(x, y) > 15.5)] = c('1c3f8c')
+        return cc
+    return sloped(0, p)
 
 
 # ------------------------------------------------------------------------------------------------- earth and decorations
@@ -1450,6 +1512,21 @@ kkkkkkkkkkkkkkkkkkkk""",
 # Dark steel: the buttons are grey.
 for _n in ('electricity/icon_grid', 'electricity/icon_line'):
     PIXEL_ICONS[_n] = PIXEL_ICONS[_n].replace('d', 'l').replace('g', 'k')
+PIXEL_ICONS['metro/icon_blocked'] = """
+
+
+.........BB.........
+.......BBbbBB.......
+.....BBbbbbbbBB.....
+...BBbbbbbbbbbbBB...
+.BBbbbbbrbbrbbbbbBB.
+BbbbbbbrrrrrrbbbbbbB
+.BBbbbbbrrrrbbbbbBB.
+...BBbbbrrrrbbbBB...
+.....BBrrrrrrBB.....
+.......BrbbrB.......
+.........BB.........
+"""
 PIXEL_ICONS['electricity/icon_line_remove'] = PIXEL_ICONS['electricity/icon_line']
 
 
@@ -1518,11 +1595,15 @@ def jobs():
     yield 'city/landmark_tower', tv_tower
     for i, d in enumerate(('NE', 'SE', 'SW', 'NW')): yield f'metro/portal_{i}', lambda d=d: portal(d)
     for i, k in enumerate(BEAMS): yield f'transport/beam_{i}', lambda k=k: beam(k)
-    for i in range(2): yield f'transport/pillar_{i}', lambda i=i: pillar()[i]
+    for i in range(3): yield f'transport/pillar_{i}', lambda i=i: pillar()[i]
     for l in (1, 2, 3):
         for i, s in enumerate(SLOPES): yield f'metro/ground_layer{l}_{i}', lambda l=l, s=s: ground(l, s)
     for i in range(10): yield f'metro/deco_{i}', lambda i=i: deco(i)
     for i in range(4): yield f'metro/tunnel_{i}', lambda i=i: tunnel(i)
+    for i in range(4): yield f'metro/outline_{i}', lambda i=i: station_edge(i)
+    yield 'metro/blocked', blocked_tile
+    for i in range(3): yield f'electricity/pylon_{i}', lambda i=i: line_pylon(i)
+    for i in range(2 * len(WIRE_RISES)): yield f'electricity/wire_{i}', lambda i=i: wire(i)
     for k in ROCKS:
         for i, s in enumerate(SLOPES): yield f'metro/rock_{k}_{i}', lambda k=k, s=s: rock(k, s)
     cache = {}
@@ -1531,7 +1612,7 @@ def jobs():
         return {1: (icon_style((pixel_icon(n) if n in PIXEL_ICONS else cache[n])[1][0], not n.startswith(('electricity/icon_grid', 'electricity/icon_line'))), None)}
     for n in ('electricity/icon_grid electricity/icon_line electricity/icon_line_remove electricity/icon_substation electricity/icon_gas_plant electricity/icon_nuclear_plant electricity/icon_solar_plant '
               'electricity/icon_wind_turbine electricity/icon_vent_shaft transport/icon_elevated metro/icon_metro transport/icon_elev_build transport/icon_elev_raise transport/icon_elev_lower transport/icon_elev_span transport/icon_elev_level transport/icon_elev_area '
-              'metro/icon_line metro/icon_incline metro/icon_platform metro/icon_depot metro/icon_transformer metro/icon_entrance metro/icon_sidewalk metro/icon_upgrade metro/icon_mall metro/icon_view metro/icon_remove').split():
+              'metro/icon_line metro/icon_incline metro/icon_platform metro/icon_depot metro/icon_transformer metro/icon_entrance metro/icon_sidewalk metro/icon_upgrade metro/icon_mall metro/icon_view metro/icon_blocked metro/icon_remove').split():
         yield n, lambda n=n: ic(n)
 
 

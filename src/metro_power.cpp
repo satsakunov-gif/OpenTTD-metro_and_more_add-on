@@ -62,9 +62,11 @@
 #include "timer/timer_game_calendar.h"
 #include "timer/timer_game_tick.h"
 #include "table/metro_power_tables.h"
+#include "metro_elevated.h"
 #include "table/strings.h"
 
 #include <algorithm>
+#include <set>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -356,7 +358,107 @@ bool HasMetroPowerLine(TileIndex tile)
 	return !_metro_power_lines.empty() && _metro_power_lines.contains(tile.base());
 }
 
-/** Whether a power line can stand on the tile: open land, roads, rails and water, not buildings. */
+/** Owner of a pylon. */
+static inline uint8_t LineOwner(uint8_t line)
+{
+	return line & METRO_POWER_LINE_OWNER_MASK;
+}
+
+static inline uint8_t SpanBit(Axis axis)
+{
+	return axis == Axis::X ? METRO_POWER_LINE_SPAN_X : METRO_POWER_LINE_SPAN_Y;
+}
+
+/** The tile @p steps tiles from @p tile along the axis, INVALID_TILE outside the map. */
+static TileIndex TileAlong(TileIndex tile, Axis axis, int steps)
+{
+	return TileAddWrap(tile, axis == Axis::X ? steps : 0, axis == Axis::X ? 0 : steps);
+}
+
+/** The nearest pylon of the owner along the axis within a span; @p dir +1 or -1. Returns its distance, 0 for none. */
+static int FindPylon(TileIndex tile, Axis axis, int dir, uint8_t owner)
+{
+	for (int d = 1; d <= METRO_POWER_LINE_MAX_SPAN; d++) {
+		TileIndex t = TileAlong(tile, axis, d * dir);
+		if (t == INVALID_TILE) return 0;
+		auto it = _metro_power_lines.find(t.base());
+		if (it != _metro_power_lines.end() && LineOwner(it->second) == owner) return d;
+	}
+	return 0;
+}
+
+/** Length of the span from the pylon @p tile along the axis (@p dir +1 or -1), 0 for none. Neighbour pylons are no span. */
+static int GetSpanLength(TileIndex tile, Axis axis, int dir, uint8_t owner)
+{
+	int d = FindPylon(tile, axis, dir, owner);
+	if (d < 2) return 0;
+	TileIndex start = dir > 0 ? tile : TileAlong(tile, axis, -d);
+	auto it = _metro_power_lines.find(start.base());
+	return it != _metro_power_lines.end() && LineOwner(it->second) == owner && (it->second & SpanBit(axis)) != 0 ? d : 0;
+}
+
+/**
+ * The span of the owner that passes over the tile along the axis (no pylon of the owner on it).
+ * @param[out] behind distance back to the pylon where it starts.
+ * @return its length, 0 for none.
+ */
+static int GetSpanAbove(TileIndex tile, Axis axis, uint8_t owner, int &behind)
+{
+	behind = FindPylon(tile, axis, -1, owner);
+	if (behind == 0 || behind >= METRO_POWER_LINE_MAX_SPAN) return 0;
+	int length = GetSpanLength(TileAlong(tile, axis, -behind), axis, 1, owner);
+	return length > behind ? length : 0;
+}
+
+static void MarkSpanDirty(TileIndex start, Axis axis, int length)
+{
+	for (int d = 0; d <= length; d++) MarkTileDirtyByTile(TileAlong(start, axis, d));
+}
+
+/** Put up a pylon; a span that passes over the tile now rests on it. */
+static void AddPylon(TileIndex tile, uint8_t owner)
+{
+	uint8_t line = owner;
+	for (Axis axis : {Axis::X, Axis::Y}) {
+		int behind;
+		int length = GetSpanAbove(tile, axis, owner, behind);
+		if (length == 0) continue;
+		if (behind < 2) _metro_power_lines[TileAlong(tile, axis, -behind).base()] &= ~SpanBit(axis);
+		if (length - behind >= 2) line |= SpanBit(axis);
+	}
+	_metro_power_lines[tile.base()] = line;
+	MarkTileDirtyByTile(tile);
+}
+
+/** Take down a pylon with its spans. */
+static void RemovePylon(TileIndex tile)
+{
+	auto it = _metro_power_lines.find(tile.base());
+	if (it == _metro_power_lines.end()) return;
+	uint8_t owner = LineOwner(it->second);
+	for (Axis axis : {Axis::X, Axis::Y}) {
+		if (int length = GetSpanLength(tile, axis, 1, owner); length != 0) MarkSpanDirty(tile, axis, length);
+		if (int length = GetSpanLength(tile, axis, -1, owner); length != 0) {
+			TileIndex start = TileAlong(tile, axis, -length);
+			_metro_power_lines[start.base()] &= ~SpanBit(axis);
+			MarkSpanDirty(start, axis, length);
+		}
+	}
+	_metro_power_lines.erase(it);
+	MarkTileDirtyByTile(tile);
+}
+
+/** Tiles of line that belong to a pylon: its own and those under the spans that start on it. */
+static uint GetLineLength(TileIndex tile, uint8_t line)
+{
+	uint length = 1;
+	for (Axis axis : {Axis::X, Axis::Y}) {
+		if (int span = GetSpanLength(tile, axis, 1, LineOwner(line)); span != 0) length += span - 1;
+	}
+	return length;
+}
+
+/** Whether a pylon can stand on the tile: open land, roads, rails and water, not buildings. */
 static CommandCost CheckPowerLineTile(TileIndex tile)
 {
 	switch (GetTileType(tile)) {
@@ -384,19 +486,67 @@ static CommandCost CheckPowerLineTile(TileIndex tile)
 /** Remove power lines whose tile got a building or whose owner is gone. */
 static void ValidatePowerLines()
 {
-	std::erase_if(_metro_power_lines, [](const auto &line) {
-		TileIndex tile{line.first};
-		bool ok = tile < Map::Size() && Company::IsValidID(CompanyID{line.second}) && CheckPowerLineTile(tile).Succeeded();
-		if (!ok) {
-			_topology_dirty = true;
-			if (tile < Map::Size()) MarkTileDirtyByTile(tile);
+	std::vector<TileIndex> gone;
+	for (const auto &[t, line] : _metro_power_lines) {
+		TileIndex tile{t};
+		if (tile < Map::Size() && Company::IsValidID(CompanyID{LineOwner(line)}) && CheckPowerLineTile(tile).Succeeded()) continue;
+		gone.push_back(tile);
+	}
+	for (TileIndex tile : gone) {
+		_topology_dirty = true;
+		if (tile < Map::Size()) {
+			RemovePylon(tile);
+		} else {
+			_metro_power_lines.erase(tile.base());
 		}
-		return !ok;
-	});
+	}
+}
+
+static bool LineConnects(TileIndex next, uint8_t owner);
+
+/** Remove the pylons on the tiles and the spans over them. */
+static CommandCost RemovePowerLine(DoCommandFlags flags, const TileArea &area)
+{
+	CommandCost cost(ExpensesType::Construction);
+	CommandCost last_error(STR_METRO_POWER_ERR_NO_LINE);
+	const uint8_t owner = _current_company.base();
+	std::vector<TileIndex> pylons;
+	std::set<std::pair<uint32_t, Axis>> spans; // Spans whose pylons stay.
+	for (TileIndex t : area) {
+		auto it = _metro_power_lines.find(t.base());
+		if (it != _metro_power_lines.end()) {
+			if (LineOwner(it->second) == owner) {
+				pylons.push_back(t);
+				continue;
+			}
+			last_error = CommandCost(STR_METRO_POWER_ERR_NOT_OWNER);
+		}
+		for (Axis axis : {Axis::X, Axis::Y}) {
+			int behind;
+			int length = GetSpanAbove(t, axis, owner, behind);
+			if (length == 0) continue;
+			TileIndex start = TileAlong(t, axis, -behind);
+			if (area.Contains(start) || area.Contains(TileAlong(start, axis, length))) continue;
+			spans.emplace(start.base(), axis);
+		}
+	}
+	if (pylons.empty() && spans.empty()) return last_error;
+	cost.AddCost(_price[Price::BuildRail] * METRO_POWER_LINE_REMOVE_FACTOR * static_cast<int>(pylons.size() + spans.size()));
+	if (flags.Test(DoCommandFlag::Execute)) {
+		for (const auto &[start, axis] : spans) {
+			MarkSpanDirty(TileIndex{start}, axis, GetSpanLength(TileIndex{start}, axis, 1, owner));
+			_metro_power_lines[start] &= ~SpanBit(axis);
+		}
+		for (TileIndex t : pylons) RemovePylon(t);
+		MetroPowerMarkDirty();
+	}
+	return cost;
 }
 
 /**
- * Build or remove a straight power line.
+ * Build or remove a straight power line: pylons at most #METRO_POWER_LINE_MAX_SPAN tiles apart, the wires between them
+ * pass over anything. The line rests on the pylons and spans of the company that it meets; the ends that lie on
+ * buildings are left out (a grid building next to a pylon joins it).
  * @param flags Type of operation.
  * @param tile End tile.
  * @param start Start tile.
@@ -407,43 +557,135 @@ CommandCost CmdMetroBuildPowerLine(DoCommandFlags flags, TileIndex tile, TileInd
 {
 	if (!Company::IsValidID(_current_company) || start >= Map::Size()) return CMD_ERROR;
 	if (TileX(start) != TileX(tile) && TileY(start) != TileY(tile)) return CommandCost(STR_METRO_POWER_ERR_STRAIGHT);
+	if (remove) return RemovePowerLine(flags, TileArea(start, tile));
 
-	CommandCost cost(ExpensesType::Construction);
-	CommandCost last_error(remove ? STR_METRO_POWER_ERR_NO_LINE : STR_ERROR_ALREADY_BUILT);
-	bool done = false;
-	for (TileIndex t : TileArea(start, tile)) {
+	const uint8_t owner = _current_company.base();
+	const Axis axis = TileY(start) == TileY(tile) ? Axis::X : Axis::Y;
+	const int dir = start <= tile ? 1 : -1;
+
+	/* What a pylon on each tile means; from the start of the drag, so that the pylons are counted from there. */
+	static constexpr uint NO_PYLON = UINT_MAX;
+	struct Place {
+		TileIndex tile;
+		uint price;      ///< How unwelcome a pylon is here: 0 for one that stands already, NO_PYLON if it cannot stand.
+		bool stop;       ///< The line has to rest here: an own pylon, or an own span crosses the line.
+		uint best = NO_PYLON; ///< Cheapest way to the end of the line from here.
+		int next = 0;    ///< Tiles to the next pylon on this way.
+	};
+	std::vector<Place> places;
+	CommandCost error(STR_ERROR_ALREADY_BUILT);
+	for (int i = 0; i <= static_cast<int>(DistanceManhattan(start, tile)); i++) {
+		TileIndex t = TileAlong(start, axis, i * dir);
 		auto it = _metro_power_lines.find(t.base());
-		if (remove) {
-			if (it == _metro_power_lines.end()) continue;
-			if (CompanyID{it->second} != _current_company) {
-				last_error = CommandCost(STR_METRO_POWER_ERR_NOT_OWNER);
-				continue;
-			}
-			cost.AddCost(_price[Price::BuildRail] * METRO_POWER_LINE_REMOVE_FACTOR);
-			done = true;
-			if (flags.Test(DoCommandFlag::Execute)) {
-				_metro_power_lines.erase(it);
-				MarkTileDirtyByTile(t);
-			}
+		if (it != _metro_power_lines.end() && LineOwner(it->second) == owner) {
+			places.push_back({t, 0, true});
 			continue;
 		}
-
-		if (it != _metro_power_lines.end()) continue;
-		CommandCost ret = CheckPowerLineTile(t);
+		CommandCost ret = it != _metro_power_lines.end() ? CommandCost(STR_METRO_POWER_ERR_NOT_OWNER) : CheckPowerLineTile(t);
+		if (ret.Succeeded() && IsMetroElevatedTile(t)) ret = CommandCost(STR_METRO_POWER_ERR_BUILDING);
 		if (ret.Failed()) {
-			last_error = ret;
+			error = ret;
+			places.push_back({t, NO_PYLON, false});
 			continue;
 		}
-		cost.AddCost(GetMetroPowerLineCost());
-		done = true;
-		if (flags.Test(DoCommandFlag::Execute)) {
-			_metro_power_lines[t.base()] = _current_company.base();
-			MarkTileDirtyByTile(t);
+		int behind;
+		places.push_back({t, IsTileType(t, TileType::Clear) || IsTileType(t, TileType::Trees) ? 10U : 25U, GetSpanAbove(t, OtherAxis(axis), owner, behind) != 0});
+	}
+	while (!places.empty() && places.back().price == NO_PYLON) places.pop_back();
+	size_t first = 0;
+	while (first < places.size() && places[first].price == NO_PYLON) first++;
+	if (first == places.size()) return error;
+
+	/* The cheapest row of pylons: few of them, rather beside roads and tracks than on them. */
+	places.back().best = places.back().price;
+	for (int i = static_cast<int>(places.size()) - 2; i >= static_cast<int>(first); i--) {
+		Place &p = places[i];
+		if (p.price == NO_PYLON) continue;
+		for (int d = 1; d <= METRO_POWER_LINE_MAX_SPAN && i + d < static_cast<int>(places.size()); d++) {
+			const Place &q = places[i + d];
+			if (q.best != NO_PYLON && p.price + q.best <= p.best) {
+				p.best = p.price + q.best;
+				p.next = d;
+			}
+			if (q.stop) break;
 		}
 	}
-	if (!done) return last_error;
-	if (flags.Test(DoCommandFlag::Execute)) MetroPowerMarkDirty();
-	return cost;
+	if (places[first].best == NO_PYLON) return CommandCost(STR_METRO_POWER_ERR_SPAN);
+
+	/* Plan first: building changes the spans that are looked at. */
+	std::vector<TileIndex> pylons;
+	std::vector<std::pair<TileIndex, int>> spans; // From the pylon towards + of the axis.
+	uint length = 0;
+	for (size_t i = first;; i += places[i].next) {
+		const Place &p = places[i];
+		if (p.price != 0) pylons.push_back(p.tile);
+		if (i == first && p.price != 0) length++;
+		if (p.next == 0) break;
+		TileIndex a = p.tile;
+		TileIndex b = places[i + p.next].tile;
+		if (dir < 0) std::swap(a, b);
+		/* Joined already: neighbour pylons, a span between them, or parts of one span. */
+		int behind;
+		bool joined = p.price == 0 && places[i + p.next].price == 0 && (p.next == 1 || GetSpanLength(a, axis, 1, owner) != 0);
+		if (!joined && GetSpanAbove(b, axis, owner, behind) > 0) joined = behind >= p.next;
+		if (!joined && GetSpanAbove(a, axis, owner, behind) > behind) joined = GetSpanAbove(a, axis, owner, behind) - behind >= p.next;
+		if (joined) continue;
+		length += p.next;
+		spans.emplace_back(a, p.next);
+	}
+	if (pylons.empty() && spans.empty()) return CommandCost(STR_ERROR_ALREADY_BUILT);
+
+	if (flags.Test(DoCommandFlag::Execute)) {
+		for (TileIndex t : pylons) AddPylon(t, owner);
+		for (auto [a, span] : spans) {
+			if (span < 2) continue;
+			_metro_power_lines[a.base()] |= SpanBit(axis);
+			MarkSpanDirty(a, axis, span);
+		}
+		MetroPowerMarkDirty();
+	}
+	return CommandCost(ExpensesType::Construction, GetMetroPowerLineCost() * std::max(length, 1U));
+}
+
+/**
+ * Lines of saves before metro_power v2 have a pylon on every tile: keep every third one, the ends, the junctions and
+ * the pylons next to buildings of the grid.
+ */
+void MetroPowerThinOutLines()
+{
+	const std::map<uint32_t, uint8_t> old = _metro_power_lines;
+	auto is_line = [&](TileIndex t, uint8_t owner) {
+		if (t == INVALID_TILE) return false;
+		auto it = old.find(t.base());
+		return it != old.end() && LineOwner(it->second) == owner;
+	};
+	std::vector<std::pair<TileIndex, uint8_t>> spans;
+	for (const auto &[start, line] : old) {
+		const uint8_t owner = LineOwner(line);
+		for (Axis axis : {Axis::X, Axis::Y}) {
+			if (is_line(TileAlong(TileIndex{start}, axis, -1), owner)) continue; // Not the start of a run.
+			TileIndex kept{start};
+			int since = 0;
+			for (TileIndex t = TileAlong(kept, axis, 1); is_line(t, owner); t = TileAlong(t, axis, 1)) {
+				since++;
+				TileIndex next = TileAlong(t, axis, 1);
+				bool keep = since == METRO_POWER_LINE_MAX_SPAN || !is_line(next, owner);
+				for (int side : {-1, 1}) {
+					TileIndex s = TileAlong(t, OtherAxis(axis), side);
+					keep |= is_line(s, owner) || (s != INVALID_TILE && LineConnects(s, owner)); // The pylons beside it may be gone already.
+				}
+				if (!keep) {
+					_metro_power_lines.erase(t.base());
+					continue;
+				}
+				if (since > 1) spans.emplace_back(kept, SpanBit(axis));
+				kept = t;
+				since = 0;
+			}
+		}
+	}
+	for (auto [t, bit] : spans) _metro_power_lines[t.base()] |= bit;
+	_topology_dirty = true;
 }
 
 /* ---------------------------------------------------------------------------------------------- */
@@ -555,7 +797,7 @@ static void RebuildNetworks()
 		}
 		std::vector<uint32_t> starts;
 		for (const auto &[tile, owner] : _metro_power_lines) {
-			if (owner == c->index.base()) starts.push_back(tile);
+			if (LineOwner(owner) == c->index.base()) starts.push_back(tile);
 		}
 		for (const auto &[tile, object] : object_tiles) starts.push_back(tile);
 		std::sort(starts.begin(), starts.end());
@@ -563,7 +805,7 @@ static void RebuildNetworks()
 		auto is_node = [&](uint32_t t) {
 			if (object_tiles.contains(t) || station_tiles.contains(t)) return true;
 			auto it = _metro_power_lines.find(t);
-			return it != _metro_power_lines.end() && it->second == c->index.base();
+			return it != _metro_power_lines.end() && LineOwner(it->second) == c->index.base();
 		};
 
 		std::unordered_set<uint32_t> visited;
@@ -584,8 +826,16 @@ static void RebuildNetworks()
 				} else if (auto st = station_tiles.find(t); st != station_tiles.end()) {
 					industries.insert(st->second);
 				} else {
-					net.line_tiles++;
+					net.line_tiles += GetLineLength(TileIndex{t}, c->index.base());
 					lines.push_back(t);
+					for (Axis axis : {Axis::X, Axis::Y}) {
+						for (int dir : {-1, 1}) {
+							int span = GetSpanLength(TileIndex{t}, axis, dir, c->index.base());
+							if (span == 0) continue;
+							uint32_t end = TileAlong(TileIndex{t}, axis, span * dir).base();
+							if (visited.insert(end).second) stack.push_back(end);
+						}
+					}
 				}
 				TileIndex tile{t};
 				for (DiagDirection dir : EnumRange(DiagDirection::End)) {
@@ -891,7 +1141,11 @@ std::vector<MetroPowerMapItem> MetroPowerGetMapItems()
 	std::vector<MetroPowerMapItem> items;
 	for (const auto &[tile, owner] : _metro_power_lines) {
 		auto it = _line_network.find(tile);
-		items.push_back({TileIndex{tile}, Owner{owner}, MetroPowerMapKind::Line, 1, GetNetworkLoadPercent(it == _line_network.end() ? -1 : it->second)});
+		uint16_t load = GetNetworkLoadPercent(it == _line_network.end() ? -1 : it->second);
+		items.push_back({TileIndex{tile}, Owner{LineOwner(owner)}, MetroPowerMapKind::Line, 1, load});
+		for (Axis axis : {Axis::X, Axis::Y}) {
+			for (int d = GetSpanLength(TileIndex{tile}, axis, 1, LineOwner(owner)) - 1; d > 0; d--) items.push_back({TileAlong(TileIndex{tile}, axis, d), Owner{LineOwner(owner)}, MetroPowerMapKind::Line, 1, load});
+		}
 	}
 	for (const Object *o : Object::Iterate()) {
 		if (!IsMetroPowerObject(o->type)) continue;
@@ -955,7 +1209,7 @@ bool MetroPowerHasWorkingVentNear(const TileArea &area, uint radius, Owner owner
 static void PayUpkeep()
 {
 	std::map<uint8_t, Money> costs;
-	for (const auto &[tile, owner] : _metro_power_lines) costs[owner] += _price[Price::BuildRail] >> METRO_POWER_LINE_UPKEEP_SHIFT;
+	for (const auto &[tile, owner] : _metro_power_lines) costs[LineOwner(owner)] += (_price[Price::BuildRail] >> METRO_POWER_LINE_UPKEEP_SHIFT) * GetLineLength(TileIndex{tile}, owner);
 	for (const Object *o : Object::Iterate()) {
 		if (!IsMetroPowerObject(o->type)) continue;
 		MetroPowerBuilding building = GetBuilding(o);
@@ -1171,40 +1425,102 @@ static bool LineConnects(TileIndex next, uint8_t owner)
 {
 	if (!IsValidTile(next)) return false;
 	auto it = _metro_power_lines.find(next.base());
-	if (it != _metro_power_lines.end()) return it->second == owner;
+	if (it != _metro_power_lines.end()) return LineOwner(it->second) == owner;
 	if (const Object *o = GetPowerObjectAt(next); o != nullptr) return GetTileOwner(next).base() == owner;
 	return IsTileType(next, TileType::Industry) && IsMetroPowerStationIndustry(Industry::GetByTile(next));
 }
 
-/* Offsets of the catenary sprites (see table/elrail_data.h): wires of a flat tile and pylons. */
-static constexpr uint8_t METRO_WIRE_X_SHORT = 0;
-static constexpr uint8_t METRO_WIRE_Y_SHORT = 1;
-static constexpr uint8_t METRO_PYLON_Y_NE = 0;
-static constexpr uint8_t METRO_PYLON_X_NW = 2;
-static constexpr int METRO_LINE_WIRE_HEIGHT = 10; ///< Height of the wires above the ground (as catenary).
+static constexpr int METRO_LINE_WIRE_HEIGHT = 20;     ///< The wires hang on the pylon this high above its foot.
+static constexpr int METRO_LINE_WIRE_MAX_RISE = 10;   ///< Steepest wire sprite, in pixels over half a tile.
+static constexpr int METRO_LINE_BUILDING_DROP = 5;    ///< The wires go down to a building of the grid by this many pixels over half a tile.
 
-/** Power lines drawn with the vanilla catenary pylons and wires (temporary sprites). */
+/** Height of the foot of a pylon in the middle of the tile. */
+static int GetPylonFootZ(TileIndex tile)
+{
+	if (IsMetroElevatedTile(tile)) return GetTileMaxPixelZ(tile);
+	return GetSlopePixelZ(TileX(tile) * TILE_SIZE + TILE_SIZE / 2, TileY(tile) * TILE_SIZE + TILE_SIZE / 2);
+}
+
+/**
+ * Draw the wires over half a tile.
+ * @param ti the tile
+ * @param axis direction of the line
+ * @param half 0 for the half towards the north corner (lower coordinates), 1 for the other
+ * @param z height of the wires where the half starts
+ * @param rise how much higher they end
+ */
+static void DrawWires(const TileInfo *ti, Axis axis, int half, int z, int rise)
+{
+	bool transparent = IsTransparencySet(TransparencyOption::Catenary);
+	rise = Clamp(rise, -METRO_LINE_WIRE_MAX_RISE, METRO_LINE_WIRE_MAX_RISE);
+	int offset = half * TILE_SIZE / 2;
+	int x = ti->x + (axis == Axis::X ? offset : 0);
+	int y = ti->y + (axis == Axis::Y ? offset : 0);
+	uint index = (axis == Axis::X ? 0 : 2 * METRO_LINE_WIRE_MAX_RISE + 1) + rise + METRO_LINE_WIRE_MAX_RISE;
+	SpriteBounds bounds = axis == Axis::X ? SpriteBounds({0, 7, 0}, {8, 2, 1}, {0, -7, 0}) : SpriteBounds({7, 0, 0}, {2, 8, 1}, {-7, 0, 0});
+	AddSortableSpriteToDraw(MetroSprite(MetroSpriteId::Wire, SPR_EMPTY_BOUNDING_BOX, index), PAL_NONE, x, y, z, bounds, transparent);
+}
+
+/** Height of the wires of a span after @p half half tiles: a straight line between the pylons and some sag. */
+static int GetWireZ(int z_start, int z_end, int length, int half)
+{
+	const int n = length * 2;
+	const int sag = length * length; // Deepest in the middle: 1, 4, 9 -> with the factor below 0, 2, 4 pixels.
+	return (z_start * (n - half) + z_end * half) / n - (half * (n - half) * sag * 4) / (n * n * 2);
+}
+
+/** Pylons in the middle of their tiles and the wires over every tile that a span passes. */
 void MetroPowerDrawTile(const TileInfo *ti)
 {
 	if (_metro_power_lines.empty()) return;
+
+	/* Spans that start behind this tile and reach it. */
+	for (Axis axis : {Axis::X, Axis::Y}) {
+		for (int d = 1; d <= METRO_POWER_LINE_MAX_SPAN; d++) {
+			TileIndex start = TileAlong(ti->tile, axis, -d);
+			if (start == INVALID_TILE) break;
+			auto from = _metro_power_lines.find(start.base());
+			if (from == _metro_power_lines.end()) continue;
+			const uint8_t owner = LineOwner(from->second);
+			int length = FindPylon(start, axis, 1, owner);
+			if (length < d || (length > 1 && (from->second & SpanBit(axis)) == 0)) continue;
+			int z0 = GetPylonFootZ(start) + METRO_LINE_WIRE_HEIGHT;
+			int z1 = GetPylonFootZ(TileAlong(start, axis, length)) + METRO_LINE_WIRE_HEIGHT;
+			for (int half = 0; half < (d == length ? 1 : 2); half++) {
+				int from_z = GetWireZ(z0, z1, length, d * 2 - 1 + half);
+				DrawWires(ti, axis, half, from_z, GetWireZ(z0, z1, length, d * 2 + half) - from_z);
+			}
+		}
+	}
+
 	auto it = _metro_power_lines.find(ti->tile.base());
 	if (it == _metro_power_lines.end()) return;
-	uint8_t owner = it->second;
-
-	bool x = LineConnects(TileAddByDiagDir(ti->tile, DiagDirection::NE), owner) || LineConnects(TileAddByDiagDir(ti->tile, DiagDirection::SW), owner);
-	bool y = LineConnects(TileAddByDiagDir(ti->tile, DiagDirection::NW), owner) || LineConnects(TileAddByDiagDir(ti->tile, DiagDirection::SE), owner);
-	if (!x && !y) x = true;
-
-	int z = GetTileMaxPixelZ(ti->tile);
-	bool transparent = IsTransparencySet(TransparencyOption::Catenary);
-	if (x) {
-		AddSortableSpriteToDraw(SPR_WIRE_BASE + METRO_WIRE_X_SHORT, PAL_NONE, ti->x, ti->y, z, SpriteBounds({0, 7, METRO_LINE_WIRE_HEIGHT}, {15, 1, 1}, {}), transparent);
-		AddSortableSpriteToDraw(SPR_PYLON_BASE + METRO_PYLON_X_NW, PAL_NONE, ti->x + 8, ti->y + 6, z, SpriteBounds({-1, -1, 0}, {1, 1, 10}, {1, 1, 0}), transparent);
+	const uint8_t owner = LineOwner(it->second);
+	const int foot = GetPylonFootZ(ti->tile);
+	const int z = foot + METRO_LINE_WIRE_HEIGHT;
+	bool along[2] = {false, false};
+	for (Axis axis : {Axis::X, Axis::Y}) {
+		bool &line = along[to_underlying(axis)];
+		/* The first half tile of the wires to the next pylon. */
+		int length = FindPylon(ti->tile, axis, 1, owner);
+		if (length == 1 || (length > 1 && (it->second & SpanBit(axis)) != 0)) {
+			DrawWires(ti, axis, 1, z, GetWireZ(z, GetPylonFootZ(TileAlong(ti->tile, axis, length)) + METRO_LINE_WIRE_HEIGHT, length, 1) - z);
+			line = true;
+		}
+		line |= FindPylon(ti->tile, axis, -1, owner) == 1 || GetSpanLength(ti->tile, axis, -1, owner) != 0;
+		/* Wires down to a building of the grid. */
+		for (int dir : {-1, 1}) {
+			TileIndex next = TileAlong(ti->tile, axis, dir);
+			if (next == INVALID_TILE || _metro_power_lines.contains(next.base()) || !LineConnects(next, owner)) continue;
+			if (dir > 0) {
+				DrawWires(ti, axis, 1, z, -METRO_LINE_BUILDING_DROP);
+			} else {
+				DrawWires(ti, axis, 0, z - METRO_LINE_BUILDING_DROP, METRO_LINE_BUILDING_DROP);
+			}
+			line = true;
+		}
 	}
-	if (y) {
-		AddSortableSpriteToDraw(SPR_WIRE_BASE + METRO_WIRE_Y_SHORT, PAL_NONE, ti->x, ti->y, z, SpriteBounds({7, 0, METRO_LINE_WIRE_HEIGHT}, {1, 15, 1}, {}), transparent);
-		AddSortableSpriteToDraw(SPR_PYLON_BASE + METRO_PYLON_Y_NE, PAL_NONE, ti->x + 10, ti->y + 8, z, SpriteBounds({-1, -1, 0}, {1, 1, 10}, {1, 1, 0}), transparent);
-	}
+	AddSortableSpriteToDraw(MetroSprite(MetroSpriteId::Pylon, SPR_PYLON_BASE, along[0] && along[1] ? 2 : (along[1] ? 1 : 0)), PAL_NONE, ti->x, ti->y, foot, SpriteBounds({6, 6, 0}, {4, 4, 24}, {-6, -6, 0}), IsTransparencySet(TransparencyOption::Catenary));
 }
 
 /* ---------------------------------------------------------------------------------------------- */
@@ -1303,14 +1619,14 @@ bool ConMetroPower(std::span<std::string_view> argv)
 		PrintConsoleResult(ret);
 		return true;
 	}
-	if (cmd == "line" && argv.size() > 5) {
+	if ((cmd == "line" || cmd == "removeline") && argv.size() > 5) {
 		auto x1 = arg(2), y1 = arg(3), x2 = arg(4), y2 = arg(5);
 		if (!x1 || !y1 || !x2 || !y2 || *x1 >= Map::SizeX() || *x2 >= Map::SizeX() || *y1 >= Map::SizeY() || *y2 >= Map::SizeY()) {
 			IConsolePrint(CC_ERROR, "Invalid arguments.");
 			return true;
 		}
 		Backup<CompanyID> cur_company(_current_company, company, FILE_LINE);
-		CommandCost ret = Command<Commands::MetroBuildPowerLine>::Do(DoCommandFlags{DoCommandFlag::Execute, DoCommandFlag::Bankrupt}, TileXY(*x2, *y2), TileXY(*x1, *y1), false);
+		CommandCost ret = Command<Commands::MetroBuildPowerLine>::Do(DoCommandFlags{DoCommandFlag::Execute, DoCommandFlag::Bankrupt}, TileXY(*x2, *y2), TileXY(*x1, *y1), cmd == "removeline");
 		cur_company.Restore();
 		PrintConsoleResult(ret);
 		return true;

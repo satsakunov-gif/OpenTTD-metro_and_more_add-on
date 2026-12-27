@@ -40,7 +40,7 @@ enum class MetroSpriteId : uint16_t {
 	Park,             ///< Vanilla park.
 	Portal,           ///< Portal of a transformer, 4 views (order of #DiagDirection).
 	Beam,             ///< Beam of the elevated monorail: 6 pieces in the order of #Track, 4 ramps by #DiagDirection.
-	Pillar,           ///< One storey of its pillar and the head of the pillar.
+	Pillar,           ///< One storey of its pillar, the head and the foot of the pillar.
 	Decoration,       ///< Things in the earth of the underground view.
 	RockFirst,        ///< Rocks and minerals in the order of #MetroRock, one image per slope each.
 	RockLast = RockFirst + 8,
@@ -50,6 +50,11 @@ enum class MetroSpriteId : uint16_t {
 	IconElevBuild, IconElevRaise, IconElevLower, IconElevSpan, IconElevLevel, IconElevArea, ///< Tools of the elevated level.
 	IconMetroView, IconMetroLine, IconMetroIncline, IconMetroPlatform, IconMetroDepot, IconMetroTransformer,
 	IconMetroEntrance, IconMetroSidewalk, IconMetroUpgrade, IconMetroMall, IconMetroRemove, ///< Tools of the underground levels.
+	StationOutline,   ///< Red line along an edge of a station of the surface in the underground view, by #DiagDirection.
+	Blocked,          ///< Blue tile where the layer cannot pass.
+	IconMetroBlocked, ///< Button for it.
+	Pylon,            ///< Pylon of a power line along X, along Y, both.
+	Wire,             ///< Wires over half a tile along X, then along Y, by their rise (-10..10 pixels).
 	End,
 };
 

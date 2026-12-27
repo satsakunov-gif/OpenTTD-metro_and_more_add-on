@@ -59,7 +59,7 @@ city,stadium,single,building2,128,100,Стадион 2×2 (ванильные с
 city,park,single,building,64,48,Парк (ванильный парк 1×1)
 metro,portal,numbered4,building,64,48,Портал метро: въезд NE SE SW NW
 transport,beam,numbered10,deck,64,64,Балка эстакады: x y n s w e и подъёмы NE SE SW NW
-transport,pillar,numbered2,deck,64,64,Опора эстакады: ярус и оголовок
+transport,pillar,numbered3,deck,64,64,"Опора эстакады: ярус, оголовок и подошва"
 metro,deco,numbered10,ground,64,32,Находки в грунте: скелет аммонит трубы кристаллы корни озеро грибы сундук вагонетка руины
 metro,rock_sand,numbered19,slope,64,48,Порода в подземке (sand), 19 наклонов
 metro,rock_coal,numbered19,slope,64,48,Порода в подземке (coal), 19 наклонов
@@ -93,3 +93,8 @@ metro,icon_sidewalk,single,icon,20,20,Метро: вход на тротуаре
 metro,icon_upgrade,single,icon,20,20,Метро: улучшить станцию
 metro,icon_mall,single,icon,20,20,Метро: ТЦ
 metro,icon_remove,single,icon,20,20,Метро: снос путей
+metro,outline,numbered4,slope,64,48,Контур наземной станции в подземном виде: края NE SE SW NW
+metro,blocked,single,slope,64,48,"Клетка, где метро не проходит"
+metro,icon_blocked,single,icon,20,20,Метро: показать непроходимые клетки
+electricity,pylon,numbered3,deck,64,64,"Опора ЛЭП: линия вдоль X, вдоль Y, обе"
+electricity,wire,numbered42,deck,64,64,"Провода ЛЭП на полтайла: 21 наклон (-10..10) вдоль X, потом вдоль Y"
