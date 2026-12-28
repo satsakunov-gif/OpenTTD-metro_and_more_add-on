@@ -10,7 +10,7 @@
  *
  * Chain: fuel -> plant -> power lines -> substations -> consumers. A network is everything of one company that touches:
  * power line tiles, grid buildings (plants, substations, vent shafts) and vanilla coal power stations (industries).
- * Only two kinds of consumers exist: vent shafts of the metro and electric trains (rail types with catenary, maglev) of
+ * Only these consumers exist: vent shafts of the metro, trams and electric trains (rail types with catenary, maglev) of
  * human players. A substation feeds tracks and vent shafts in a square of #METRO_POWER_SUBSTATION_RADIUS tiles around it.
  * When the plants and batteries of a network give less than the demand, the ventilation is fed first (the order can be
  * swapped per company) and all tracks get the same share of the rest: the trains slow down. Below #METRO_POWER_MIN_SHARE
@@ -45,6 +45,8 @@
 #include "rail.h"
 #include "rail_map.h"
 #include "road_map.h"
+#include "road_cmd.h"
+#include "roadveh.h"
 #include "settings_type.h"
 #include "station_base.h"
 #include "station_cmd.h"
@@ -141,7 +143,7 @@ static std::unordered_map<uint32_t, int> _line_network;          ///< Power line
 static std::unordered_map<uint32_t, uint> _industry_networks;    ///< Power station -> number of networks it feeds.
 static std::unordered_map<uint32_t, SubstationState> _substations;
 static std::unordered_map<uint32_t, VentState> _vents;
-static std::unordered_map<uint32_t, uint8_t> _train_power_percent; ///< Trains with less than full power.
+static std::unordered_map<uint32_t, uint8_t> _train_power_percent; ///< Trains and trams with less than full power.
 static std::unordered_set<uint32_t> _train_stop_news;            ///< Trains already reported as stopped without power.
 static std::map<uint8_t, TileIndex> _company_blackout;          ///< Companies with a blackout going on, and a cut-off substation of it.
 static std::map<uint16_t, CompanyMask> _town_power;              ///< Towns with electricity, and the companies that give it; found once a day.
@@ -1102,6 +1104,32 @@ bool MetroPowerRailTypeNeedsGrid(RailType railtype)
 	return rti->flags.Test(RailTypeFlag::Catenary) || (_settings_game.vehicle.metro_maglev_needs_grid && rti->acceleration_type == VehicleAccelerationModel::Maglev);
 }
 
+/** Whether the road vehicle is a tram that takes its power from the wires; the steam and diesel trams of NewGRFs do not. */
+static bool TramNeedsGrid(const RoadVehicle *v)
+{
+	if (!_settings_game.vehicle.metro_trams_need_grid || !RoadTypeIsTram(v->roadtype) || !GetRoadTypeInfo(v->roadtype)->flags.Test(RoadTypeFlag::Catenary)) return false;
+	const uint8_t effect = RoadVehInfo(v->engine_type)->visual_effect;
+	if (effect == VE_DEFAULT || HasBit(effect, VE_DISABLE_EFFECT)) return true;
+	const uint type = GB(effect, VE_TYPE_START, VE_TYPE_COUNT);
+	return type != VE_TYPE_STEAM && type != VE_TYPE_DIESEL;
+}
+
+/** Engine power of a tram in hp; the property is in units of 10 hp. */
+static uint32_t GetTramPower(const RoadVehicle *v)
+{
+	return std::max<uint32_t>(RoadVehInfo(v->engine_type)->power * 10, METRO_POWER_TRAM_MIN_HP);
+}
+
+/** Owner of the tram track with wires on the tile, INVALID_OWNER when there is none or trams need no grid. */
+Owner MetroPowerGetTramTrackOwner(TileIndex tile)
+{
+	if (!_settings_game.vehicle.metro_trams_need_grid || !_settings_game.vehicle.metro_trains_need_grid) return INVALID_OWNER;
+	if (!IsTileType(tile, TileType::Road) && !IsAnyRoadStopTile(tile)) return INVALID_OWNER;
+	const RoadType type = GetRoadTypeTram(tile);
+	if (type == INVALID_ROADTYPE || !GetRoadTypeInfo(type)->flags.Test(RoadTypeFlag::Catenary)) return INVALID_OWNER;
+	return IsRoadDepotTile(tile) ? GetTileOwner(tile) : GetRoadOwner(tile, RoadTramType::Tram);
+}
+
 /** Whether the engine part takes its power from the grid: all its rail types do. */
 static bool NeedsGrid(const Train *u)
 {
@@ -1170,19 +1198,19 @@ static uint GetSubstationLook(const SubstationState &state)
 static void MarkSubstationDirty(TileIndex tile)
 {
 	for (TileIndex t : GetTilesAround(tile, METRO_POWER_SUBSTATION_RADIUS)) {
-		if (t == tile || IsTileType(t, TileType::Railway) || IsTileType(t, TileType::Station)) MarkTileDirtyByTile(t);
+		if (t == tile || IsTileType(t, TileType::Railway) || IsTileType(t, TileType::Station) || MetroPowerGetTramTrackOwner(t) != INVALID_OWNER) MarkTileDirtyByTile(t);
 	}
 }
 
-/** "No power" over the trains of the player that stand without traction. */
+/** "No power" over the trains and trams of the player that stand without traction. */
 static void UpdateTrainSigns()
 {
-	auto needs_sign = [](const Train *t) {
-		return t != nullptr && t->IsFrontEngine() && t->owner == _local_company && t->cur_speed == 0 && MetroPowerGetTrainPowerPercent(t) == 0 && !t->current_order.IsType(OT_LOADING) &&
+	auto needs_sign = [](const Vehicle *t) {
+		return t != nullptr && t->IsPrimaryVehicle() && t->owner == _local_company && t->cur_speed == 0 && MetroPowerGetTrainPowerPercent(t) == 0 && !t->current_order.IsType(OT_LOADING) &&
 				!t->vehstatus.Any({VehState::Stopped, VehState::Crashed, VehState::Hidden}) && !t->IsChainInDepot();
 	};
 	for (auto it = _train_signs.begin(); it != _train_signs.end();) {
-		const Train *t = Train::GetIfValid(it->first);
+		const Vehicle *t = Vehicle::GetIfValid(it->first);
 		if (needs_sign(t) && t->x_pos == it->second.x && t->y_pos == it->second.y) {
 			++it;
 			continue;
@@ -1192,7 +1220,7 @@ static void UpdateTrainSigns()
 	}
 	for (const auto &[train, percent] : _train_power_percent) {
 		if (percent != 0 || _train_signs.contains(train)) continue;
-		const Train *t = Train::GetIfValid(train);
+		const Vehicle *t = Vehicle::GetIfValid(train);
 		if (needs_sign(t)) _train_signs[train] = {ShowFillingPercent(t->x_pos, t->y_pos, t->z_pos + 26, 0, STR_METRO_POWER_SIGN_NO_POWER), t->x_pos, t->y_pos};
 	}
 }
@@ -1291,9 +1319,9 @@ static void UpdatePower(uint elapsed = 0)
 		if (vent.network >= 0) _networks[vent.network].fed_vents.push_back(o->index.base());
 	}
 
-	/* Demand of the electric trains. */
-	std::vector<std::pair<const Train *, std::vector<TrainPart>>> trains;
-	std::vector<std::pair<const Train *, uint32_t>> free_power; // power of parts that do not need the grid
+	/* Demand of the electric trains and trams. */
+	std::vector<std::pair<const Vehicle *, std::vector<TrainPart>>> trains;
+	std::vector<std::pair<const Vehicle *, uint32_t>> free_power; // power of parts that do not need the grid
 	for (const Train *front : Train::Iterate()) {
 		if (!front->IsFrontEngine() || !CompanyTrainsNeedGrid(front->owner) || front->vehstatus.Test(VehState::Crashed)) continue;
 		auto it = company_substations.find(front->owner.base());
@@ -1319,6 +1347,20 @@ static void UpdatePower(uint elapsed = 0)
 		if (parts.empty()) continue;
 		trains.emplace_back(front, std::move(parts));
 		free_power.emplace_back(front, free);
+	}
+	for (const RoadVehicle *tram : RoadVehicle::Iterate()) {
+		if (!tram->IsFrontEngine() || !CompanyTrainsNeedGrid(tram->owner) || tram->vehstatus.Test(VehState::Crashed) || !TramNeedsGrid(tram)) continue;
+		const uint32_t hp = GetTramPower(tram);
+		const uint32_t kw = hp * METRO_POWER_HP_TO_KW_PERMILLE / 1000;
+		auto it = company_substations.find(tram->owner.base());
+		const uint32_t sub = it == company_substations.end() ? UINT32_MAX : FindCoveringSubstation(it->second, tram->tile);
+		if (sub != UINT32_MAX && !tram->vehstatus.Test(VehState::Stopped) && !tram->IsChainInDepot()) {
+			SubstationState &state = _substations[sub];
+			state.peak_kw += kw;
+			if (!tram->current_order.IsType(OT_LOADING) && tram->breakdown_ctr != 1) state.demand_kw += kw;
+		}
+		trains.emplace_back(tram, std::vector<TrainPart>{{sub, hp}});
+		free_power.emplace_back(tram, 0);
 	}
 
 	/* Feed the consumers of each network by priority. A power station may feed several networks, or none any more. */
@@ -1387,7 +1429,7 @@ static void UpdatePower(uint elapsed = 0)
 	std::unordered_map<uint32_t, uint8_t> old_percent;
 	old_percent.swap(_train_power_percent);
 	for (size_t i = 0; i < trains.size(); i++) {
-		const Train *front = trains[i].first;
+		const Vehicle *front = trains[i].first;
 		uint32_t total = free_power[i].second;
 		uint64_t powered = static_cast<uint64_t>(free_power[i].second) * 100;
 		bool any_off = false;
@@ -1420,7 +1462,7 @@ static void UpdatePower(uint elapsed = 0)
 		if (percent == 0 && front->cur_speed == 0 && front->owner == _local_company && !_train_stop_news.contains(front->index.base()) &&
 				!front->current_order.IsType(OT_LOADING) && !front->vehstatus.Test(VehState::Stopped) && !front->IsChainInDepot()) {
 			_train_stop_news.insert(front->index.base());
-			AddVehicleAdviceNewsItem(AdviceType::TrainStuck, GetEncodedString(STR_METRO_POWER_NEWS_TRAIN_STOPPED, front->index), front->index);
+			AddVehicleAdviceNewsItem(front->type == VehicleType::Train ? AdviceType::TrainStuck : AdviceType::VehicleWaiting, GetEncodedString(STR_METRO_POWER_NEWS_TRAIN_STOPPED, front->index), front->index);
 		}
 	}
 	for (const auto &[train, percent] : old_percent) {
@@ -1525,7 +1567,7 @@ uint MetroPowerVentRadius()
 	return METRO_POWER_VENT_RADIUS;
 }
 
-uint MetroPowerGetTrainPowerPercent(const Train *front)
+uint MetroPowerGetTrainPowerPercent(const Vehicle *front)
 {
 	if (_train_power_percent.empty()) return 100;
 	auto it = _train_power_percent.find(front->index.base());
@@ -1533,7 +1575,7 @@ uint MetroPowerGetTrainPowerPercent(const Train *front)
 }
 
 /** The power for the acceleration of a train: with a part of the power it does not get faster than the same part of its speed. */
-uint MetroPowerGetTraction(const Train *front)
+uint MetroPowerGetTraction(const Vehicle *front)
 {
 	const uint percent = MetroPowerGetTrainPowerPercent(front);
 	if (percent == 0 || percent >= 100) return percent;
@@ -1790,7 +1832,7 @@ MetroPowerCompanyInfo MetroPowerGetCompanyInfo(CompanyID company)
 		if (!state.powered) info.substations_off++;
 	}
 	for (const auto &[train, percent] : _train_power_percent) {
-		const Train *t = Train::GetIfValid(train);
+		const Vehicle *t = Vehicle::GetIfValid(train);
 		if (percent == 0 && t != nullptr && t->owner == company) info.trains_unpowered++;
 	}
 	if (auto it = _metro_power_companies.find(company.base()); it != _metro_power_companies.end()) {
@@ -1854,6 +1896,17 @@ void MetroPowerConvertBeforeV4()
 	for (const Train *t : Train::Iterate()) {
 		if (!t->IsFrontEngine() || !Company::IsValidHumanID(t->owner) || t->GetAccelerationType() != VehicleAccelerationModel::Maglev) continue;
 		_settings_game.vehicle.metro_maglev_needs_grid = false;
+		break;
+	}
+}
+
+/** Saves before metro_power v5: trams needed no power. A player who has some already keeps them running, as with the maglev. */
+void MetroPowerConvertBeforeV5()
+{
+	_settings_game.vehicle.metro_trams_need_grid = true;
+	for (const RoadVehicle *v : RoadVehicle::Iterate()) {
+		if (!v->IsFrontEngine() || !Company::IsValidHumanID(v->owner) || !TramNeedsGrid(v)) continue;
+		_settings_game.vehicle.metro_trams_need_grid = false;
 		break;
 	}
 }
@@ -2107,8 +2160,14 @@ static void DrawPowerState(const TileInfo *ti)
 		AddSortableSpriteToDraw(MetroSprite(MetroSpriteId::PowerSign, SPR_EMPTY_BOUNDING_BOX, look == 2 ? 0 : 1), PAL_NONE, ti->x, ti->y, GetTileMaxPixelZ(ti->tile) + 36, SpriteBounds({0, 0, 0}, {TILE_SIZE, TILE_SIZE, 12}, {}), false);
 		return;
 	}
-	if (!(IsTileType(ti->tile, TileType::Railway) || HasStationTileRail(ti->tile)) || !MetroPowerRailTypeNeedsGrid(GetRailType(ti->tile))) return;
-	auto list = _company_substations.find(GetTileOwner(ti->tile).base());
+	Owner owner;
+	if (IsTileType(ti->tile, TileType::Railway) || HasStationTileRail(ti->tile)) {
+		if (!MetroPowerRailTypeNeedsGrid(GetRailType(ti->tile))) return;
+		owner = GetTileOwner(ti->tile);
+	} else {
+		owner = MetroPowerGetTramTrackOwner(ti->tile);
+	}
+	auto list = _company_substations.find(owner.base());
 	if (list == _company_substations.end()) return;
 	const uint32_t sub = FindCoveringSubstation(list->second, ti->tile);
 	if (sub == UINT32_MAX) return;
@@ -2694,7 +2753,7 @@ static void RunPowerSelfTest()
 bool ConMetroPower(std::span<std::string_view> argv)
 {
 	if (argv.empty()) {
-		IConsolePrint(CC_HELP, "Metro mod power grid. Usage: metro_power status | networks | build <0-6> <x> <y> | battery <x> <y> [percent] | damsites | place <x> <y> | line <x1> <y1> <x2> <y2> | fuel <x> <y> <amount> | fuel all <amount> | stations | trains | priority vents|tracks | testtrain <x> <y> [maglev] | network <x> <y> | selftest | damtest | towntest");
+		IConsolePrint(CC_HELP, "Metro mod power grid. Usage: metro_power status | networks | build <0-6> <x> <y> | battery <x> <y> [percent] | damsites | place <x> <y> | line <x1> <y1> <x2> <y2> | fuel <x> <y> <amount> | fuel all <amount> | stations | trains | priority vents|tracks | testtrain <x> <y> [maglev] | testtram <x> <y> [plain] | network <x> <y> | selftest | damtest | towntest");
 		IConsolePrint(CC_HELP, "  build: 0 substation, 1 gas, 2 nuclear, 3 solar, 4 wind, 5 vent shaft, 6 dam; fuel: add fuel to the plant or power station at the tile. Console builds are for tests: no money check.");
 		return true;
 	}
@@ -2747,6 +2806,10 @@ bool ConMetroPower(std::span<std::string_view> argv)
 			IConsolePrint(CC_DEFAULT, "train {} (company {}): {}% power, speed {}, tile ({}, {}){}", front->index, front->owner.base(), MetroPowerGetTrainPowerPercent(front),
 					front->cur_speed, TileX(front->tile), TileY(front->tile), front->vehstatus.Test(VehState::Crashed) ? ", crashed" : "");
 		}
+		for (const RoadVehicle *v : RoadVehicle::Iterate()) {
+			if (!v->IsFrontEngine() || !TramNeedsGrid(v)) continue;
+			IConsolePrint(CC_DEFAULT, "tram {} (company {}): {}% power, speed {}, tile ({}, {}), {} hp", v->index, v->owner.base(), MetroPowerGetTrainPowerPercent(v), v->cur_speed, TileX(v->tile), TileY(v->tile), GetTramPower(v));
+		}
 		return true;
 	}
 
@@ -2762,7 +2825,8 @@ bool ConMetroPower(std::span<std::string_view> argv)
 	if (cmd == "convert") {
 		/* For tests: what loading a savegame from before version 4 does. */
 		MetroPowerConvertBeforeV4();
-		IConsolePrint(CC_INFO, "Maglev needs the grid: {}", _settings_game.vehicle.metro_maglev_needs_grid ? "yes" : "no");
+		MetroPowerConvertBeforeV5();
+		IConsolePrint(CC_INFO, "Maglev needs the grid: {}, trams: {}", _settings_game.vehicle.metro_maglev_needs_grid ? "yes" : "no", _settings_game.vehicle.metro_trams_need_grid ? "yes" : "no");
 		return true;
 	}
 	if (cmd == "towntest") {
@@ -2847,6 +2911,37 @@ bool ConMetroPower(std::span<std::string_view> argv)
 		Backup<CompanyID> cur_company(_current_company, company, FILE_LINE);
 		PrintConsoleResult(Command<Commands::MetroSetPowerPriority>::Do(DoCommandFlag::Execute, argv[2] == "tracks"));
 		cur_company.Restore();
+		return true;
+	}
+	if (cmd == "testtram" && argv.size() > 3) {
+		/* For tests: 30 tiles of tram track along X from (x, y), a depot at x-1 and a running tram. */
+		auto x = ParseInteger<uint>(argv[2]), y = ParseInteger<uint>(argv[3]);
+		if (!x.has_value() || !y.has_value() || *x < 2 || *x + 31 > Map::MaxX() || *y > Map::MaxY()) return false;
+		const RoadType type = argv.size() > 4 && argv[4] == "plain" ? ROADTYPE_TRAM : ROADTYPE_METRO_TRAM;
+		TileIndex a = TileXY(*x, *y), b = TileXY(*x + 29, *y), depot = TileXY(*x - 1, *y);
+		EngineID engine = EngineID::Invalid();
+		for (const Engine *e : Engine::IterateType(VehicleType::Road)) {
+			if (e->info.misc_flags.Test(EngineMiscFlag::RoadIsTram) && IsEngineBuildable(e->index, VehicleType::Road, company)) engine = e->index;
+		}
+		if (engine == EngineID::Invalid()) {
+			IConsolePrint(CC_ERROR, "No tram for sale.");
+			return true;
+		}
+		Backup<CompanyID> cur_company(_current_company, company, FILE_LINE);
+		DoCommandFlags exec{DoCommandFlag::Execute, DoCommandFlag::Bankrupt};
+		CommandCost ret = Command<Commands::BuildRoadLong>::Do(exec, b, a, type, Axis::X, DisallowedRoadDirections{}, false, false, false);
+		if (ret.Succeeded()) ret = Command<Commands::BuildRoadDepot>::Do(exec, depot, type, DiagDirection::SW);
+		if (ret.Succeeded()) ret = Command<Commands::BuildVehicle>::Do(DoCommandFlag::Execute, depot, engine, true, INVALID_CARGO, ClientID::Invalid);
+		if (ret.Succeeded()) {
+			auto vehicle = ret.GetResultData<VehicleID>();
+			if (vehicle.has_value()) ret = Command<Commands::StartStopVehicle>::Do(DoCommandFlag::Execute, *vehicle, false);
+		}
+		cur_company.Restore();
+		if (ret.Failed()) {
+			IConsolePrint(CC_ERROR, "Failed: {}", GetString(ret.GetErrorMessage()));
+		} else {
+			IConsolePrint(CC_INFO, "Tram started on ({}, {})..({}, {}).", *x, *y, *x + 29, *y);
+		}
 		return true;
 	}
 	if (cmd == "testtrain" && argv.size() > 3) {

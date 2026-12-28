@@ -27,6 +27,8 @@
 #include "command_func.h"
 #include "road_cmd.h"
 #include "road_map.h"
+#include "roadveh.h"
+#include "vehicle_cmd.h"
 #include "rail.h"
 #include "tile_cmd.h"
 #include "track_func.h"
@@ -141,8 +143,46 @@ bool ConMetroTrams(std::span<std::string_view> argv)
 				GetRoadTypeTram(t->xy) == ROADTYPE_METRO_TRAM ? "dedicated" : "other");
 		return true;
 	}
+	if (argv.size() > 1 && argv[1] == "depots") {
+		/* For tests: every tram depot of a company: its track and the trams for sale there; "ride" also buys one and starts it. */
+		bool ride = argv.size() > 2 && argv[2] == "ride";
+		for (TileIndex tile{}; tile < Map::Size(); ++tile) {
+			if (!IsRoadDepotTile(tile) || !HasTileRoadType(tile, RoadTramType::Tram)) continue;
+			CompanyID owner = CompanyID(GetTileOwner(tile).base());
+			if (!Company::IsValidID(owner)) continue;
+			RoadType type = GetRoadTypeTram(tile);
+			uint for_sale = 0;
+			EngineID engine = EngineID::Invalid();
+			for (const Engine *e : Engine::IterateType(VehicleType::Road)) {
+				if (!e->info.misc_flags.Test(EngineMiscFlag::RoadIsTram) || !IsEngineBuildable(e->index, VehicleType::Road, owner)) continue;
+				if (engine == EngineID::Invalid()) engine = e->index;
+				if (HasPowerOnRoad(e->VehInfo<RoadVehicleInfo>().roadtype, type)) for_sale++;
+			}
+			std::string result = "no tram model";
+			if (engine != EngineID::Invalid()) {
+				Backup<CompanyID> cur_company(_current_company, owner, FILE_LINE);
+				CommandCost ret = Command<Commands::BuildVehicle>::Do(ride ? DoCommandFlags{DoCommandFlag::Execute} : DoCommandFlags{}, tile, engine, true, INVALID_CARGO, ClientID::Invalid);
+				if (ride && ret.Succeeded()) {
+					auto vehicle = ret.GetResultData<VehicleID>();
+					if (vehicle.has_value()) ret = Command<Commands::StartStopVehicle>::Do(DoCommandFlag::Execute, *vehicle, false);
+				}
+				cur_company.Restore();
+				result = ret.Succeeded() ? "ok" : GetString(ret.GetErrorMessage());
+			}
+			IConsolePrint(CC_INFO, "tram depot ({}, {}): {} track, models for sale {}, buying: {}", TileX(tile), TileY(tile), type == ROADTYPE_METRO_TRAM ? "dedicated" : "plain", for_sale, result);
+		}
+		return true;
+	}
+	if (argv.size() > 1 && argv[1] == "where") {
+		for (const RoadVehicle *v : RoadVehicle::Iterate()) {
+			if (!v->IsFrontEngine() || !RoadTypeIsTram(v->roadtype)) continue;
+			RoadType type = MayHaveRoad(v->tile) ? GetRoadTypeTram(v->tile) : INVALID_ROADTYPE;
+			IConsolePrint(CC_INFO, "tram {} at ({}, {}): {} track, speed {}, in depot {}", v->index, TileX(v->tile), TileY(v->tile), type == ROADTYPE_METRO_TRAM ? "dedicated" : "plain", v->GetDisplaySpeed(), v->IsInDepot() ? "yes" : "no");
+		}
+		return true;
+	}
 	if (argv.size() < 2 || argv[1] != "list") {
-		IConsolePrint(CC_HELP, "Metro mod trams. Usage: metro_trams list | track <town id>");
+		IConsolePrint(CC_HELP, "Metro mod trams. Usage: metro_trams list | track <town id> | depots [ride] | where");
 		return true;
 	}
 	CompanyID company = Company::IsValidID(_local_company) ? _local_company : CompanyID::Invalid();

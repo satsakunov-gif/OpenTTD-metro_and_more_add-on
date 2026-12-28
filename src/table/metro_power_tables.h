@@ -97,6 +97,7 @@ static constexpr uint METRO_POWER_WARN_FUEL_DAYS = 30;            ///< Fuel left
 static constexpr uint METRO_POWER_WARN_FUEL_DAYS_OVER = 60;
 
 static constexpr uint METRO_POWER_MAGLEV_DIVISOR = 3;             ///< A maglev takes this part of its engine power: it has no wheels to turn.
+static constexpr uint32_t METRO_POWER_TRAM_MIN_HP = 100;           ///< Trams of NewGRFs may have no power given.
 static constexpr uint METRO_POWER_UPDATE_TICKS = 32;              ///< Supply, demand and the power of trains are updated this often.
 static constexpr uint METRO_POWER_HP_TO_KW_PERMILLE = 746;        ///< Engine power in hp to kW, in 1/1000.
 

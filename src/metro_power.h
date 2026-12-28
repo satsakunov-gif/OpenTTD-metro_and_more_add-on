@@ -28,7 +28,7 @@
 #include <vector>
 
 struct TileInfo;
-struct Train;
+struct Vehicle;
 struct Industry;
 struct Station;
 
@@ -108,6 +108,7 @@ void MetroPowerReset();
 void MetroPowerAfterLoad();
 void MetroPowerThinOutLines();
 void MetroPowerConvertBeforeV4();
+void MetroPowerConvertBeforeV5();
 void MetroPowerMarkDirty();
 void MetroPowerChangeOwner(Owner old_owner, Owner new_owner);
 
@@ -137,10 +138,11 @@ void MetroPowerOnCargoDelivered(const Station *st, CargoType cargo, uint amount)
 bool IsMetroPowerStationIndustry(const Industry *i);
 std::vector<std::string> MetroPowerGetIndustryLines(const Industry *i);
 
-/* Trains. */
-uint MetroPowerGetTrainPowerPercent(const Train *front);
-uint MetroPowerGetTraction(const Train *front);
+/* Trains and trams. */
+uint MetroPowerGetTrainPowerPercent(const Vehicle *front);
+uint MetroPowerGetTraction(const Vehicle *front);
 bool MetroPowerRailTypeNeedsGrid(RailType railtype);
+Owner MetroPowerGetTramTrackOwner(TileIndex tile);
 bool MetroPowerHasWorkingVentNear(const TileArea &area, uint radius, Owner owner);
 
 /* Drawing. */

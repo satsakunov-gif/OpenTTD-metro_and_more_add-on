@@ -599,6 +599,7 @@ static void PrepareElectrification()
 		}
 	}
 	for (TileIndex tile(0); tile < Map::Size(); ++tile) {
+		if (const Owner owner = MetroPowerGetTramTrackOwner(tile); owner != INVALID_OWNER) _heat_levels[tile.base()] = fed[tile.base()] == owner.base() + 1 ? 2 : 3;
 		if (!IsTileType(tile, TileType::Railway)) continue;
 		if (!MetroPowerRailTypeNeedsGrid(GetRailType(tile))) {
 			_heat_levels[tile.base()] = 1;

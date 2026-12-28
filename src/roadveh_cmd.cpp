@@ -45,6 +45,7 @@
 #include "script/api/script_event_types.hpp"
 
 #include "metro_dispatcher.h"
+#include "metro_power.h"
 #include "metro_sprites.h"
 #include "table/strings.h"
 
@@ -847,17 +848,20 @@ static void RoadVehArrivesAt(const RoadVehicle *v, Station *st)
  */
 int RoadVehicle::UpdateSpeed(int max_speed)
 {
+	/* Metro mod: a tram without power from the grid gives no traction and rolls to a stop. */
+	const uint traction = RoadTypeIsTram(this->roadtype) ? MetroPowerGetTraction(this) : 100;
 	switch (_settings_game.vehicle.roadveh_acceleration_model) {
 		default: NOT_REACHED();
 		case AccelerationModel::Original: {
 			int acceleration = this->overtaking != 0 ? 512 : 256;
+			if (traction < 100) acceleration = traction == 0 ? -64 : acceleration * static_cast<int>(traction) / 100;
 			return this->DoUpdateSpeed({ acceleration, acceleration }, 0, max_speed, max_speed, false);
 		}
 
 		case AccelerationModel::Realistic: {
 			GroundVehicleAcceleration acceleration = this->GetAcceleration();
-			if (this->overtaking != 0) acceleration.acceleration += 256;
-			return this->DoUpdateSpeed(acceleration, this->GetAccelerationStatus() == AS_BRAKE ? 0 : 4, max_speed, max_speed, false);
+			if (this->overtaking != 0 && traction > 0) acceleration.acceleration += 256;
+			return this->DoUpdateSpeed(acceleration, (this->GetAccelerationStatus() == AS_BRAKE || traction == 0) ? 0 : 4, max_speed, max_speed, false);
 		}
 	}
 }

@@ -2388,6 +2388,8 @@ STR_CONFIG_SETTING_METRO_TRAINS_NEED_GRID                       :Электро�
 STR_CONFIG_SETTING_METRO_TRAINS_NEED_GRID_HELPTEXT              :Мод «Метро». Электровозы игрока (пути с контактной сетью) тянут только в радиусе 8 тайлов от подстанции, получающей энергию от электростанций. Без питания они теряют тягу и катятся до остановки. Вентшахтам сеть нужна всегда.
 STR_CONFIG_SETTING_METRO_MAGLEV_NEEDS_GRID                      :Маглеву нужна электросеть: {STRING}
 STR_CONFIG_SETTING_METRO_MAGLEV_NEEDS_GRID_HELPTEXT             :Мод «Метро». Поезда на магнитной подушке едут только рядом с подстанцией под током, как электровозы. В старых сохранениях, где маглев уже ездит, настройка выключена.
+STR_CONFIG_SETTING_METRO_TRAMS_NEED_GRID                        :Трамваям нужна электросеть: {STRING}
+STR_CONFIG_SETTING_METRO_TRAMS_NEED_GRID_HELPTEXT               :Мод «Метро». Трамваи едут только рядом с подстанцией под током, как электровозы. В старых сохранениях, где трамваи уже есть, выключено.
 STR_METRO_POWER_ROW_PLANT_PLACE                                 :{BLACK}{STRING}: {CURRENCY_LONG}, до {NUM} кВт (по месту)
 STR_METRO_POWER_HYDRO                                           :Гидроэлектростанция
 STR_METRO_POWER_EFFECT_HYDRO                                    :{BLACK}Дамба на склоне реки, топливо не нужно. Чем больше воды выше дамбы, тем больше ток.
@@ -2445,7 +2447,7 @@ STR_METRO_POWER_NOT_CONNECTED                                   :{RED}Не по�
 STR_METRO_POWER_NET_HEADER                                      :{GOLD}Сеть{BLACK} (тайлов ЛЭП: {NUM})
 STR_METRO_POWER_NET_CAPACITY                                    :{BLACK}Мощность: {NUM} кВт из {NUM} кВт номинала
 STR_METRO_POWER_NET_DEMAND                                      :{BLACK}Потребление: {NUM} кВт (вентиляция {NUM}, пути {NUM}), подано {NUM} кВт
-STR_METRO_POWER_NET_SUBSTATIONS                                 :{BLACK}Подстанций: {NUM}, без питания: {NUM}; электровозов: {NUM}, без питания: {NUM}
+STR_METRO_POWER_NET_SUBSTATIONS                                 :{BLACK}Подстанций: {NUM}, без питания: {NUM}; поездов и трамваев: {NUM}, без питания: {NUM}
 STR_METRO_POWER_NET_VENTS                                       :{BLACK}Вентшахт: {NUM}, на дизеле: {NUM}, не работают: {NUM}
 STR_METRO_POWER_NET_PRIORITY_VENTS                              :{BLACK}При блэкауте: вентиляция питается первой, пути отключаются первыми
 STR_METRO_POWER_NET_PRIORITY_TRACKS                             :{BLACK}При блэкауте: пути питаются первыми, вентиляция отключается первой

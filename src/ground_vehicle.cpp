@@ -211,8 +211,8 @@ GroundVehicleAcceleration GroundVehicle<T, Type>::GetAcceleration()
 	}
 
 
-	/* Metro mod: electric engines without power from the grid give no traction (braking is not affected). */
-	uint metro_power_percent = (Type == VehicleType::Train && mode == AS_ACCEL) ? MetroPowerGetTraction(Train::From(this)) : 100;
+	/* Metro mod: electric engines and trams without power from the grid give no traction (braking is not affected). */
+	uint metro_power_percent = (mode == AS_ACCEL && (Type == VehicleType::Train || (Type == VehicleType::Road && RoadTypeIsTram(RoadVehicle::From(this)->roadtype)))) ? MetroPowerGetTraction(this) : 100;
 	if (metro_power_percent < 100) {
 		power = power * metro_power_percent / 100;
 		max_te = static_cast<uint32_t>(static_cast<uint64_t>(max_te) * metro_power_percent / 100);
@@ -244,7 +244,7 @@ GroundVehicleAcceleration GroundVehicle<T, Type>::GetAcceleration()
 	}
 
 	/* If power is 0 because of a breakdown, we make the force 0 if accelerating */
-	if (Type == VehicleType::Train && mode == AS_ACCEL && (Train::From(this)->flags.Test(VehicleRailFlag::BreakdownPower) || metro_power_percent < 100) && power == 0) {
+	if (mode == AS_ACCEL && power == 0 && (metro_power_percent < 100 || (Type == VehicleType::Train && Train::From(this)->flags.Test(VehicleRailFlag::BreakdownPower)))) {
 		force = 0;
 	}
 

@@ -4381,9 +4381,9 @@ public:
 					break;
 			}
 
-			/* Metro mod: the grid gives less power than the train needs. */
-			if (v->type == VehicleType::Train && !v->current_order.IsType(OT_LOADING)) {
-				uint percent = MetroPowerGetTrainPowerPercent(Train::From(v));
+			/* Metro mod: the grid gives less power than the train or tram needs. */
+			if ((v->type == VehicleType::Train || v->type == VehicleType::Road) && !v->current_order.IsType(OT_LOADING)) {
+				uint percent = MetroPowerGetTrainPowerPercent(v);
 				if (percent < 100) append(percent == 0 ? STR_METRO_POWER_STATUS_NONE : STR_METRO_POWER_STATUS_SHORT, percent);
 			}
 

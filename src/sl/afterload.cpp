@@ -4740,6 +4740,7 @@ bool AfterLoadGame()
 	/* Metro mod: networks, supply and the power of the trains are not saved. */
 	if (!SlXvIsFeaturePresent(XSLFI_METRO_POWER, 2)) MetroPowerThinOutLines();
 	if (!SlXvIsFeaturePresent(XSLFI_METRO_POWER, 4)) MetroPowerConvertBeforeV4();
+	if (!SlXvIsFeaturePresent(XSLFI_METRO_POWER, 5)) MetroPowerConvertBeforeV5();
 	MetroPowerAfterLoad();
 	if (!SlXvIsFeaturePresent(XSLFI_METRO_ELEVATED)) MetroElevatedAfterLoad();
 	MetroTramsAfterLoad();

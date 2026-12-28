@@ -831,6 +831,7 @@ enum class RoadVehicleDrivingSide : uint8_t {
 struct VehicleSettings {
 	bool     metro_trains_need_grid;          ///< Metro mod: electric trains of human players need power from the grid
 	bool     metro_maglev_needs_grid;         ///< Metro mod: maglev trains of human players need it too
+	bool     metro_trams_need_grid;           ///< Metro mod: trams of human players need it too
 	uint8_t                max_train_length;                      ///< maximum length for trains
 	uint8_t                smoke_amount;                          ///< amount of smoke/sparks locomotives produce
 	AccelerationModel      train_acceleration_model;              ///< realistic acceleration for trains

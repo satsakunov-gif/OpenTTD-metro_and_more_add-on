@@ -144,7 +144,7 @@ static const RoadTypeInfo _original_roadtypes[] = {
 		},
 
 		/* Powered roadtypes */
-		{ROADTYPE_TRAM},
+		{ROADTYPE_TRAM, ROADTYPE_METRO_TRAM},
 
 		/* flags */
 		{RoadTypeFlag::Catenary, RoadTypeFlag::NoHouses},
