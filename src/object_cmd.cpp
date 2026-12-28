@@ -438,6 +438,7 @@ CommandCost CmdBuildObject(DoCommandFlags flags, TileIndex tile, ObjectType type
 		case OBJECT_METRO_SOLAR_PLANT:
 		case OBJECT_METRO_WIND_PLANT:
 		case OBJECT_METRO_VENT_SHAFT:
+		case OBJECT_METRO_HYDRO_DAM:
 		case OBJECT_METRO_ENTRANCE:
 			/* This may never be constructed using this method. Metro services: CmdMetroBuildService. */
 			return CMD_ERROR;
@@ -647,7 +648,9 @@ static void DrawTile_Object(TileInfo *ti, DrawTileProcParams params)
 			dts = &_objects[type];
 		}
 
-		if (spec->ctrl_flags.Test(ObjectCtrlFlag::UseLandGround) && _settings_game.construction.purchased_land_clear_ground) {
+		if (type == OBJECT_METRO_HYDRO_DAM && IsTileOnWater(ti->tile)) {
+			DrawWaterClassGround(ti);
+		} else if (spec->ctrl_flags.Test(ObjectCtrlFlag::UseLandGround) && _settings_game.construction.purchased_land_clear_ground) {
 			DrawObjectLandscapeGround(ti);
 		} else if (spec->flags.Test(ObjectFlag::HasNoFoundation)) {
 			/* If an object has no foundation, but tries to draw a (flat) ground
@@ -1366,7 +1369,7 @@ static CommandCost TerraformTile_Object(TileIndex tile, DoCommandFlags flags, in
 			}
 			return CommandCost();
 		}
-	} else if (AutoslopeEnabled() && type != OBJECT_TRANSMITTER && type != OBJECT_LIGHTHOUSE) {
+	} else if (AutoslopeEnabled() && type != OBJECT_TRANSMITTER && type != OBJECT_LIGHTHOUSE && type != OBJECT_METRO_HYDRO_DAM) {
 		const ObjectSpec *spec = ObjectSpec::Get(type);
 
 		auto pre_success_checks = [&]() {

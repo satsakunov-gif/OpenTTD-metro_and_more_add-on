@@ -22,6 +22,7 @@
 
 #include "stdafx.h"
 #include "metro_sprites.h"
+#include "metro_power.h"
 #include "metro_walkers.h"
 #include "metro_stations.h"
 #include "cargotype.h"
@@ -426,6 +427,7 @@ SpriteID MetroSpritesObjectImage(TileIndex tile)
 		case OBJECT_METRO_SOLAR_PLANT: id = MetroSpriteId::SolarPlant; break;
 		case OBJECT_METRO_WIND_PLANT: id = MetroSpriteId::WindTurbine; break;
 		case OBJECT_METRO_VENT_SHAFT: id = MetroSpriteId::VentShaft; break;
+		case OBJECT_METRO_HYDRO_DAM: id = MetroSpriteId::HydroDam; break;
 		case OBJECT_METRO_ENTRANCE:
 			/* Every level of the station has a pavilion of its own. */
 			switch (MetroEntranceStationLevel(tile)) {
@@ -443,7 +445,9 @@ SpriteID MetroSpritesObjectImage(TileIndex tile)
 		default: return 0;
 	}
 	if (!MetroHasSprite(id)) return 0;
+	if (id == MetroSpriteId::Substation && MetroHasSprite(MetroSpriteId::SubstationState)) return MetroSprite(MetroSpriteId::SubstationState, 0, MetroPowerGetSubstationImage(o->index.base()));
 	uint part = 0;
+	if (id == MetroSpriteId::HydroDam) part = (o->view % 4) * 3 + (_tick_counter / METRO_WIND_FRAME_TICKS + o->index.base()) % 3; // Falling water.
 	if (id == MetroSpriteId::WindTurbine) part = (_tick_counter / METRO_WIND_FRAME_TICKS + o->index.base()) % 4; // Turning blades.
 	if (_metro_sprite_specs[to_underlying(id)].kind == MetroSpriteKind::Parts4) {
 		uint dx = std::min<uint>(TileX(tile) - TileX(o->location.tile), 1);

@@ -62,6 +62,7 @@ static const MetroSpriteSpec _metro_sprite_specs[] = {
 	{ "electricity", "icon_solar_plant",    MetroSpriteKind::Single,  MetroSpriteAnchor::Icon },
 	{ "electricity", "icon_wind_turbine",   MetroSpriteKind::Single,  MetroSpriteAnchor::Icon },
 	{ "electricity", "icon_vent_shaft",     MetroSpriteKind::Single,  MetroSpriteAnchor::Icon },
+	{ "electricity", "icon_hydro_dam",      MetroSpriteKind::Single,  MetroSpriteAnchor::Icon },
 	{ "metro",       "entrance",            MetroSpriteKind::Single,  MetroSpriteAnchor::Building },
 	{ "metro",       "ground_layer1",       MetroSpriteKind::Numbered, MetroSpriteAnchor::Slope, 19 },
 	{ "metro",       "ground_layer2",       MetroSpriteKind::Numbered, MetroSpriteAnchor::Slope, 19 },
@@ -153,6 +154,9 @@ static const MetroSpriteSpec _metro_sprite_specs[] = {
 	{ "metro", "platform", MetroSpriteKind::Numbered, MetroSpriteAnchor::Building, 80 },
 	{ "metro", "entrance_escalators", MetroSpriteKind::Single, MetroSpriteAnchor::Building },
 	{ "metro", "entrance_megahub", MetroSpriteKind::Single, MetroSpriteAnchor::Building },
+	{ "electricity", "substation_state", MetroSpriteKind::Numbered, MetroSpriteAnchor::Building, 8 },
+	{ "electricity", "hydro_dam", MetroSpriteKind::Numbered, MetroSpriteAnchor::Building, 12 },
+	{ "electricity", "power_sign", MetroSpriteKind::Numbered, MetroSpriteAnchor::Building, 2 },
 };
 static_assert(std::size(_metro_sprite_specs) == to_underlying(MetroSpriteId::End));
 

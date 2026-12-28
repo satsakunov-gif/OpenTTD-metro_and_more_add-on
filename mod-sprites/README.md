@@ -95,6 +95,10 @@ mod-sprites/
 | `electricity/solar_plant_{0,1,2,3}` | Солнечная электростанция 2×2 (4 тайла) | 64×48 на тайл |
 | `electricity/wind_turbine` | Ветряк 1×1 | 64×112 |
 | `electricity/vent_shaft` | Вентшахта метро 1×1 | 64×56 |
+| `electricity/substation_state_{0..7}` | Подстанция: под током, искра, без тока, не хватает тока; 4–7 — то же с батареей | 64×64 |
+| `electricity/hydro_dam_{0..11}` | Дамба: куда падает вода (NE, SE, SW, NW) × 3 кадра | 64×64 |
+| `electricity/power_sign_{0,1}` | Знак над подстанцией: нет тока, не хватает тока | 64×40 |
+| `electricity/icon_hydro_dam` | Инструмент: гидроэлектростанция | 20×20 |
 | `electricity/icon_grid` | Кнопка «Электросеть» на верхней панели | 20×20 |
 | `electricity/pylon` | Столб ЛЭП: вдоль X, вдоль Y, перекрёсток | 3 кадра |
 | `electricity/wire` | Провода над тайлом: 21 наклон × 2 оси | 42 кадра |

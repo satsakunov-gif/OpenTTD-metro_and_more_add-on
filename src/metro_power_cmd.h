@@ -14,6 +14,7 @@
 
 DEF_CMD_TUPLE   (Commands::MetroBuildPowerLine,   CmdMetroBuildPowerLine,   CMD_AUTO,                CommandType::LandscapeConstruction, CmdDataT<TileIndex, bool>)
 DEF_CMD_TUPLE   (Commands::MetroBuildPowerObject, CmdMetroBuildPowerObject, CMD_NO_WATER | CMD_AUTO, CommandType::LandscapeConstruction, CmdDataT<uint8_t>)
+DEF_CMD_TUPLE   (Commands::MetroBuildPowerBattery, CmdMetroBuildPowerBattery, {},                    CommandType::LandscapeConstruction, CmdDataT<>)
 DEF_CMD_TUPLE_NT(Commands::MetroSetPowerPriority, CmdMetroSetPowerPriority, {},                      CommandType::CompanySetting,        CmdDataT<bool>)
 
 #endif /* METRO_POWER_CMD_H */

@@ -70,6 +70,11 @@ static const DrawTileSeqStruct _object_metro_entrance_seq[] = {
 	{   3,  3,  0, 10, 10,  8, {0x813, PALETTE_TO_STRUCT_BLUE}},
 };
 
+/* Metro mod dam, without the own sprites a grey hall. */
+static const DrawTileSeqStruct _object_metro_hydro_dam_seq[] = {
+	{   1,  0,  0, 14, 15, 21, {0x805, PALETTE_TO_STRUCT_CONCRETE}},
+};
+
 extern const DrawTileSpriteSpan _objects[] = {
 	{ { SPR_FLAT_2_THIRD_GRASS_TILE, PAL_NONE }, _object_transmitter_seq },
 	{ { SPR_FLAT_2_THIRD_GRASS_TILE, PAL_NONE }, _object_lighthouse_seq  },
@@ -87,6 +92,7 @@ extern const DrawTileSpriteSpan _objects[] = {
 	{ { SPR_FLAT_GRASS_TILE,         PAL_NONE }, _object_metro_wind_plant_seq    },
 	{ { SPR_CONCRETE_GROUND,         PAL_NONE }, _object_metro_vent_shaft_seq    },
 	{ { SPR_CONCRETE_GROUND,         PAL_NONE }, _object_metro_entrance_seq      },
+	{ { SPR_FLAT_WATER_TILE,         PAL_NONE }, _object_metro_hydro_dam_seq     }, // On the slope of the river, see DrawTile_Object.
 };
 
 
@@ -193,6 +199,8 @@ extern const ObjectSpec _original_objects[] = {
 	M(STR_METRO_POWER_VENT,                            0x11,   0,  20,  2, CalTime::Date{}, LandscapeTypes({T,S,A,Y}),  0, ObjectFlags({ObjectFlag::OnlyInGame}), ObjectCtrlFlags{}),
 	/* Metro mod underground: built only by CmdMetroBuildEntrance. */
 	M(STR_METRO_UNDERGROUND_ENTRANCE,                   0x11,   0,  20,  1, CalTime::Date{}, LandscapeTypes({T,S,A,Y}),  0, ObjectFlags({ObjectFlag::OnlyInGame}), ObjectCtrlFlags{}),
+	/* Metro mod dam: built only by CmdMetroBuildPowerObject on a sloped river tile. */
+	M(STR_METRO_POWER_HYDRO,                            0x11,   0,  30,  2, CalTime::Date{}, LandscapeTypes({T,S,A,Y}),  0, ObjectFlags({ObjectFlag::OnlyInGame, ObjectFlag::BuiltOnWater, ObjectFlag::HasNoFoundation}), ObjectCtrlFlags{}),
 };
 
 #undef M

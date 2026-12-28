@@ -310,6 +310,8 @@ static void InitializeWindowsAndCaches()
 		if (!SlXvIsFeaturePresent(XSLFI_METRO_POWER, 1) && o->type >= OBJECT_METRO_SUBSTATION && o->type < NUM_OBJECTS - METRO_POWER_OBJECT_COUNT) o->type += METRO_POWER_OBJECT_COUNT;
 		/* Metro mod: object type 15 is the metro entrance since metro_underground v1, older NewGRF objects move up. */
 		if (!SlXvIsFeaturePresent(XSLFI_METRO_UNDERGROUND, 1) && o->type >= OBJECT_METRO_ENTRANCE && o->type < NUM_OBJECTS - METRO_UNDERGROUND_OBJECT_COUNT) o->type += METRO_UNDERGROUND_OBJECT_COUNT;
+		/* Metro mod: object type 16 is the dam since metro_power v4, older NewGRF objects move up. */
+		if (!SlXvIsFeaturePresent(XSLFI_METRO_POWER, 4) && o->type >= OBJECT_METRO_HYDRO_DAM && o->type < NUM_OBJECTS - METRO_HYDRO_OBJECT_COUNT) o->type += METRO_HYDRO_OBJECT_COUNT;
 		if (o->type >= NUM_OBJECTS) SlErrorCorrupt("Invalid object type");
 		Object::IncTypeCount(o->type);
 	}
@@ -4737,6 +4739,7 @@ bool AfterLoadGame()
 
 	/* Metro mod: networks, supply and the power of the trains are not saved. */
 	if (!SlXvIsFeaturePresent(XSLFI_METRO_POWER, 2)) MetroPowerThinOutLines();
+	if (!SlXvIsFeaturePresent(XSLFI_METRO_POWER, 4)) MetroPowerConvertBeforeV4();
 	MetroPowerAfterLoad();
 	if (!SlXvIsFeaturePresent(XSLFI_METRO_ELEVATED)) MetroElevatedAfterLoad();
 	MetroTramsAfterLoad();

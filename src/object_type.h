@@ -35,7 +35,10 @@ static const ObjectType METRO_POWER_OBJECT_COUNT   =  6; ///< Metro mod: object 
 static const ObjectType OBJECT_METRO_ENTRANCE      = 15; ///< Metro mod: entrance pavilion of the metro
 static const ObjectType METRO_UNDERGROUND_OBJECT_COUNT = 1; ///< Metro mod: object types of the underground (NewGRF objects of saves before metro_underground move up by this)
 
-static const ObjectType NEW_OBJECT_OFFSET   =  16;    ///< Offset for new objects
+static const ObjectType OBJECT_METRO_HYDRO_DAM     = 16; ///< Metro mod: hydroelectric dam, the view is the DiagDirection the water falls
+static const ObjectType METRO_HYDRO_OBJECT_COUNT   =  1; ///< Metro mod: NewGRF objects of saves before metro_power v4 move up by this
+
+static const ObjectType NEW_OBJECT_OFFSET   =  17;    ///< Offset for new objects
 static const ObjectType NUM_OBJECTS         = 64000;  ///< Number of supported objects overall
 static const ObjectType NUM_OBJECTS_PER_GRF = NUM_OBJECTS; ///< Number of supported objects per NewGRF
 static const ObjectType INVALID_OBJECT_TYPE = 0xFFFF; ///< An invalid object

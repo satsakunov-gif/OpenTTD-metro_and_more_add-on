@@ -212,7 +212,7 @@ GroundVehicleAcceleration GroundVehicle<T, Type>::GetAcceleration()
 
 
 	/* Metro mod: electric engines without power from the grid give no traction (braking is not affected). */
-	uint metro_power_percent = (Type == VehicleType::Train && mode == AS_ACCEL) ? MetroPowerGetTrainPowerPercent(Train::From(this)) : 100;
+	uint metro_power_percent = (Type == VehicleType::Train && mode == AS_ACCEL) ? MetroPowerGetTraction(Train::From(this)) : 100;
 	if (metro_power_percent < 100) {
 		power = power * metro_power_percent / 100;
 		max_te = static_cast<uint32_t>(static_cast<uint64_t>(max_te) * metro_power_percent / 100);

@@ -600,8 +600,7 @@ static void PrepareElectrification()
 	}
 	for (TileIndex tile(0); tile < Map::Size(); ++tile) {
 		if (!IsTileType(tile, TileType::Railway)) continue;
-		const RailTypeInfo *rti = GetRailTypeInfo(GetRailType(tile));
-		if (!rti->flags.Test(RailTypeFlag::Catenary)) {
+		if (!MetroPowerRailTypeNeedsGrid(GetRailType(tile))) {
 			_heat_levels[tile.base()] = 1;
 		} else {
 			_heat_levels[tile.base()] = fed[tile.base()] == GetTileOwner(tile).base() + 1 ? 2 : 3;

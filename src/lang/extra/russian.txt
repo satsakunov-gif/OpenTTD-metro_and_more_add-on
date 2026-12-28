@@ -2386,6 +2386,31 @@ STR_CONFIG_SETTING_METRO_MAYOR_LOYALTY_NORMAL                   :Обычные
 STR_CONFIG_SETTING_METRO_MAYOR_LOYALTY_STRICT                   :Строгие
 STR_CONFIG_SETTING_METRO_TRAINS_NEED_GRID                       :Электровозам нужна электросеть: {STRING}
 STR_CONFIG_SETTING_METRO_TRAINS_NEED_GRID_HELPTEXT              :Мод «Метро». Электровозы игрока (пути с контактной сетью) тянут только в радиусе 8 тайлов от подстанции, получающей энергию от электростанций. Без питания они теряют тягу и катятся до остановки. Вентшахтам сеть нужна всегда.
+STR_CONFIG_SETTING_METRO_MAGLEV_NEEDS_GRID                      :Маглеву нужна электросеть: {STRING}
+STR_CONFIG_SETTING_METRO_MAGLEV_NEEDS_GRID_HELPTEXT             :Мод «Метро». Поезда на магнитной подушке едут только рядом с подстанцией под током, как электровозы. В старых сохранениях, где маглев уже ездит, настройка выключена.
+STR_METRO_POWER_ROW_PLANT_PLACE                                 :{BLACK}{STRING}: {CURRENCY_LONG}, до {NUM} кВт (по месту)
+STR_METRO_POWER_HYDRO                                           :Гидроэлектростанция
+STR_METRO_POWER_EFFECT_HYDRO                                    :{BLACK}Дамба на склоне реки, топливо не нужно. Чем больше воды выше дамбы, тем больше ток.
+STR_METRO_POWER_PLACE_WIND                                      :{BLACK}Ветер здесь: {NUM} кВт из {NUM}{}Выше и у воды больше, среди домов меньше
+STR_METRO_POWER_PLACE_HYDRO                                     :{BLACK}Дамба здесь: {NUM} кВт из {NUM}
+STR_METRO_POWER_PLACE_NO_DAM                                    :{BLACK}Дамбе нужен склон, по которому течёт река
+STR_METRO_POWER_PLACE_OUTPUT                                    :{BLACK}Это место даёт {NUM} кВт из {NUM}
+STR_METRO_POWER_ERR_DAM                                         :{WHITE}... дамба ставится на склон, по которому течёт река
+STR_METRO_POWER_SUBSTATION_REDUCED                              :{ORANGE}Тока не хватает, тяга {NUM} %{BLACK}: потребление {NUM} кВт, электровозов рядом: {NUM}
+STR_METRO_POWER_BATTERY_LINE                                    :{BLACK}Батарея: заряд {NUM} %, отдаёт до {NUM} кВт
+STR_METRO_POWER_BATTERY_BUTTON                                  :{BLACK}Батарея
+STR_METRO_POWER_BATTERY_TOOLTIP                                 :{BLACK}Поставить батарею на подстанцию: {CURRENCY_LONG}{}Копит лишний ток и отдаёт его, когда не хватает: до {NUM} кВт, на {NUM} дней. Доступна с {NUM} года
+STR_METRO_POWER_NET_PEAK                                        :{BLACK}Если все поезда поедут сразу: {NUM} кВт
+STR_METRO_POWER_NET_PEAK_OVER                                   :{ORANGE}Если все поезда поедут сразу: {NUM} кВт, станции столько не дадут
+STR_METRO_POWER_NET_BATTERIES                                   :{BLACK}Батарей: {NUM}, заряд {NUM} %, отдают {NUM} кВт
+STR_METRO_POWER_NET_SHORTAGE                                    :{ORANGE}Тока не хватает: поезда едут на {NUM} % тяги
+STR_METRO_POWER_PLANT_FUEL_DAYS_LINE                            :{BLACK}  {STRING}: {NUM} из {NUM} кВт, топливо {NUM}, хватит на {NUM} дн.
+STR_METRO_POWER_NEWS_SHORTAGE                                   :{BIG_FONT}{BLACK}Тока не хватает!{}Поезда едут на {NUM} % тяги. Нужны ещё станции
+STR_METRO_POWER_NEWS_LOAD                                       :{BIG_FONT}{BLACK}Электросеть почти на пределе{}Если все поезда поедут сразу, нужно {NUM} кВт, а станции дают {NUM} кВт
+STR_METRO_POWER_NEWS_FUEL                                       :{BIG_FONT}{BLACK}{STRING}: мало топлива{}Осталось на {NUM} дн.
+STR_METRO_POWER_SIGN_NO_POWER                                   :{TINY_FONT}{RED}Нет тока
+STR_METRO_POWER_STATUS_NONE                                     : (нет тока)
+STR_METRO_POWER_STATUS_SHORT                                    : (ток {NUM} %)
 STR_METRO_POWER_TOOLBAR_CAPTION                                 :{WHITE}Электросеть
 STR_METRO_POWER_TOOLBAR_LIST_TOOLTIP                            :{BLACK}Выберите инструмент, затем кликните по карте
 STR_METRO_POWER_TOOLBAR_HINT                                    :{BLACK}ЛЭП тянется прямой линией. Опора ставится не реже чем через 3 тайла, между опорами провода идут над дорогами, путями, водой и домами. Станции, подстанции и вентшахты входят в сеть, если их касается ЛЭП или другая постройка сети; так же подключается ванильная угольная электростанция. Подстанция питает электровозы и вентшахты в радиусе 8 тайлов. Клик по постройке сети — окно сети.
@@ -2405,7 +2430,7 @@ STR_METRO_POWER_EFFECT_SUBSTATION                               :{BLACK}Пита
 STR_METRO_POWER_EFFECT_GAS                                      :{BLACK}Сжигает нефть, привезённую на соседнюю станцию. Без нефти мощность за месяц падает до нуля.
 STR_METRO_POWER_EFFECT_NUCLEAR                                  :{BLACK}Топливо не нужно, но содержание дорогое.
 STR_METRO_POWER_EFFECT_SOLAR                                    :{BLACK}Слабая, топливо не нужно.
-STR_METRO_POWER_EFFECT_WIND                                     :{BLACK}Слабая, топливо не нужно.
+STR_METRO_POWER_EFFECT_WIND                                     :{BLACK}Топливо не нужно. На высоте и у воды даёт больше, среди домов меньше.
 STR_METRO_POWER_EFFECT_VENT                                     :{BLACK}Проветривает глубокое метро (слой −3) в радиусе 8 тайлов. Нужна подстанция рядом; с 1970 года при блэкауте работает аварийный дизель.
 STR_METRO_POWER_CAPTION                                         :{WHITE}{STRING}
 STR_METRO_POWER_FUEL_STOCK                                      :{BLACK}{STRING} на складе: {NUM}; мощность сейчас {NUM} кВт
@@ -2432,7 +2457,7 @@ STR_METRO_POWER_REMOVE_TOOLTIP                                  :{BLACK}Снес
 STR_METRO_POWER_INDUSTRY_STOCK                                  :{BLACK}Электросеть: угля на складе {NUM} т, мощность {NUM} из {NUM} кВт
 STR_METRO_POWER_INDUSTRY_CONNECTED                              :{GREEN}Подключена к вашей электросети
 STR_METRO_POWER_INDUSTRY_NOT_CONNECTED                          :{SILVER}Не подключена к электросети: проведите к ней ЛЭП
-STR_METRO_POWER_NEWS_TRAIN_STOPPED                              :{WHITE}{VEHICLE} встал: нет питания на электрифицированных путях
+STR_METRO_POWER_NEWS_TRAIN_STOPPED                              :{WHITE}{VEHICLE} встал: нет тока
 STR_METRO_POWER_NEWS_BLACKOUT                                   :{BIG_FONT}{BLACK}Блэкаут!{}Электростанции дают меньше, чем нужно; подстанции отключаются
 STR_METRO_POWER_NEWS_BLACKOUT_OVER                              :{BIG_FONT}{BLACK}Блэкаут закончился: все подстанции снова под напряжением
 STR_METRO_POWER_NEWS_LINE_BROKEN                                :{BIG_FONT}{BLACK}На месте столба ЛЭП теперь здание: линия здесь разорвана

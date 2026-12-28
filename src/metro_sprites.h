@@ -23,7 +23,7 @@
 /** The own sprites; see table/metro_sprite_tables.h and mod-sprites/README.md. */
 enum class MetroSpriteId : uint16_t {
 	Substation, GasPlant, NuclearPlant, SolarPlant, WindTurbine, VentShaft,
-	IconGrid, IconLine, IconLineRemove, IconSubstation, IconGasPlant, IconNuclearPlant, IconSolarPlant, IconWindTurbine, IconVentShaft,
+	IconGrid, IconLine, IconLineRemove, IconSubstation, IconGasPlant, IconNuclearPlant, IconSolarPlant, IconWindTurbine, IconVentShaft, IconHydroDam,
 	Entrance, GroundLayer1, GroundLayer2, GroundLayer3,
 	TrainFirst, ///< Head and car of each metro series, in the order of the series table.
 	TrainLast = TrainFirst + 15,
@@ -58,6 +58,9 @@ enum class MetroSpriteId : uint16_t {
 	Wire,             ///< Wires over half a tile along X, then along Y, by their rise (-10..10 pixels).
 	Platform,         ///< Platforms of the underground stations: axis * 40 + level * 10 + part (#MetroDrawPlatform).
 	EntranceEscalators, EntranceMegahub, ///< Pavilions of the stations with escalators and of the megahubs.
+	SubstationState,  ///< Substation: under voltage, the same with a spark, without power, not enough power; then the four with a battery.
+	HydroDam,         ///< Dam by the direction the water falls (#DiagDirection) * 3 + frame.
+	PowerSign,        ///< Sign over a substation: no power, not enough power.
 	End,
 };
 

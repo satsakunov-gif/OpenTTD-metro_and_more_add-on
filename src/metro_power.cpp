@@ -10,10 +10,11 @@
  *
  * Chain: fuel -> plant -> power lines -> substations -> consumers. A network is everything of one company that touches:
  * power line tiles, grid buildings (plants, substations, vent shafts) and vanilla coal power stations (industries).
- * Only two kinds of consumers exist: vent shafts of the metro and electric trains (rail types with catenary) of human
- * players. A substation feeds tracks and vent shafts in a square of #METRO_POWER_SUBSTATION_RADIUS tiles around it.
- * When the plants of a network give less than the demand, the ventilation is fed first and then whole substations
- * one by one (the order can be swapped per company); an electric engine of a cut-off substation loses its traction.
+ * Only two kinds of consumers exist: vent shafts of the metro and electric trains (rail types with catenary, maglev) of
+ * human players. A substation feeds tracks and vent shafts in a square of #METRO_POWER_SUBSTATION_RADIUS tiles around it.
+ * When the plants and batteries of a network give less than the demand, the ventilation is fed first (the order can be
+ * swapped per company) and all tracks get the same share of the rest: the trains slow down. Below #METRO_POWER_MIN_SHARE
+ * whole substations are cut off one by one; an electric engine of a cut-off substation loses its traction.
  * Towns, mayors and the AI rating do not care about electricity at all.
  */
 
@@ -49,12 +50,19 @@
 #include "station_cmd.h"
 #include "newgrf_station.h"
 #include "strings_func.h"
+#include "gfx_func.h"
+#include "landscape.h"
+#include "texteff.hpp"
+#include "slope_func.h"
+#include "metro_overlay.h"
+#include "metro_underground.h"
 #include "tile_cmd.h"
 #include "train.h"
 #include "engine_base.h"
 #include "engine_func.h"
 #include "rail_cmd.h"
 #include "vehicle_cmd.h"
+#include "vehicle_func.h"
 #include "network/network_type.h"
 #include "tree_map.h"
 #include "viewport_func.h"
@@ -81,6 +89,7 @@
 std::map<uint32_t, uint8_t> _metro_power_lines;
 std::vector<MetroPowerPlantState> _metro_power_plants;
 std::map<uint8_t, MetroPowerCompanyState> _metro_power_companies;
+std::map<uint32_t, uint32_t> _metro_power_batteries;
 
 /** Index of the vanilla coal power station among the original industry types (IT_POWER_STATION). */
 static constexpr IndustryType METRO_VANILLA_POWER_STATION = 1;
@@ -100,6 +109,9 @@ struct PowerNetwork {
 	uint32_t vent_demand_kw = 0;
 	uint32_t track_demand_kw = 0;
 	uint32_t supplied_kw = 0;
+	uint32_t peak_kw = 0;       ///< Demand if every train pulls at once.
+	uint32_t battery_kw = 0;    ///< Part of the supply that comes from the batteries.
+	uint track_percent = 100;   ///< Share of their demand that the tracks get.
 	std::vector<uint32_t> fed_vents;   ///< Vent shafts covered by the substations of this network.
 };
 
@@ -107,7 +119,9 @@ struct PowerNetwork {
 struct SubstationState {
 	int network = -1;
 	uint32_t demand_kw = 0;
+	uint32_t peak_kw = 0;      ///< Demand if every train here pulls at once.
 	bool powered = false;
+	uint8_t percent = 0;       ///< Share of the demand that is fed.
 	uint trains = 0;
 	uint trains_unpowered = 0;
 };
@@ -130,13 +144,29 @@ static std::unordered_set<uint32_t> _train_stop_news;            ///< Trains alr
 static std::map<uint8_t, TileIndex> _company_blackout;          ///< Companies with a blackout going on, and a cut-off substation of it.
 static bool _topology_dirty = true;
 
+/** Substations of each company with their tile, for the coverage search. */
+using SubstationList = std::vector<std::pair<uint32_t, TileIndex>>;
+static std::map<uint8_t, SubstationList> _company_substations;
+
+/* Only for this player: news and signs, nothing of the game depends on them. */
+static std::map<std::pair<uint8_t, uint32_t>, uint32_t> _plant_average_kw; ///< Plant (kind, id) -> average load, for the days its fuel lasts.
+static std::set<std::pair<uint8_t, uint32_t>> _fuel_warned;                ///< Plants reported to run out of fuel.
+static std::set<uint32_t> _load_warned;                                    ///< Networks (by their first substation) reported to be near the limit.
+static uint64_t _shortage_news_tick = 0;                                   ///< When the last shortage was reported, 0 for never.
+struct TrainSign {
+	TextEffectID effect;
+	int x;
+	int y;
+};
+static std::map<uint32_t, TrainSign> _train_signs;                         ///< "No power" over the trains that stand.
+
 /* ---------------------------------------------------------------------------------------------- */
 /* Buildings                                                                                      */
 /* ---------------------------------------------------------------------------------------------- */
 
 static_assert(OBJECT_METRO_GAS_PLANT == OBJECT_METRO_SUBSTATION + to_underlying(MetroPowerBuilding::GasPlant));
 static_assert(OBJECT_METRO_VENT_SHAFT == OBJECT_METRO_SUBSTATION + to_underlying(MetroPowerBuilding::VentShaft));
-static_assert(METRO_POWER_BUILDING_COUNT == METRO_POWER_OBJECT_COUNT);
+static_assert(METRO_POWER_BUILDING_COUNT == METRO_POWER_OBJECT_COUNT + 1); // And the dam.
 
 static const MetroPowerBuildingSpec &GetBuildingSpec(MetroPowerBuilding building)
 {
@@ -145,11 +175,12 @@ static const MetroPowerBuildingSpec &GetBuildingSpec(MetroPowerBuilding building
 
 bool IsMetroPowerObject(ObjectType type)
 {
-	return type >= OBJECT_METRO_SUBSTATION && type < OBJECT_METRO_SUBSTATION + METRO_POWER_OBJECT_COUNT;
+	return (type >= OBJECT_METRO_SUBSTATION && type < OBJECT_METRO_SUBSTATION + METRO_POWER_OBJECT_COUNT) || type == OBJECT_METRO_HYDRO_DAM;
 }
 
 MetroPowerBuilding GetMetroPowerBuildingOfObject(ObjectType type)
 {
+	if (type == OBJECT_METRO_HYDRO_DAM) return MetroPowerBuilding::HydroDam;
 	return static_cast<MetroPowerBuilding>(type - OBJECT_METRO_SUBSTATION);
 }
 
@@ -210,6 +241,93 @@ bool IsMetroPowerStationIndustry(const Industry *i)
 	if (original != METRO_VANILLA_POWER_STATION) return false;
 	CargoType coal = GetCargoTypeByLabel(CT_COAL);
 	return IsValidCargoType(coal) && i->GetCargoAcceptedIndex(coal) >= 0;
+}
+
+/* ---------------------------------------------------------------------------------------------- */
+/* Plants whose power depends on the place                                                        */
+/* ---------------------------------------------------------------------------------------------- */
+
+bool IsMetroPowerPlaceDependent(MetroPowerBuilding building)
+{
+	return building == MetroPowerBuilding::WindPlant || building == MetroPowerBuilding::HydroDam;
+}
+
+/** Tiles of the map around the tile. */
+static TileArea GetTilesAround(TileIndex tile, int radius)
+{
+	return TileArea(tile, 1, 1).Expand(radius);
+}
+
+/** Power of a wind farm on the tile: more on high ground and at the water, less between houses. */
+static uint32_t GetWindKw(TileIndex tile)
+{
+	int kw = METRO_POWER_WIND_BASE_KW + METRO_POWER_WIND_KW_PER_LEVEL * GetTileMaxZ(tile);
+	uint water = 0;
+	for (TileIndex t : GetTilesAround(tile, METRO_POWER_WIND_WATER_RADIUS)) water += IsTileType(t, TileType::Water) ? 1 : 0;
+	if (water >= METRO_POWER_WIND_WATER_TILES) kw += METRO_POWER_WIND_WATER_KW;
+	for (TileIndex t : GetTilesAround(tile, METRO_POWER_WIND_HOUSE_RADIUS)) kw -= IsTileType(t, TileType::House) ? METRO_POWER_WIND_HOUSE_KW : 0;
+	return Clamp<int>(kw, METRO_POWER_WIND_MIN_KW, GetBuildingSpec(MetroPowerBuilding::WindPlant).power_kw);
+}
+
+/**
+ * Where a dam can stand: a river tile on a slope with water above it.
+ * @param tile the tile
+ * @param[out] lower the side the water falls to
+ */
+static bool GetDamSite(TileIndex tile, DiagDirection &lower)
+{
+	if (!IsTileType(tile, TileType::Water) || !IsWaterTile(tile) || GetWaterClass(tile) != WaterClass::River) return false;
+	const DiagDirection upper = GetInclinedSlopeDirection(GetTileSlope(tile));
+	if (upper == DiagDirection::Invalid) return false;
+	lower = ReverseDiagDir(upper);
+	const TileIndex above = TileAddByDiagDir(tile, upper);
+	return IsValidTile(above) && IsTileType(above, TileType::Water) && IsWaterTile(above);
+}
+
+/** Power of a dam: the water that stands above it, shared with the other dams that hold it. */
+static uint32_t GetHydroKw(TileIndex tile, DiagDirection lower)
+{
+	const TileIndex start = TileAddByDiagDir(tile, ReverseDiagDir(lower));
+	const int level = GetTileMaxZ(tile);
+	auto is_water = [&](TileIndex t) { return IsValidTile(t) && IsTileType(t, TileType::Water) && IsWaterTile(t) && GetTileZ(t) >= level; };
+	uint dams = 1;
+	std::vector<TileIndex> water;
+	if (is_water(start)) water.push_back(start);
+	std::unordered_set<uint32_t> seen{start.base()};
+	for (size_t i = 0; i < water.size() && water.size() < METRO_POWER_HYDRO_MAX_TILES; i++) {
+		for (DiagDirection dir : EnumRange(DiagDirection::End)) {
+			const TileIndex next = TileAddByDiagDir(water[i], dir);
+			if (!IsValidTile(next)) continue;
+			/* Another dam that holds this water stands where it falls. */
+			if (next != tile && IsTileType(next, TileType::Object)) {
+				const Object *o = Object::GetByTile(next);
+				if (o->type == OBJECT_METRO_HYDRO_DAM && static_cast<DiagDirection>(o->view) == dir) dams++;
+			}
+			if (!is_water(next) || !seen.insert(next.base()).second) continue;
+			water.push_back(next);
+		}
+	}
+	const int kw = METRO_POWER_HYDRO_BASE_KW + static_cast<int>(water.size()) * METRO_POWER_HYDRO_KW_PER_TILE / static_cast<int>(dams);
+	return std::min<uint32_t>(kw, GetBuildingSpec(MetroPowerBuilding::HydroDam).power_kw);
+}
+
+/** Output of a plant that burns nothing, in 1/1000 of nominal. */
+static uint16_t GetPlaceOutput(const Object *o)
+{
+	const MetroPowerBuilding building = GetBuilding(o);
+	if (!IsMetroPowerPlaceDependent(building)) return 1000;
+	const uint32_t kw = building == MetroPowerBuilding::WindPlant ? GetWindKw(o->location.tile) : GetHydroKw(o->location.tile, static_cast<DiagDirection>(o->view));
+	return static_cast<uint16_t>(kw * 1000 / GetBuildingSpec(building).power_kw);
+}
+
+/** What a wind farm or dam would give on the tile, shown before it is built. */
+std::string MetroPowerGetPlaceText(MetroPowerBuilding building, TileIndex tile)
+{
+	const uint32_t most = GetBuildingSpec(building).power_kw;
+	if (building == MetroPowerBuilding::WindPlant) return GetString(STR_METRO_POWER_PLACE_WIND, GetWindKw(tile), most);
+	DiagDirection lower;
+	if (!GetDamSite(tile, lower)) return GetString(STR_METRO_POWER_PLACE_NO_DAM);
+	return GetString(STR_METRO_POWER_PLACE_HYDRO, GetHydroKw(tile, lower), most);
 }
 
 /* ---------------------------------------------------------------------------------------------- */
@@ -320,6 +438,14 @@ bool MetroPowerAddAcceptedCargo(TileIndex tile, CargoArray &acceptance, CargoTyp
 	return true;
 }
 
+/** Work out again what the wind farms and dams give. */
+static void UpdatePlaceOutputs()
+{
+	for (const Object *o : Object::Iterate()) {
+		if (IsMetroPowerObject(o->type) && IsMetroPowerPlaceDependent(GetBuilding(o))) GetObjectPlantState(o).output = GetPlaceOutput(o);
+	}
+}
+
 /** Daily: burn fuel by the load of the last update; without fuel the output fades within a month. */
 static void UpdatePlantsDaily()
 {
@@ -336,7 +462,7 @@ static void UpdatePlantsDaily()
 	for (MetroPowerPlantState &state : _metro_power_plants) {
 		uint16_t per_month = GetPlantFuelPerMonth(state);
 		if (per_month == 0) {
-			state.output = 1000;
+			state.output = GetPlaceOutput(Object::Get(state.id)); // Hills, water and houses change.
 			continue;
 		}
 		uint32_t nominal = std::max<uint32_t>(GetPlantNominalKw(state), 1);
@@ -740,6 +866,21 @@ CommandCost CmdMetroBuildPowerObject(DoCommandFlags flags, TileIndex tile, uint8
 	if (TileX(tile) + area.w >= Map::MaxX() || TileY(tile) + area.h >= Map::MaxY()) return CommandCost(STR_ERROR_TOO_CLOSE_TO_EDGE_OF_MAP);
 
 	CommandCost cost(ExpensesType::Construction, GetMetroPowerBuildingCost(type));
+	if (type == MetroPowerBuilding::HydroDam) {
+		DiagDirection lower;
+		if (!GetDamSite(tile, lower)) return CommandCost(STR_METRO_POWER_ERR_DAM);
+		if (IsBridgeAbove(tile)) return CommandCost(STR_ERROR_MUST_DEMOLISH_BRIDGE_FIRST);
+		if (HasMetroPowerLine(tile)) return CommandCost(STR_METRO_POWER_ERR_LINE_IN_WAY);
+		CommandCost ret = EnsureNoVehicleOnGround(tile);
+		if (ret.Failed()) return ret;
+		if (flags.Test(DoCommandFlag::Execute)) {
+			BuildObject(spec.object, tile, _current_company, nullptr, to_underlying(lower));
+			UpdatePlaceOutputs();
+			MarkTileDirtyByTile(tile);
+			MetroPowerMarkDirty();
+		}
+		return cost;
+	}
 	int allowed_z = -1;
 	for (TileIndex t : area) {
 		if (IsBridgeAbove(t)) return CommandCost(STR_ERROR_MUST_DEMOLISH_BRIDGE_FIRST);
@@ -757,9 +898,45 @@ CommandCost CmdMetroBuildPowerObject(DoCommandFlags flags, TileIndex tile, uint8
 		for (TileIndex t : area) Command<Commands::LandscapeClear>::Do(flags, t);
 		BuildObject(spec.object, tile, _current_company, nullptr);
 		if (spec.role == MetroPowerRole::Plant) GetObjectPlantState(Object::GetByTile(tile));
+		if (IsMetroPowerPlaceDependent(type)) UpdatePlaceOutputs();
 		MetroPowerMarkDirty();
 	}
 	return cost;
+}
+
+Money GetMetroPowerBatteryCost()
+{
+	return _price[Price::TownAction] * METRO_POWER_BATTERY_COST_FACTOR >> 8;
+}
+
+/** Whether the tile has a substation without a battery and batteries are known already. */
+bool CanBuildMetroPowerBattery(TileIndex tile)
+{
+	const Object *o = GetPowerObjectAt(tile);
+	return o != nullptr && GetBuilding(o) == MetroPowerBuilding::Substation && !_metro_power_batteries.contains(o->index.base()) && CalTime::CurYear().base() >= METRO_POWER_BATTERY_YEAR;
+}
+
+/**
+ * Add a battery to a substation: it takes what the plants have left and gives it back in a shortage.
+ * @param flags Type of operation.
+ * @param tile Tile of the substation.
+ * @return The cost of this operation or an error.
+ */
+CommandCost CmdMetroBuildPowerBattery(DoCommandFlags flags, TileIndex tile)
+{
+	if (!Company::IsValidID(_current_company) || tile >= Map::Size()) return CMD_ERROR;
+	const Object *o = GetPowerObjectAt(tile);
+	if (o == nullptr || GetBuilding(o) != MetroPowerBuilding::Substation) return CMD_ERROR;
+	CommandCost ret = CheckTileOwnership(tile);
+	if (ret.Failed()) return ret;
+	if (CalTime::CurYear().base() < METRO_POWER_BATTERY_YEAR) return CommandCostWithParam(STR_METRO_POWER_ERR_YEAR, METRO_POWER_BATTERY_YEAR);
+	if (_metro_power_batteries.contains(o->index.base())) return CommandCost(STR_ERROR_ALREADY_BUILT);
+	if (flags.Test(DoCommandFlag::Execute)) {
+		_metro_power_batteries[o->index.base()] = 0;
+		MarkTileDirtyByTile(tile);
+		InvalidateWindowClassesData(WindowClass::MetroPowerNetwork);
+	}
+	return CommandCost(ExpensesType::Construction, GetMetroPowerBatteryCost());
 }
 
 /** Set the blackout priority of the company. */
@@ -785,6 +962,7 @@ static bool IsTracksFirst(CompanyID company)
 void MetroPowerOnObjectRemoved(uint32_t object)
 {
 	std::erase_if(_metro_power_plants, [object](const MetroPowerPlantState &state) { return state.kind == 0 && state.id == object; });
+	_metro_power_batteries.erase(object);
 	MetroPowerMarkDirty();
 }
 
@@ -913,12 +1091,19 @@ static void RebuildNetworks()
 	InvalidateWindowClassesData(WindowClass::MetroPowerNetwork);
 }
 
-/** Whether the engine part takes its power from the catenary: all its rail types have wires. */
+/** Whether trains of the rail type take their power from the grid: it has wires, or it is a maglev. */
+bool MetroPowerRailTypeNeedsGrid(RailType railtype)
+{
+	const RailTypeInfo *rti = GetRailTypeInfo(railtype);
+	return rti->flags.Test(RailTypeFlag::Catenary) || (_settings_game.vehicle.metro_maglev_needs_grid && rti->acceleration_type == VehicleAccelerationModel::Maglev);
+}
+
+/** Whether the engine part takes its power from the grid: all its rail types do. */
 static bool NeedsGrid(const Train *u)
 {
 	if (u->railtypes.None()) return false;
 	for (RailType rt : u->railtypes) {
-		if (!GetRailTypeInfo(rt)->flags.Test(RailTypeFlag::Catenary)) return false;
+		if (!MetroPowerRailTypeNeedsGrid(rt)) return false;
 	}
 	return true;
 }
@@ -935,8 +1120,12 @@ static uint32_t GetPartPower(const Train *u)
 	return hp;
 }
 
-/** Substations of each company with their tile, for the coverage search. */
-using SubstationList = std::vector<std::pair<uint32_t, TileIndex>>;
+/** What a part of a train takes from the grid at full power. */
+static uint32_t GetPartKw(const Train *u, uint32_t hp)
+{
+	const uint32_t kw = hp * METRO_POWER_HP_TO_KW_PERMILLE / 1000;
+	return u->GetAccelerationType() == VehicleAccelerationModel::Maglev ? kw / METRO_POWER_MAGLEV_DIVISOR : kw;
+}
 
 /** Nearest substation of the list covering the tile, or UINT32_MAX. */
 static uint32_t FindCoveringSubstation(const SubstationList &list, TileIndex tile)
@@ -967,14 +1156,85 @@ struct TrainPart {
 	uint32_t hp;
 };
 
-/** Update supply, demand, blackouts and the power of the electric trains. */
-static void UpdatePower()
+/** How a substation looks: 0 under voltage, 1 not enough power, 2 no power. */
+static uint GetSubstationLook(const SubstationState &state)
+{
+	return !state.powered ? 2 : (state.percent < 100 ? 1 : 0);
+}
+
+/** Redraw a substation and the tracks it feeds. */
+static void MarkSubstationDirty(TileIndex tile)
+{
+	for (TileIndex t : GetTilesAround(tile, METRO_POWER_SUBSTATION_RADIUS)) {
+		if (t == tile || IsTileType(t, TileType::Railway) || IsTileType(t, TileType::Station)) MarkTileDirtyByTile(t);
+	}
+}
+
+/** "No power" over the trains of the player that stand without traction. */
+static void UpdateTrainSigns()
+{
+	auto needs_sign = [](const Train *t) {
+		return t != nullptr && t->IsFrontEngine() && t->owner == _local_company && t->cur_speed == 0 && MetroPowerGetTrainPowerPercent(t) == 0 && !t->current_order.IsType(OT_LOADING) &&
+				!t->vehstatus.Any({VehState::Stopped, VehState::Crashed, VehState::Hidden}) && !t->IsChainInDepot();
+	};
+	for (auto it = _train_signs.begin(); it != _train_signs.end();) {
+		const Train *t = Train::GetIfValid(it->first);
+		if (needs_sign(t) && t->x_pos == it->second.x && t->y_pos == it->second.y) {
+			++it;
+			continue;
+		}
+		RemoveTextEffect(it->second.effect);
+		it = _train_signs.erase(it);
+	}
+	for (const auto &[train, percent] : _train_power_percent) {
+		if (percent != 0 || _train_signs.contains(train)) continue;
+		const Train *t = Train::GetIfValid(train);
+		if (needs_sign(t)) _train_signs[train] = {ShowFillingPercent(t->x_pos, t->y_pos, t->z_pos + 26, 0, STR_METRO_POWER_SIGN_NO_POWER), t->x_pos, t->y_pos};
+	}
+}
+
+/** The same share of the demand for all tracks of a network; when it is too small, whole substations are cut off. */
+static void FeedTracks(PowerNetwork &net, uint32_t supply, uint32_t &avail)
+{
+	uint64_t demand = 0;
+	for (uint32_t object : net.substations) demand += _substations[object].demand_kw;
+	net.track_demand_kw = static_cast<uint32_t>(demand);
+	net.track_percent = supply > 0 ? 100 : 0;
+	const bool shortage = demand > avail;
+	uint64_t fed = 0;
+	for (uint32_t object : net.substations) {
+		SubstationState &state = _substations[object];
+		state.powered = supply > 0 && (!shortage || state.demand_kw == 0 || (fed + state.demand_kw) * METRO_POWER_MIN_SHARE <= static_cast<uint64_t>(avail) * 100);
+		if (state.powered) fed += state.demand_kw;
+	}
+	if (shortage && fed > avail) net.track_percent = static_cast<uint>(static_cast<uint64_t>(avail) * 100 / fed);
+	for (uint32_t object : net.substations) {
+		SubstationState &state = _substations[object];
+		state.percent = state.powered ? static_cast<uint8_t>(net.track_percent) : 0;
+	}
+	avail -= static_cast<uint32_t>(std::min<uint64_t>(fed * net.track_percent / 100, avail));
+}
+
+/** Power a battery can give until the next update. */
+static uint32_t GetBatteryKw(uint32_t charge)
+{
+	const uint32_t kw = std::min(METRO_POWER_BATTERY_KW, charge / METRO_POWER_UPDATE_TICKS);
+	return kw < METRO_POWER_BATTERY_MIN_KW ? 0 : kw; // The last drops feed nobody, but would keep the substation alight.
+}
+
+/**
+ * Update supply, demand, blackouts and the power of the electric trains.
+ * @param elapsed Ticks since the last update, for the charge of the batteries; 0 when nothing of the game may change.
+ */
+static void UpdatePower(uint elapsed = 0)
 {
 	if (_topology_dirty) RebuildNetworks();
 
 	/* Substations of each company. */
-	std::map<uint8_t, SubstationList> company_substations;
-	_substations.clear();
+	std::map<uint8_t, SubstationList> &company_substations = _company_substations;
+	company_substations.clear();
+	std::unordered_map<uint32_t, SubstationState> old_substations;
+	old_substations.swap(_substations);
 	for (size_t n = 0; n < _networks.size(); n++) {
 		for (uint32_t object : _networks[n].substations) {
 			const Object *o = Object::Get(object);
@@ -998,6 +1258,8 @@ static void UpdatePower()
 		net.vent_demand_kw = 0;
 		net.track_demand_kw = 0;
 		net.supplied_kw = 0;
+		net.peak_kw = 0;
+		net.battery_kw = 0;
 		net.fed_vents.clear();
 		for (uint32_t object : net.plants) {
 			const MetroPowerPlantState &state = GetObjectPlantState(Object::Get(object));
@@ -1046,7 +1308,8 @@ static void UpdatePower()
 			parts.push_back({sub, hp});
 			if (sub != UINT32_MAX) {
 				SubstationState &state = _substations[sub];
-				if (!idle) state.demand_kw += hp * METRO_POWER_HP_TO_KW_PERMILLE / 1000;
+				if (!idle) state.demand_kw += GetPartKw(u, hp);
+				if (!front->vehstatus.Test(VehState::Stopped) && !front->IsChainInDepot()) state.peak_kw += GetPartKw(u, hp);
 			}
 		}
 		if (parts.empty()) continue;
@@ -1059,36 +1322,51 @@ static void UpdatePower()
 	uint32_t year = CalTime::CurYear().base();
 	for (size_t n = 0; n < _networks.size(); n++) {
 		PowerNetwork &net = _networks[n];
-		uint32_t avail = net.capacity_kw;
+		uint32_t supply = net.capacity_kw;
+		for (uint32_t object : net.substations) {
+			if (auto it = _metro_power_batteries.find(object); it != _metro_power_batteries.end()) supply += GetBatteryKw(it->second);
+		}
+		uint32_t avail = supply;
 		auto feed_vents = [&]() {
 			for (uint32_t object : net.fed_vents) {
 				uint32_t kw = GetBuildingSpec(MetroPowerBuilding::VentShaft).power_kw;
 				net.vent_demand_kw += kw;
 				VentState &vent = _vents[object];
-				vent.grid = avail >= kw && net.capacity_kw > 0;
+				vent.grid = avail >= kw;
 				if (vent.grid) avail -= kw;
 			}
 		};
-		auto feed_tracks = [&]() {
-			for (uint32_t object : net.substations) {
-				SubstationState &state = _substations[object];
-				net.track_demand_kw += state.demand_kw;
-				state.powered = net.capacity_kw > 0 && state.demand_kw <= avail;
-				if (state.powered) avail -= state.demand_kw;
-			}
-		};
 		if (IsTracksFirst(net.owner)) {
-			feed_tracks();
+			FeedTracks(net, supply, avail);
 			feed_vents();
 		} else {
 			feed_vents();
-			feed_tracks();
+			FeedTracks(net, supply, avail);
 		}
-		net.supplied_kw = net.capacity_kw - avail;
+		net.supplied_kw = supply - avail;
+		net.peak_kw = net.vent_demand_kw;
+		for (uint32_t object : net.substations) net.peak_kw += _substations[object].peak_kw;
+
+		/* The batteries give what the plants cannot, and take what they have left. */
+		uint32_t plants_kw = std::min(net.supplied_kw, net.capacity_kw);
+		net.battery_kw = net.supplied_kw - plants_kw;
+		uint32_t give = net.battery_kw;
+		uint32_t left = net.capacity_kw - plants_kw;
+		for (uint32_t object : net.substations) {
+			auto it = _metro_power_batteries.find(object);
+			if (it == _metro_power_batteries.end()) continue;
+			uint32_t &charge = it->second;
+			const uint32_t out = std::min(give, GetBatteryKw(charge));
+			give -= out;
+			const uint32_t in = out > 0 ? 0 : std::min({left, METRO_POWER_BATTERY_CHARGE_KW, (METRO_POWER_BATTERY_MAX - std::min(charge, METRO_POWER_BATTERY_MAX)) / METRO_POWER_UPDATE_TICKS});
+			left -= in;
+			plants_kw += in;
+			charge = charge + in * elapsed - std::min(out * elapsed, charge);
+		}
 
 		/* The load of the plants decides the fuel they burn. */
 		auto set_used = [&](MetroPowerPlantState &state, uint32_t capacity) {
-			state.used_kw += net.capacity_kw == 0 ? 0 : static_cast<uint32_t>(static_cast<uint64_t>(net.supplied_kw) * capacity / net.capacity_kw);
+			state.used_kw += net.capacity_kw == 0 ? 0 : static_cast<uint32_t>(static_cast<uint64_t>(plants_kw) * capacity / net.capacity_kw);
 		};
 		for (uint32_t object : net.plants) {
 			MetroPowerPlantState &state = GetObjectPlantState(Object::Get(object));
@@ -1107,17 +1385,15 @@ static void UpdatePower()
 	for (size_t i = 0; i < trains.size(); i++) {
 		const Train *front = trains[i].first;
 		uint32_t total = free_power[i].second;
-		uint32_t powered = free_power[i].second;
+		uint64_t powered = static_cast<uint64_t>(free_power[i].second) * 100;
 		bool any_off = false;
 		std::vector<uint32_t> counted;
 		for (const TrainPart &part : trains[i].second) {
 			total += part.hp;
-			bool on = part.substation != UINT32_MAX && _substations[part.substation].powered;
-			if (on) {
-				powered += part.hp;
-			} else {
-				any_off = true;
-			}
+			const uint share = part.substation == UINT32_MAX ? 0 : _substations[part.substation].percent;
+			const bool on = share > 0;
+			powered += static_cast<uint64_t>(part.hp) * share;
+			any_off |= share < 100;
 			if (part.substation != UINT32_MAX && std::ranges::find(counted, part.substation) == counted.end()) {
 				counted.push_back(part.substation);
 				SubstationState &state = _substations[part.substation];
@@ -1129,7 +1405,8 @@ static void UpdatePower()
 			_train_stop_news.erase(front->index.base());
 			continue;
 		}
-		uint8_t percent = static_cast<uint8_t>(powered * 100 / total);
+		uint8_t percent = static_cast<uint8_t>(powered / total);
+		if (percent == 0 && powered > 0) percent = 1;
 		_train_power_percent[front->index.base()] = percent;
 		if (old_percent.find(front->index.base()) == old_percent.end() || old_percent[front->index.base()] != percent) {
 			SetWindowDirty(WindowClass::VehicleView, front->index);
@@ -1149,7 +1426,7 @@ static void UpdatePower()
 	/* Blackout news: a substation with demand is cut off although the network has plants. */
 	std::map<uint8_t, TileIndex> blackout;
 	for (const auto &[object, state] : _substations) {
-		if (state.network < 0 || state.powered || state.demand_kw == 0 || _networks[state.network].capacity_kw == 0) continue;
+		if (state.network < 0 || state.powered || state.demand_kw == 0 || _networks[state.network].nominal_kw == 0) continue;
 		uint8_t owner = _networks[state.network].owner.base();
 		TileIndex tile = Object::Get(object)->location.tile;
 		if (!blackout.contains(owner) || tile < blackout[owner]) blackout[owner] = tile;
@@ -1165,6 +1442,22 @@ static void UpdatePower()
 		}
 	}
 	_company_blackout.swap(blackout);
+
+	/* Shortage: the trains are slower. Trains come and go, so it is not reported again for a while. */
+	for (const PowerNetwork &net : _networks) {
+		if (net.owner != _local_company || net.track_percent >= 100 || net.track_percent == 0 || net.substations.empty() || _company_blackout.contains(net.owner.base())) continue;
+		if (elapsed == 0 || (_shortage_news_tick != 0 && _tick_counter - _shortage_news_tick < 90 * DAY_TICKS)) break;
+		_shortage_news_tick = std::max<uint64_t>(_tick_counter, 1);
+		AddTileNewsItem(GetEncodedString(STR_METRO_POWER_NEWS_SHORTAGE, net.track_percent), NewsType::Advice, Object::Get(net.substations.front())->location.tile);
+		break;
+	}
+
+	/* What the player sees. */
+	for (const auto &[object, state] : _substations) {
+		auto old = old_substations.find(object);
+		if (old == old_substations.end() || GetSubstationLook(old->second) != GetSubstationLook(state)) MarkSubstationDirty(Object::Get(object)->location.tile);
+	}
+	if (elapsed > 0 && !IsHeadless()) UpdateTrainSigns();
 
 	SetWindowClassesDirty(WindowClass::MetroPowerNetwork);
 }
@@ -1235,6 +1528,14 @@ uint MetroPowerGetTrainPowerPercent(const Train *front)
 	return it == _train_power_percent.end() ? 100 : it->second;
 }
 
+/** The power for the acceleration of a train: with a part of the power it does not get faster than the same part of its speed. */
+uint MetroPowerGetTraction(const Train *front)
+{
+	const uint percent = MetroPowerGetTrainPowerPercent(front);
+	if (percent == 0 || percent >= 100) return percent;
+	return front->cur_speed > front->vcache.cached_max_speed * percent / 100 ? 0 : percent;
+}
+
 /** Whether a vent shaft of the company within @p radius of the area works (from the grid or on the diesel). */
 bool MetroPowerHasWorkingVentNear(const TileArea &area, uint radius, Owner owner)
 {
@@ -1258,7 +1559,9 @@ static void PayUpkeep()
 	for (const Object *o : Object::Iterate()) {
 		if (!IsMetroPowerObject(o->type)) continue;
 		MetroPowerBuilding building = GetBuilding(o);
-		costs[GetTileOwner(o->location.tile).base()] += GetMetroPowerBuildingCost(building) * GetBuildingSpec(building).upkeep_percent / 100 / 12;
+		Money &cost = costs[GetTileOwner(o->location.tile).base()];
+		cost += GetMetroPowerBuildingCost(building) * GetBuildingSpec(building).upkeep_percent / 100 / 12;
+		if (_metro_power_batteries.contains(o->index.base())) cost += GetMetroPowerBatteryCost() * METRO_POWER_BATTERY_UPKEEP_PERCENT / 100 / 12;
 	}
 	for (const auto &[company, cost] : costs) {
 		if (!Company::IsValidID(CompanyID{company}) || cost == 0) continue;
@@ -1282,20 +1585,106 @@ static void PayDiesel()
 
 static const IntervalTimer<TimerGameTick> _metro_power_ticks({TimerGameTick::Priority::MetroPower, 1}, [](auto) {
 	/* By the saved tick counter: the phase of a longer timer is lost by loading, so the clients of a network game would differ. */
-	if (_tick_counter % METRO_POWER_UPDATE_TICKS == 0) UpdatePower();
+	if (_tick_counter % METRO_POWER_UPDATE_TICKS == 0) UpdatePower(METRO_POWER_UPDATE_TICKS);
 });
 
-/** The blades of the wind turbines turn (own sprites only); tiles off the screen cost nothing. */
+/** Step of the animations of the grid. */
+static uint GetPowerFrame()
+{
+	return static_cast<uint>(_tick_counter / METRO_WIND_FRAME_TICKS);
+}
+
+/** Whether a substation under voltage sparks now. */
+static bool IsSubstationSparking(uint32_t object)
+{
+	const uint step = (GetPowerFrame() + object * 7) % 24;
+	return step == 0 || step == 2;
+}
+
+/** Whether the signs over the substations without power are shown now: they blink. */
+static bool IsPowerSignShown()
+{
+	return GetPowerFrame() % 10 < 6;
+}
+
+/** Image of a substation in #MetroSpriteId::SubstationState. */
+uint MetroPowerGetSubstationImage(uint32_t object)
+{
+	static const uint images[] = {0, 3, 2};
+	auto it = _substations.find(object);
+	const uint look = it == _substations.end() ? 2 : GetSubstationLook(it->second);
+	return (_metro_power_batteries.contains(object) ? 4 : 0) + (look == 0 && IsSubstationSparking(object) ? 1 : images[look]);
+}
+
+/** The blades of the wind turbines turn, the water falls, substations spark or blink; tiles off the screen cost nothing. */
 static const IntervalTimer<TimerGameTick> _metro_wind_ticks({TimerGameTick::Priority::None, METRO_WIND_FRAME_TICKS}, [](auto) {
 	if (!MetroHasSprite(MetroSpriteId::WindTurbine)) return;
 	for (const MetroPowerPlantState &state : _metro_power_plants) {
 		if (state.kind != 0) continue;
 		const Object *o = Object::GetIfValid(state.id);
-		if (o != nullptr && o->type == OBJECT_METRO_WIND_PLANT) MarkTileDirtyByTile(o->location.tile);
+		if (o != nullptr && (o->type == OBJECT_METRO_WIND_PLANT || o->type == OBJECT_METRO_HYDRO_DAM)) MarkTileDirtyByTile(o->location.tile);
+	}
+	const uint blink = GetPowerFrame() % 10;
+	for (const auto &[object, state] : _substations) {
+		const bool changes = GetSubstationLook(state) == 0 ? (GetPowerFrame() + object * 7) % 24 <= 3 : (blink == 0 || blink == 6);
+		if (!changes) continue;
+		const Object *o = Object::GetIfValid(object);
+		if (o != nullptr) MarkTileDirtyByTile(o->location.tile);
 	}
 });
 
 static void CountBlackoutDays();
+
+/** Days the fuel of a plant lasts at its average load, UINT_MAX when it burns none. */
+static uint GetFuelDays(const MetroPowerPlantState &state)
+{
+	const uint64_t per_month = GetPlantFuelPerMonth(state);
+	auto it = _plant_average_kw.find({state.kind, state.id});
+	const uint64_t load = it == _plant_average_kw.end() ? state.used_kw : it->second;
+	if (per_month == 0 || load == 0) return UINT_MAX;
+	return static_cast<uint>(std::min<uint64_t>(static_cast<uint64_t>(state.fuel) * 30 * GetPlantNominalKw(state) / (per_month * load), 9999));
+}
+
+/** Daily, only for this player: tell about a shortage while there is time to do something. */
+static void CheckWarnings()
+{
+	std::set<std::pair<uint8_t, uint32_t>> plants;
+	for (const MetroPowerPlantState &state : _metro_power_plants) {
+		plants.emplace(state.kind, state.id);
+		auto [it, is_new] = _plant_average_kw.try_emplace({state.kind, state.id}, state.used_kw);
+		if (!is_new) it->second = static_cast<uint32_t>((static_cast<uint64_t>(it->second) * 7 + state.used_kw) / 8);
+	}
+	std::erase_if(_plant_average_kw, [&](const auto &it) { return !plants.contains(it.first); });
+	std::erase_if(_fuel_warned, [&](const auto &it) { return !plants.contains(it); });
+	if (!Company::IsValidID(_local_company)) return;
+
+	auto check_fuel = [&](const MetroPowerPlantState *state, TileIndex tile, StringID name) {
+		if (state == nullptr) return;
+		const uint days = GetFuelDays(*state);
+		const std::pair<uint8_t, uint32_t> key{state->kind, state->id};
+		if (days > METRO_POWER_WARN_FUEL_DAYS_OVER) _fuel_warned.erase(key);
+		if (days >= METRO_POWER_WARN_FUEL_DAYS || state->output == 0 || !_fuel_warned.insert(key).second) return;
+		AddTileNewsItem(GetEncodedString(STR_METRO_POWER_NEWS_FUEL, name, days), NewsType::Advice, tile);
+	};
+	for (const PowerNetwork &net : _networks) {
+		if (net.owner != _local_company) continue;
+		for (uint32_t object : net.plants) {
+			if (const Object *o = GetPowerObject(object); o != nullptr) check_fuel(FindPlantState(0, object), o->location.tile, GetMetroPowerBuildingName(GetBuilding(o)));
+		}
+		for (uint32_t ind : net.industries) {
+			if (const Industry *i = Industry::GetIfValid(ind); i != nullptr) check_fuel(FindPlantState(1, ind), i->location.tile, GetIndustrySpec(i->type)->name);
+		}
+		if (net.substations.empty() || net.capacity_kw == 0) continue;
+		const uint32_t key = net.substations.front();
+		const Object *o = GetPowerObject(key);
+		const uint64_t load = static_cast<uint64_t>(net.peak_kw) * 100 / net.capacity_kw;
+		if (load < METRO_POWER_WARN_LOAD_OVER) _load_warned.erase(key);
+		if (o == nullptr || load < METRO_POWER_WARN_LOAD || !_load_warned.insert(key).second) continue;
+		/* Too late for a warning when the power is short already: that has its own news. */
+		if (net.supplied_kw < net.vent_demand_kw + net.track_demand_kw) continue;
+		AddTileNewsItem(GetEncodedString(STR_METRO_POWER_NEWS_LOAD, net.peak_kw, net.capacity_kw), NewsType::Advice, o->location.tile);
+	}
+}
 
 static const IntervalTimer<TimerGameCalendar> _metro_power_daily({TimerGameCalendar::Trigger::Day, TimerGameCalendar::Priority::MetroPower}, [](auto) {
 	ValidatePowerLines();
@@ -1303,6 +1692,7 @@ static const IntervalTimer<TimerGameCalendar> _metro_power_daily({TimerGameCalen
 	UpdatePlantsDaily();
 	PayDiesel();
 	CountBlackoutDays();
+	CheckWarnings();
 });
 
 static const IntervalTimer<TimerGameCalendar> _metro_power_monthly({TimerGameCalendar::Trigger::Month, TimerGameCalendar::Priority::MetroPower}, [](auto) {
@@ -1380,7 +1770,29 @@ void MetroPowerReset()
 	_train_power_percent.clear();
 	_train_stop_news.clear();
 	_company_blackout.clear();
+	_metro_power_batteries.clear();
+	_company_substations.clear();
+	_plant_average_kw.clear();
+	_fuel_warned.clear();
+	_load_warned.clear();
+	_shortage_news_tick = 0;
+	_train_signs.clear(); // The texts go with all others.
 	_topology_dirty = true;
+}
+
+/**
+ * Saves before metro_power v4: wind farms gave the same everywhere, and maglev trains needed no power. When a player has
+ * such trains already they go on without it, else the whole line would stand; the setting can be switched on later.
+ */
+void MetroPowerConvertBeforeV4()
+{
+	UpdatePlaceOutputs();
+	_settings_game.vehicle.metro_maglev_needs_grid = true;
+	for (const Train *t : Train::Iterate()) {
+		if (!t->IsFrontEngine() || !Company::IsValidHumanID(t->owner) || t->GetAccelerationType() != VehicleAccelerationModel::Maglev) continue;
+		_settings_game.vehicle.metro_maglev_needs_grid = false;
+		break;
+	}
 }
 
 void MetroPowerAfterLoad()
@@ -1438,6 +1850,8 @@ static std::string GetPlantLine(const MetroPowerPlantState &state, StringID name
 	uint32_t capacity = GetPlantCapacityKw(state) / share;
 	uint32_t nominal = GetPlantNominalKw(state) / share;
 	if (GetPlantFuelPerMonth(state) == 0) return GetString(STR_METRO_POWER_PLANT_LINE, name, capacity, nominal);
+	const uint days = GetFuelDays(state);
+	if (state.fuel > 0 && days != UINT_MAX) return GetString(STR_METRO_POWER_PLANT_FUEL_DAYS_LINE, name, capacity, nominal, state.fuel, days);
 	return GetString(STR_METRO_POWER_PLANT_FUEL_LINE, name, capacity, nominal, state.fuel);
 }
 
@@ -1459,6 +1873,17 @@ MetroPowerNetworkInfo MetroPowerGetNetworkInfo(TileIndex tile)
 	info.vent_demand_kw = net.vent_demand_kw;
 	info.track_demand_kw = net.track_demand_kw;
 	info.supplied_kw = net.supplied_kw;
+	info.peak_kw = net.peak_kw;
+	info.track_percent = net.track_percent;
+	info.battery_kw = net.battery_kw;
+	uint64_t charge = 0;
+	for (uint32_t object : net.substations) {
+		auto it = _metro_power_batteries.find(object);
+		if (it == _metro_power_batteries.end()) continue;
+		info.batteries++;
+		charge += it->second;
+	}
+	if (info.batteries != 0) info.battery_percent = static_cast<uint>(charge * 100 / (static_cast<uint64_t>(METRO_POWER_BATTERY_MAX) * info.batteries));
 	info.line_tiles = net.line_tiles;
 	info.tracks_first = IsTracksFirst(net.owner);
 	for (uint32_t object : net.substations) {
@@ -1500,13 +1925,21 @@ std::vector<std::string> MetroPowerGetBuildingLines(TileIndex tile)
 				CargoType fuel = GetCargoTypeByLabel(spec.fuel);
 				if (IsValidCargoType(fuel)) lines.push_back(GetString(STR_METRO_POWER_FUEL_STOCK, CargoSpec::Get(fuel)->name, state.fuel, GetPlantCapacityKw(state)));
 			}
+			if (IsMetroPowerPlaceDependent(building)) lines.push_back(GetString(STR_METRO_POWER_PLACE_OUTPUT, GetPlantCapacityKw(state), spec.power_kw));
 			break;
 		}
 
 		case MetroPowerRole::Substation: {
 			auto it = _substations.find(o->index.base());
 			if (it != _substations.end()) {
-				lines.push_back(GetString(it->second.powered ? STR_METRO_POWER_SUBSTATION_ON : STR_METRO_POWER_SUBSTATION_OFF, it->second.demand_kw, it->second.trains));
+				if (GetSubstationLook(it->second) == 1) {
+					lines.push_back(GetString(STR_METRO_POWER_SUBSTATION_REDUCED, it->second.percent, it->second.demand_kw, it->second.trains));
+				} else {
+					lines.push_back(GetString(it->second.powered ? STR_METRO_POWER_SUBSTATION_ON : STR_METRO_POWER_SUBSTATION_OFF, it->second.demand_kw, it->second.trains));
+				}
+			}
+			if (auto battery = _metro_power_batteries.find(o->index.base()); battery != _metro_power_batteries.end()) {
+				lines.push_back(GetString(STR_METRO_POWER_BATTERY_LINE, static_cast<uint64_t>(battery->second) * 100 / METRO_POWER_BATTERY_MAX, METRO_POWER_BATTERY_KW));
 			}
 			break;
 		}
@@ -1597,9 +2030,33 @@ static int GetWireZ(int z_start, int z_end, int length, int half)
 	return (z_start * (n - half) + z_end * half) / n - (half * (n - half) * sag * 4) / (n * n * 2);
 }
 
+/** A blackout on the map: dark tracks around a substation without power and a blinking sign over it. */
+static void DrawPowerState(const TileInfo *ti)
+{
+	if (_company_substations.empty() || _metro_underground_view) return;
+	if (IsTileType(ti->tile, TileType::Object)) {
+		const Object *o = Object::GetByTile(ti->tile);
+		if (o->type != OBJECT_METRO_SUBSTATION || !MetroHasSprite(MetroSpriteId::PowerSign) || !IsPowerSignShown()) return;
+		auto it = _substations.find(o->index.base());
+		const uint look = it == _substations.end() ? 0 : GetSubstationLook(it->second);
+		if (look == 0) return;
+		AddSortableSpriteToDraw(MetroSprite(MetroSpriteId::PowerSign, SPR_EMPTY_BOUNDING_BOX, look == 2 ? 0 : 1), PAL_NONE, ti->x, ti->y, GetTileMaxPixelZ(ti->tile) + 36, SpriteBounds({0, 0, 0}, {TILE_SIZE, TILE_SIZE, 12}, {}), false);
+		return;
+	}
+	if (!(IsTileType(ti->tile, TileType::Railway) || HasStationTileRail(ti->tile)) || !MetroPowerRailTypeNeedsGrid(GetRailType(ti->tile))) return;
+	auto list = _company_substations.find(GetTileOwner(ti->tile).base());
+	if (list == _company_substations.end()) return;
+	const uint32_t sub = FindCoveringSubstation(list->second, ti->tile);
+	if (sub == UINT32_MAX) return;
+	auto it = _substations.find(sub);
+	if (it == _substations.end() || it->second.powered) return;
+	for (int i = 0; i < 2; i++) DrawGroundSprite((SPR_FLAT_BARE_LAND + SlopeToSpriteOffset(ti->tileh)) | (1U << PALETTE_MODIFIER_TRANSPARENT), PALETTE_TO_TRANSPARENT);
+}
+
 /** Pylons in the middle of their tiles and the wires over every tile that a span passes. */
 void MetroPowerDrawTile(const TileInfo *ti)
 {
+	DrawPowerState(ti);
 	if (_metro_power_lines.empty()) return;
 
 	/* Spans that start behind this tile and reach it. */
@@ -1670,6 +2127,52 @@ static void PrintConsoleResult(const CommandCost &ret)
 	} else {
 		IConsolePrint(CC_ERROR, "Failed: {}", GetString(ret.GetErrorMessage()));
 	}
+}
+
+/** For tests: dams on the first rivers of the map, their price and power; the river comes back when they are removed. */
+static void RunDamSelfTest()
+{
+	const DoCommandFlags exec{DoCommandFlag::Execute};
+	const CompanyID company = GetConsoleCompany();
+	Backup<CompanyID> cur_company(_current_company, company, FILE_LINE);
+	const Money old_money = Company::Get(company)->money;
+	Company::Get(company)->money = std::max<Money>(old_money, 1000000000);
+	uint failed = 0;
+	auto check = [&](std::string_view name, bool ok) {
+		if (!ok) failed++;
+		IConsolePrint(ok ? CC_INFO : CC_ERROR, "{}: {}", ok ? "ok" : "FAIL", name);
+	};
+	auto build = [&](MetroPowerBuilding type, TileIndex t) {
+		CommandCost a = Command<Commands::MetroBuildPowerObject>::Do({}, t, to_underlying(type));
+		CommandCost b = Command<Commands::MetroBuildPowerObject>::Do(exec, t, to_underlying(type));
+		return a.Succeeded() && b.Succeeded() && a.GetCost() == b.GetCost();
+	};
+	auto net_of = [&](TileIndex t) {
+		UpdatePower();
+		int n = GetNetworkAt(t);
+		return n < 0 ? nullptr : &_networks[n];
+	};
+	/* Dams on the first rivers of the map: price, power, the river comes back. */
+	uint sites = 0;
+	std::array<bool, 4> seen_side{};
+	for (TileIndex t(0); t < Map::Size() && sites < 40; t++) {
+		DiagDirection lower;
+		if (!IsValidTile(t) || !GetDamSite(t, lower) || IsBridgeAbove(t)) continue;
+		if (seen_side[to_underlying(lower)] && sites >= 8) continue;
+		sites++;
+		seen_side[to_underlying(lower)] = true;
+		const uint32_t kw = GetHydroKw(t, lower);
+		bool ok = build(MetroPowerBuilding::HydroDam, t);
+		ok = ok && IsTileType(t, TileType::Object) && GetObjectPlantState(Object::GetByTile(t)).output == kw * 1000 / 10000 && net_of(t) != nullptr && net_of(t)->capacity_kw + 10 >= kw && kw > static_cast<uint32_t>(METRO_POWER_HYDRO_BASE_KW);
+		ok = ok && !build(MetroPowerBuilding::HydroDam, t);
+		ok = ok && Command<Commands::LandscapeClear>::Do(exec, t).Succeeded();
+		check(fmt::format("dam at {} x {}, side {}: {} kW, removed", TileX(t), TileY(t), to_underlying(lower), kw), ok && GetDamSite(t, lower));
+	}
+	if (sites == 0) IConsolePrint(CC_DEFAULT, "  no river on a slope on this map");
+	Company::Get(company)->money = old_money;
+	cur_company.Restore();
+	UpdatePower();
+	IConsolePrint(failed == 0 ? CC_INFO : CC_ERROR, "Dam self test: {} places, {} failed.", sites, failed);
 }
 
 /**
@@ -1847,12 +2350,59 @@ static void RunPowerSelfTest()
 			build(MetroPowerBuilding::WindPlant, at(5, 5));
 			build(MetroPowerBuilding::Substation, at(5, 6));
 			for (int i = 0; i < 6; i++) build(MetroPowerBuilding::VentShaft, at(1 + i, 10));
+			MetroPowerPlantState &first = GetObjectPlantState(Object::GetByTile(at(5, 5)));
+			check(fmt::format("  the wind here gives {} kW, as shown before", GetPlantCapacityKw(first)), GetPlantCapacityKw(first) + 3 >= GetWindKw(at(5, 5)) && GetPlantCapacityKw(first) <= GetWindKw(at(5, 5)));
+			first.output = 667; // 2001 kW.
 			const PowerNetwork *net = net_of(at(5, 5));
 			check("five of six vent shafts on 2000 kW", net != nullptr && net->vent_demand_kw == 2400 && net->supplied_kw == 2000);
 			check("second wind farm beside it", build(MetroPowerBuilding::WindPlant, at(6, 5)));
 			net = net_of(at(5, 5));
-			check("  all six", net != nullptr && net->capacity_kw == 4000 && net->supplied_kw == 2400);
+			check("  all six", net != nullptr && net->capacity_kw >= 2400 && net->supplied_kw == 2400);
+
+			/* A battery: charges from what is left, feeds the shafts when the plants are gone, then runs dry. */
+			auto battery = [&]() { return both([&](DoCommandFlags flags) { return Command<Commands::MetroBuildPowerBattery>::Do(flags, at(5, 6)); }); };
+			check("battery", battery() && !battery());
+			const uint32_t sub = Object::GetByTile(at(5, 6))->index.base();
+			UpdatePower();
+			check("  a look at the network does not charge it", _metro_power_batteries[sub] == 0);
+			for (int i = 0; i < 100; i++) UpdatePower(METRO_POWER_UPDATE_TICKS);
+			net = net_of(at(5, 6));
+			const uint32_t left = net->capacity_kw - net->supplied_kw;
+			check(fmt::format("  charged by the {} kW that are left", left), _metro_power_batteries[sub] == std::min(std::min(left, METRO_POWER_BATTERY_CHARGE_KW) * 100 * METRO_POWER_UPDATE_TICKS, METRO_POWER_BATTERY_MAX));
+			for (int i = 0; i < 20000 && _metro_power_batteries[sub] < METRO_POWER_BATTERY_MAX - METRO_POWER_UPDATE_TICKS; i++) UpdatePower(METRO_POWER_UPDATE_TICKS);
+			check("  full, not more", _metro_power_batteries[sub] <= METRO_POWER_BATTERY_MAX && _metro_power_batteries[sub] + METRO_POWER_UPDATE_TICKS >= METRO_POWER_BATTERY_MAX);
+			for (int x : {5, 6}) Command<Commands::LandscapeClear>::Do(exec, at(x, 5));
+			net = net_of(at(5, 6));
+			check("  no plants: it feeds the shafts", net->supplied_kw == 2400 && net->battery_kw == 2400 && _substations[sub].powered);
+			int updates = 0;
+			for (; updates < 10000 && _substations[sub].powered; updates++) UpdatePower(METRO_POWER_UPDATE_TICKS);
+			check(fmt::format("  for {} days", updates * METRO_POWER_UPDATE_TICKS / 74), IsInsideMM(updates * METRO_POWER_UPDATE_TICKS / 74, 32, 35));
 			clear();
+			check("  gone with the substation", !_metro_power_batteries.contains(sub));
+
+			/* The same share for all tracks, then whole substations. */
+			PowerNetwork test;
+			test.substations = {0xFFFFFF01, 0xFFFFFF02, 0xFFFFFF03};
+			auto share = [&](uint32_t supply, std::array<uint8_t, 3> want) {
+				for (uint32_t s : test.substations) _substations[s].demand_kw = 1000;
+				uint32_t avail = supply;
+				FeedTracks(test, supply, avail);
+				bool ok = true;
+				uint32_t used = 0;
+				for (size_t i = 0; i < 3; i++) {
+					ok &= _substations[test.substations[i]].percent == want[i];
+					used += 10 * want[i];
+				}
+				return ok && supply - avail == used;
+			};
+			check("three substations of 1000 kW on 3000 kW", share(3000, {100, 100, 100}));
+			check("  2100 kW: 70 % each", share(2100, {70, 70, 70}));
+			check("  1200 kW: 40 % each", share(1200, {40, 40, 40}));
+			check("  1100 kW: the last one is cut off", share(1100, {55, 55, 0}));
+			check("  500 kW: only the first", share(500, {50, 0, 0}));
+			check("  300 kW: none", share(300, {0, 0, 0}));
+			check("  nothing", share(0, {0, 0, 0}));
+			for (uint32_t s : test.substations) _substations.erase(s);
 		}
 	}
 
@@ -1877,6 +2427,9 @@ static void RunPowerSelfTest()
 		}
 		clear();
 	}
+
+	IConsolePrint(CC_DEFAULT, "--- dams");
+	check("no dam on dry land", !build(MetroPowerBuilding::HydroDam, at(3, 3)));
 
 	/* A coal power station that feeds two networks. */
 	IndustryType coal_station = IT_INVALID;
@@ -2015,8 +2568,8 @@ static void RunPowerSelfTest()
 bool ConMetroPower(std::span<std::string_view> argv)
 {
 	if (argv.empty()) {
-		IConsolePrint(CC_HELP, "Metro mod power grid. Usage: metro_power status | networks | build <0-5> <x> <y> | line <x1> <y1> <x2> <y2> | fuel <x> <y> <amount> | fuel all <amount> | stations | trains | priority vents|tracks | testtrain <x> <y> | selftest");
-		IConsolePrint(CC_HELP, "  build: 0 substation, 1 gas, 2 nuclear, 3 solar, 4 wind, 5 vent shaft; fuel: add fuel to the plant or power station at the tile. Console builds are for tests: no money check.");
+		IConsolePrint(CC_HELP, "Metro mod power grid. Usage: metro_power status | networks | build <0-6> <x> <y> | battery <x> <y> [percent] | damsites | place <x> <y> | line <x1> <y1> <x2> <y2> | fuel <x> <y> <amount> | fuel all <amount> | stations | trains | priority vents|tracks | testtrain <x> <y> [maglev] | network <x> <y> | selftest | damtest");
+		IConsolePrint(CC_HELP, "  build: 0 substation, 1 gas, 2 nuclear, 3 solar, 4 wind, 5 vent shaft, 6 dam; fuel: add fuel to the plant or power station at the tile. Console builds are for tests: no money check.");
 		return true;
 	}
 	std::string_view cmd = argv.size() > 1 ? argv[1] : "status";
@@ -2031,6 +2584,11 @@ bool ConMetroPower(std::span<std::string_view> argv)
 			IConsolePrint(CC_DEFAULT, "#{} company {}: lines {}, plants {}, power stations {}, substations {}, vents {}; capacity {} kW of {}, vents {} kW, tracks {} kW, fed {} kW{}",
 					n, net.owner.base(), net.line_tiles, net.plants.size(), net.industries.size(), net.substations.size(), net.fed_vents.size(),
 					net.capacity_kw, net.nominal_kw, net.vent_demand_kw, net.track_demand_kw, net.supplied_kw, IsTracksFirst(net.owner) ? ", tracks first" : "");
+			for (uint32_t object : net.substations) {
+				const SubstationState &state = _substations[object];
+				auto it = _metro_power_batteries.find(object);
+				IConsolePrint(CC_DEFAULT, "   substation {}: {} kW of {} %, all trains {} kW, battery {} %", object, state.demand_kw, state.percent, state.peak_kw, it == _metro_power_batteries.end() ? -1 : static_cast<int>(static_cast<uint64_t>(it->second) * 100 / METRO_POWER_BATTERY_MAX));
+			}
 			std::string where;
 			for (const auto *list : {&net.plants, &net.substations, &net.vents}) {
 				for (uint32_t object : *list) {
@@ -2075,6 +2633,22 @@ bool ConMetroPower(std::span<std::string_view> argv)
 		RunPowerSelfTest();
 		return true;
 	}
+	if (cmd == "convert") {
+		/* For tests: what loading a savegame from before version 4 does. */
+		MetroPowerConvertBeforeV4();
+		IConsolePrint(CC_INFO, "Maglev needs the grid: {}", _settings_game.vehicle.metro_maglev_needs_grid ? "yes" : "no");
+		return true;
+	}
+	if (cmd == "damtest") {
+		RunDamSelfTest();
+		return true;
+	}
+	if (cmd == "network" && argv.size() > 3) {
+		/* For tests: the window of the building on the tile. */
+		auto x = arg(2), y = arg(3);
+		if (x && y && *x < Map::SizeX() && *y < Map::SizeY()) MetroPowerClickTile(TileXY(*x, *y));
+		return true;
+	}
 	if (cmd == "window") {
 		ShowMetroPowerToolbar();
 		return true;
@@ -2089,6 +2663,42 @@ bool ConMetroPower(std::span<std::string_view> argv)
 		CommandCost ret = Command<Commands::MetroBuildPowerObject>::Do(DoCommandFlags{DoCommandFlag::Execute, DoCommandFlag::Bankrupt}, TileXY(*x, *y), static_cast<uint8_t>(*type));
 		cur_company.Restore();
 		PrintConsoleResult(ret);
+		return true;
+	}
+	if (cmd == "battery" && argv.size() > 3) {
+		auto x = arg(2), y = arg(3), percent = arg(4);
+		if (!x || !y || *x >= Map::SizeX() || *y >= Map::SizeY()) {
+			IConsolePrint(CC_ERROR, "Invalid arguments.");
+			return true;
+		}
+		Backup<CompanyID> cur_company(_current_company, company, FILE_LINE);
+		PrintConsoleResult(Command<Commands::MetroBuildPowerBattery>::Do(DoCommandFlags{DoCommandFlag::Execute, DoCommandFlag::Bankrupt}, TileXY(*x, *y)));
+		cur_company.Restore();
+		const Object *o = GetPowerObjectAt(TileXY(*x, *y));
+		if (o == nullptr) return true;
+		auto it = _metro_power_batteries.find(o->index.base());
+		if (it == _metro_power_batteries.end()) return true;
+		if (percent) it->second = METRO_POWER_BATTERY_MAX / 100 * std::min(*percent, 100U);
+		IConsolePrint(CC_INFO, "charge {} %", static_cast<uint64_t>(it->second) * 100 / METRO_POWER_BATTERY_MAX);
+		return true;
+	}
+	if (cmd == "damsites") {
+		uint sites = 0;
+		for (TileIndex t(0); t < Map::Size(); t++) {
+			DiagDirection lower;
+			if (!IsValidTile(t) || !GetDamSite(t, lower)) continue;
+			if (++sites <= 30) IConsolePrint(CC_DEFAULT, "({}, {}) falls to {}: {} kW", TileX(t), TileY(t), to_underlying(lower), GetHydroKw(t, lower));
+		}
+		IConsolePrint(CC_INFO, "{} places for a dam.", sites);
+		return true;
+	}
+	if (cmd == "place" && argv.size() > 3) {
+		auto x = arg(2), y = arg(3);
+		if (!x || !y || *x >= Map::MaxX() || *y >= Map::MaxY()) {
+			IConsolePrint(CC_ERROR, "Invalid arguments.");
+			return true;
+		}
+		for (MetroPowerBuilding b : {MetroPowerBuilding::WindPlant, MetroPowerBuilding::HydroDam}) IConsolePrint(CC_INFO, "{}", MetroPowerGetPlaceText(b, TileXY(*x, *y)));
 		return true;
 	}
 	if ((cmd == "line" || cmd == "removeline") && argv.size() > 5) {
@@ -2116,9 +2726,11 @@ bool ConMetroPower(std::span<std::string_view> argv)
 			IConsolePrint(CC_ERROR, "Invalid arguments.");
 			return true;
 		}
+		const bool maglev = argv.size() > 4 && argv[4] == "maglev";
+		auto is_wanted = [maglev](RailType r) { return GetRailTypeInfo(r)->flags.Test(RailTypeFlag::Catenary) != maglev && (!maglev || GetRailTypeInfo(r)->acceleration_type == VehicleAccelerationModel::Maglev); };
 		RailType rt = INVALID_RAILTYPE;
 		for (RailType r = RAILTYPE_BEGIN; r < RAILTYPE_END; r = static_cast<RailType>(r + 1)) {
-			if (GetRailTypeInfo(r)->flags.Test(RailTypeFlag::Catenary) && HasRailTypeAvail(company, r)) {
+			if (is_wanted(r) && HasRailTypeAvail(company, r)) {
 				rt = r;
 				break;
 			}
@@ -2129,7 +2741,7 @@ bool ConMetroPower(std::span<std::string_view> argv)
 			RailTypes types = e->VehInfo<RailVehicleInfo>().railtypes;
 			if (types.None() || !types.Test(rt)) continue;
 			bool catenary = true;
-			for (RailType r : types) catenary &= GetRailTypeInfo(r)->flags.Test(RailTypeFlag::Catenary);
+			for (RailType r : types) catenary &= is_wanted(r);
 			if (catenary) {
 				engine = e;
 				break;

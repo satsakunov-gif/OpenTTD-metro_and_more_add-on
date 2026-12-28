@@ -5036,14 +5036,14 @@ int Train::UpdateSpeed(MaxSpeedInfo max_speed_info)
 		default: NOT_REACHED();
 		case AccelerationModel::Original: {
 			/* Metro mod: electric engines without power from the grid give no traction; the train rolls out slowly. */
-			uint percent = accel_status == AS_ACCEL ? MetroPowerGetTrainPowerPercent(this) : 100;
+			uint percent = accel_status == AS_ACCEL ? MetroPowerGetTraction(this) : 100;
 			int accel = percent < 100 ? (percent == 0 ? -1 : static_cast<int>(this->acceleration * percent / 100) * 2) : this->acceleration * (accel_status == AS_BRAKE ? -4 : 2);
 			return this->DoUpdateSpeed({ accel, this->acceleration * -4 }, 0,
 					max_speed_info.strict_max_speed, max_speed_info.advisory_max_speed, this->UsingRealisticBraking());
 		}
 
 		case AccelerationModel::Realistic:
-			return this->DoUpdateSpeed(this->GetAcceleration(), (accel_status == AS_BRAKE || MetroPowerGetTrainPowerPercent(this) == 0) ? 0 : 2,
+			return this->DoUpdateSpeed(this->GetAcceleration(), (accel_status == AS_BRAKE || MetroPowerGetTraction(this) == 0) ? 0 : 2,
 					max_speed_info.strict_max_speed, max_speed_info.advisory_max_speed, this->UsingRealisticBraking());
 	}
 }

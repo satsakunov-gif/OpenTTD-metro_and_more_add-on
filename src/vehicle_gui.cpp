@@ -8,6 +8,7 @@
 /** @file vehicle_gui.cpp The base GUI for all vehicles. */
 
 #include "stdafx.h"
+#include "metro_power.h"
 #include "debug.h"
 #include "company_func.h"
 #include "gui.h"
@@ -4378,6 +4379,12 @@ public:
 						/* empty */
 					}
 					break;
+			}
+
+			/* Metro mod: the grid gives less power than the train needs. */
+			if (v->type == VehicleType::Train && !v->current_order.IsType(OT_LOADING)) {
+				uint percent = MetroPowerGetTrainPowerPercent(Train::From(v));
+				if (percent < 100) append(percent == 0 ? STR_METRO_POWER_STATUS_NONE : STR_METRO_POWER_STATUS_SHORT, percent);
 			}
 
 			if (mouse_over_start_stop) {

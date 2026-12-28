@@ -49,12 +49,24 @@ enum MetroPowerToolbarWidgets : WidgetID {
 	WID_MPT_INFO,           ///< The chosen tool: price, power, year; and the hint.
 };
 
+/** The buildings in the order of their buttons: plants together, the vent shaft last. */
+static constexpr MetroPowerBuilding _metro_power_tool_order[] = {
+	MetroPowerBuilding::Substation, MetroPowerBuilding::GasPlant, MetroPowerBuilding::NuclearPlant, MetroPowerBuilding::SolarPlant,
+	MetroPowerBuilding::WindPlant, MetroPowerBuilding::HydroDam, MetroPowerBuilding::VentShaft,
+};
+static_assert(std::size(_metro_power_tool_order) == METRO_POWER_BUILDING_COUNT);
+
+static MetroPowerBuilding ToolBuilding(WidgetID widget)
+{
+	return _metro_power_tool_order[widget - WID_MPT_BUILDING_FIRST];
+}
+
 /** Icon of a tool (own PNG where it exists, else vanilla); used by the buttons and the rows of the list. */
 static SpriteID MetroPowerToolSprite(WidgetID widget)
 {
 	if (widget == WID_MPT_LINE) return MetroSprite(MetroSpriteId::IconLine, METRO_POWER_ICON_LINE);
 	if (widget == WID_MPT_LINE_REMOVE) return MetroSprite(MetroSpriteId::IconLineRemove, METRO_POWER_ICON_LINE_REMOVE);
-	uint i = widget - WID_MPT_BUILDING_FIRST;
+	uint i = to_underlying(ToolBuilding(widget));
 	MetroSpriteId icon = static_cast<MetroSpriteId>(to_underlying(MetroSpriteId::IconSubstation) + i);
 	return MetroSprite(icon, _metro_power_building_icons[i]);
 }
@@ -119,19 +131,19 @@ struct MetroPowerToolbarWindow : Window {
 		available = true;
 		if (widget == WID_MPT_LINE) return GetString(STR_METRO_POWER_ROW_LINE, GetMetroPowerLineCost());
 		if (widget == WID_MPT_LINE_REMOVE) return GetString(STR_METRO_POWER_ROW_LINE_REMOVE);
-		MetroPowerBuilding building = static_cast<MetroPowerBuilding>(widget - WID_MPT_BUILDING_FIRST);
+		MetroPowerBuilding building = ToolBuilding(widget);
 		available = IsMetroPowerBuildingAvailable(building);
 		if (!available) return GetString(STR_METRO_POWER_ROW_LOCKED, GetMetroPowerBuildingName(building), GetMetroPowerBuildingIntroYear(building));
 		uint32_t kw = GetMetroPowerBuildingPowerKw(building);
 		if (building == MetroPowerBuilding::Substation) return GetString(STR_METRO_POWER_ROW_SUBSTATION, GetMetroPowerBuildingName(building), GetMetroPowerBuildingCost(building), METRO_POWER_SUBSTATION_RADIUS);
 		if (building == MetroPowerBuilding::VentShaft) return GetString(STR_METRO_POWER_ROW_CONSUMER, GetMetroPowerBuildingName(building), GetMetroPowerBuildingCost(building), kw);
-		return GetString(STR_METRO_POWER_ROW_PLANT, GetMetroPowerBuildingName(building), GetMetroPowerBuildingCost(building), kw);
+		return GetString(IsMetroPowerPlaceDependent(building) ? STR_METRO_POWER_ROW_PLANT_PLACE : STR_METRO_POWER_ROW_PLANT, GetMetroPowerBuildingName(building), GetMetroPowerBuildingCost(building), kw);
 	}
 
 	void UpdateDisabled()
 	{
 		for (uint i = 0; i < METRO_POWER_BUILDING_COUNT; i++) {
-			this->SetWidgetDisabledState(WID_MPT_BUILDING_FIRST + i, !IsMetroPowerBuildingAvailable(static_cast<MetroPowerBuilding>(i)));
+			this->SetWidgetDisabledState(WID_MPT_BUILDING_FIRST + i, !IsMetroPowerBuildingAvailable(ToolBuilding(WID_MPT_BUILDING_FIRST + i)));
 		}
 	}
 
@@ -205,7 +217,7 @@ struct MetroPowerToolbarWindow : Window {
 			SetTileSelectSize(1, 1);
 			return;
 		}
-		MetroPowerBuilding building = static_cast<MetroPowerBuilding>(this->selected - WID_MPT_BUILDING_FIRST);
+		MetroPowerBuilding building = ToolBuilding(this->selected);
 		const ObjectSpec *spec = ObjectSpec::Get(_metro_power_building_specs[to_underlying(building)].object);
 		SetTileSelectSize(GB(spec->size, 0, 4), GB(spec->size, 4, 4));
 		if (building == MetroPowerBuilding::Substation) {
@@ -220,7 +232,22 @@ struct MetroPowerToolbarWindow : Window {
 
 	void OnMouseLoop() override
 	{
-		if (this->selected >= WID_MPT_BUILDING_FIRST) this->UpdateSelectSize();
+		if (this->selected < WID_MPT_BUILDING_FIRST) return;
+		this->UpdateSelectSize();
+		if (IsMetroPowerPlaceDependent(ToolBuilding(this->selected))) this->ShowPlacePower();
+	}
+
+	TileIndex place_tile = INVALID_TILE; ///< Tile whose power is shown beside the cursor.
+
+	/** Beside the cursor: what a wind farm or dam would give on this tile. */
+	void ShowPlacePower()
+	{
+		const Point pt = GetTileBelowCursor();
+		const TileIndex tile = pt.x == -1 || !_cursor.in_window ? INVALID_TILE : TileVirtXY(pt.x, pt.y);
+		if (tile == this->place_tile && (tile == INVALID_TILE || FindWindowById(WindowClass::ToolTips, 0) != nullptr)) return;
+		this->place_tile = tile;
+		if (tile == INVALID_TILE || !IsValidTile(tile)) return;
+		GuiShowTooltips(this, GetEncodedRawString(MetroPowerGetPlaceText(ToolBuilding(this->selected), tile)), TooltipCloseCondition::ExitViewport);
 	}
 
 	void OnPlaceObject([[maybe_unused]] Point pt, TileIndex tile) override
@@ -234,7 +261,7 @@ struct MetroPowerToolbarWindow : Window {
 			return;
 		}
 		if (this->selected < WID_MPT_BUILDING_FIRST) return;
-		uint8_t building = static_cast<uint8_t>(this->selected - WID_MPT_BUILDING_FIRST);
+		uint8_t building = to_underlying(ToolBuilding(this->selected));
 		if (Command<Commands::MetroBuildPowerObject>::Post(STR_METRO_POWER_ERR_CANT_BUILD, tile, building) && !_settings_client.gui.persistent_buildingtools) {
 			ResetObjectToPlace();
 		}
@@ -257,6 +284,8 @@ struct MetroPowerToolbarWindow : Window {
 	{
 		if (this->selected >= 0) this->RaiseWidget(this->selected);
 		this->selected = -1;
+		this->place_tile = INVALID_TILE;
+		CloseWindowById(WindowClass::ToolTips, 0);
 		this->SetDirty();
 	}
 
@@ -295,6 +324,7 @@ enum MetroPowerNetworkWidgets : WidgetID {
 	WID_MPN_CENTER_VIEW, ///< Center the main view on the building.
 	WID_MPN_VIEWPORT,    ///< View of the building.
 	WID_MPN_INFO,        ///< Building and network.
+	WID_MPN_BATTERY,     ///< Add a battery to the substation.
 	WID_MPN_PRIORITY,    ///< Swap the blackout priority.
 	WID_MPN_REMOVE,      ///< Remove the building.
 };
@@ -314,6 +344,7 @@ static constexpr std::initializer_list<NWidgetPart> _nested_metro_power_network_
 	EndContainer(),
 	NWidget(WWT_PANEL, Colours::DarkGreen, WID_MPN_INFO), SetMinimalSize(320, 0), SetFill(1, 0), EndContainer(),
 	NWidget(NWID_HORIZONTAL, NWidContainerFlag::EqualSize),
+		NWidget(WWT_PUSHTXTBTN, Colours::DarkGreen, WID_MPN_BATTERY), SetFill(1, 0), SetStringTip(STR_METRO_POWER_BATTERY_BUTTON),
 		NWidget(WWT_PUSHTXTBTN, Colours::DarkGreen, WID_MPN_PRIORITY), SetFill(1, 0), SetStringTip(STR_METRO_POWER_PRIORITY_BUTTON, STR_METRO_POWER_PRIORITY_TOOLTIP),
 		NWidget(WWT_PUSHTXTBTN, Colours::DarkGreen, WID_MPN_REMOVE), SetFill(1, 0), SetStringTip(STR_METRO_POWER_REMOVE, STR_METRO_POWER_REMOVE_TOOLTIP),
 	EndContainer(),
@@ -361,11 +392,15 @@ struct MetroPowerNetworkWindow : Window {
 		lines.push_back(GetString(STR_METRO_POWER_NET_HEADER, info.line_tiles));
 		lines.push_back(GetString(STR_METRO_POWER_NET_CAPACITY, info.capacity_kw, info.nominal_kw));
 		lines.push_back(GetString(STR_METRO_POWER_NET_DEMAND, info.vent_demand_kw + info.track_demand_kw, info.vent_demand_kw, info.track_demand_kw, info.supplied_kw));
+		lines.push_back(GetString(info.peak_kw > info.capacity_kw ? STR_METRO_POWER_NET_PEAK_OVER : STR_METRO_POWER_NET_PEAK, info.peak_kw));
+		if (info.batteries > 0) lines.push_back(GetString(STR_METRO_POWER_NET_BATTERIES, info.batteries, info.battery_percent, info.battery_kw));
 		for (const std::string &plant : info.plants) lines.push_back(plant);
 		lines.push_back(GetString(STR_METRO_POWER_NET_SUBSTATIONS, info.substations, info.substations_off, info.trains, info.trains_unpowered));
 		lines.push_back(GetString(STR_METRO_POWER_NET_VENTS, info.vents, info.vents_diesel, info.vents_off));
 		lines.push_back(GetString(info.tracks_first ? STR_METRO_POWER_NET_PRIORITY_TRACKS : STR_METRO_POWER_NET_PRIORITY_VENTS));
-		if (info.vent_demand_kw + info.track_demand_kw > info.supplied_kw) lines.push_back(GetString(STR_METRO_POWER_NET_BLACKOUT));
+		if (info.vent_demand_kw + info.track_demand_kw > info.supplied_kw) {
+			lines.push_back(info.track_percent > 0 && info.track_percent < 100 ? GetString(STR_METRO_POWER_NET_SHORTAGE, info.track_percent) : GetString(STR_METRO_POWER_NET_BLACKOUT));
+		}
 		return lines;
 	}
 
@@ -396,14 +431,26 @@ struct MetroPowerNetworkWindow : Window {
 	{
 		const Object *o = this->GetObject();
 		bool own = o != nullptr && GetTileOwner(this->GetTile()) == _local_company;
+		this->SetWidgetDisabledState(WID_MPN_BATTERY, !own || !CanBuildMetroPowerBattery(this->GetTile()));
 		this->SetWidgetDisabledState(WID_MPN_PRIORITY, !own);
 		this->SetWidgetDisabledState(WID_MPN_REMOVE, !own);
 		this->DrawWidgets();
 	}
 
+	bool OnTooltip([[maybe_unused]] Point pt, WidgetID widget, TooltipCloseCondition close_cond) override
+	{
+		if (widget != WID_MPN_BATTERY) return false;
+		GuiShowTooltips(this, GetEncodedString(STR_METRO_POWER_BATTERY_TOOLTIP, GetMetroPowerBatteryCost(), METRO_POWER_BATTERY_KW, METRO_POWER_BATTERY_DAYS, METRO_POWER_BATTERY_YEAR), close_cond);
+		return true;
+	}
+
 	void OnClick([[maybe_unused]] Point pt, WidgetID widget, [[maybe_unused]] int click_count) override
 	{
 		switch (widget) {
+			case WID_MPN_BATTERY:
+				Command<Commands::MetroBuildPowerBattery>::Post(STR_METRO_POWER_ERR_CANT_BUILD, this->GetTile());
+				break;
+
 			case WID_MPN_CENTER_VIEW:
 				if (_ctrl_pressed) {
 					ShowExtraViewportWindow(this->GetTile());

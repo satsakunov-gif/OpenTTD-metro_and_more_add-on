@@ -43,6 +43,12 @@ static void Load_OBID()
 		for (size_t i = mappings.size() - 1; i >= OBJECT_METRO_ENTRANCE + METRO_UNDERGROUND_OBJECT_COUNT; i--) mappings[i] = mappings[i - METRO_UNDERGROUND_OBJECT_COUNT];
 		mappings[OBJECT_METRO_ENTRANCE] = {};
 	}
+	/* Metro mod: object type 16 is the dam since metro_power v4, older NewGRF objects move up. */
+	if (!SlXvIsFeaturePresent(XSLFI_METRO_POWER, 4)) {
+		auto &mappings = _object_mngr.mappings;
+		for (size_t i = mappings.size() - 1; i >= OBJECT_METRO_HYDRO_DAM + METRO_HYDRO_OBJECT_COUNT; i--) mappings[i] = mappings[i - METRO_HYDRO_OBJECT_COUNT];
+		mappings[OBJECT_METRO_HYDRO_DAM] = {};
+	}
 }
 
 static const ChunkHandler object_chunk_handlers[] = {

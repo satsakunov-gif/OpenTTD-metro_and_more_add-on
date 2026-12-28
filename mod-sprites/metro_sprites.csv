@@ -105,3 +105,7 @@ metro,icon_signals,single,icon,20,20,Метро: сигналы
 metro,platform,numbered80,building,64,48,"Платформа под землёй: направление (X, Y) × 40 + уровень × 10 + часть (0–2 задняя со стеной, 3–5 задняя без стены, 6–8 передняя; из трёх первые две чередуются, третья с лестницей; 9 торец с порталом тоннеля)"
 metro,entrance_escalators,single,building,64,48,Павильон станции с эскалаторами: стеклянный навес 1×1
 metro,entrance_megahub,single,building,64,48,Павильон мегаузла: стеклянный зал с куполом 1×1
+electricity,icon_hydro_dam,single,icon,20,20,Инструмент: гидроэлектростанция
+electricity,substation_state,numbered8,building,64,64,"Подстанция: под током, искра, без тока, не хватает тока; потом те же четыре с батареей"
+electricity,hydro_dam,numbered12,building,64,64,Дамба: сторона падения воды (NE SE SW NW) × 3 кадра
+electricity,power_sign,numbered2,building,64,40,"Знак над подстанцией: нет тока, не хватает тока"

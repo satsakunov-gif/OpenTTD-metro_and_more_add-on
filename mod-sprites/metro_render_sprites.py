@@ -203,6 +203,7 @@ def crop_vehicle(ims, ox, oy):
 
 OUT = os.path.join(HERE, 'game')
 DONE = []
+RIVER = np.array([(36, 72, 116), (40, 76, 120), (44, 80, 124), (48, 84, 128), (72, 108, 152)])   # Pixels of OpenGFX2 Classic.
 
 
 def save(sec, name, ims):
@@ -210,6 +211,8 @@ def save(sec, name, ims):
     # Only the 1x picture counts: the game's pixel size and palette, enlarged for the other zooms.
     im, m = ims[1]
     q = im.copy(); q[..., :3] = metro_pixels.quantize(im[..., :3]); q[im[..., 3] == 0] = 0
+    if name.startswith('hydro_dam'):                          # The game palette has no blue of the rivers: take theirs for the water behind the dam.
+        d = ((im[..., None, :3].astype(int) - RIVER) ** 2).sum(-1); w = (d.min(-1) < 2500) & (im[..., 2] > im[..., 0] + 12) & (im[..., 3] > 0); q[w, :3] = RIVER[d.argmin(-1)][w]
     if m is not None: q[m > 0] = im[m > 0]
     big = metro_pixels.enlarge(q); masks = metro_pixels.enlarge(m) if m is not None else None
     ims = {z: (big[z], masks[z] if masks else None) for z in big}
@@ -606,7 +609,9 @@ def transformer(sc, x, y, w=3.6, d=2.6, h=2.6):
     for i in range(3): insulator(sc, x + w * (.2 + .3 * i), y + d / 2, h, 1.3)
 
 
-def substation():
+def substation(state=0, battery=False):
+    """state: 0 under voltage, 1 the same with a spark, 2 without power, 3 not enough power."""
+    lit = (c('f2c84e'), c('f2c84e'), TGLASS * .6, c('b06a22'))[state]; lamp = c(('5ee04a', '5ee04a', 'ff3a24', 'ffae1e')[state])
     sc = tile_scene(64); slab(sc, 'a3a29a', 2.0); fence(sc, 'xy')
     steel = c('9ea6ad')
     for x in (3, 13):
@@ -619,10 +624,77 @@ def substation():
             insulator(sc, x, y, 6.2, 1.3)
     for x in (5, 8, 11): sc.beam((x, 3.6, 6.2), (x, 9.6, 6.2), .1, c('303338'))
     transformer(sc, 3.2, 5.2); transformer(sc, 9.2, 5.2)
-    sc.box(2, 11.8, 0, 7.5, 14.4, 3, windows('c9c2ae', 1.8, 1.1, 2.5, 1, wide=.5), c('6c6f70'))
-    for x in (10, 12.6): sc.box(x, 12, 0, x + 1.6, 13.6, 2.1, c('b9c0c4'), c('d5dadd'))
+    sc.box(2, 11.8, 0, 7.5, 14.4, 3, windows('c9c2ae', 1.8, 1.1, 2.5, 1, wide=.5, lit=lit), c('6c6f70'))
+    if battery:
+        # A container with the cells: doors along the long side, a stripe of light.
+        def cells(l, ax):
+            cc = np.tile(c('dfe3e4'), (len(l), 1))
+            if ax == 'z': return cc
+            u = l[:, 1] if ax == 'x' else l[:, 0]
+            cc[(u / 1.35 % 1 < .14) & (l[:, 2] < 2.9)] = c('8d969b'); cc[(l[:, 2] > 3.05) & (l[:, 2] < 3.6)] = c('2f9e6b') if state != 2 else c('5c6660'); return cc
+        sc.box(8.9, 11.3, 0, 15, 14.6, 4, cells, c('c3c9cb'))
+        for x in (10.2, 12.9): sc.box(x, 12.2, 4, x + 1.2, 13.7, 4.7, c('9aa2a6'), c('6f777b'))
+    else:
+        for x in (10, 12.6): sc.box(x, 12, 0, x + 1.6, 13.6, 2.1, c('b9c0c4'), c('d5dadd'))
     fence(sc, 'XY')
+    # A lamp on each front post, the arc between the wires.
+    for x in (3, 13): sc.box(x - .5, 9.2, 8.2, x + .5, 10.2, 9.3, lamp, lamp, light=False)
+    if state == 1:
+        arc = [(4.2, 10.2, 7.2), (5.6, 10.2, 9.8), (6.8, 10.2, 7.6), (8.2, 10.2, 10.6), (9.6, 10.2, 7.8), (11, 10.2, 9.4), (12, 10.2, 7)]
+        for a, b in zip(arc, arc[1:]):
+            sc.poly([(a[0], a[1], a[2] - .3), (b[0], b[1], b[2] - .3), (b[0], b[1], b[2] + .3), (a[0], a[1], a[2] + .3)], c('c8f0ff'), nrm=(0, 1, 0), light=False)
+    ims = sc.images()
+    if state == 2:
+        # Dark, but for the red lamps.
+        for z, (im, m) in ims.items():
+            C = im[..., :3].astype(float); red = (C[..., 0] > 200) & (C[..., 1] < 110)
+            C[~red] = C[~red] * .58 * np.array([.94, .97, 1.1]); im[..., :3] = np.clip(C, 0, 255)
+    return ims
+
+
+def hydro_dam(lower, frame):
+    """A dam on a sloped river tile; the water falls towards the lower side (order of DiagDirection)."""
+    sc = tile_scene(64)
+    P = {0: lambda s, t, z: (16 - s, t, z), 1: lambda s, t, z: (t, s, z), 2: lambda s, t, z: (s, t, z), 3: lambda s, t, z: (t, 16 - s, z)}[lower]
+    H = 8 / ZK; top = H + 1.5                                  # The water behind the dam; its crest.
+    def quad(s0, t0, z0, s1, t1, z1, paint):                    # A strip from (s0, z0) to (s1, z1), t across the river.
+        sc.poly([P(s0, t0, z0), P(s1, t0, z1), P(s1, t1, z1), P(s0, t1, z0)], paint, loc=[(s0, t0, 0), (s1, t0, 0), (s1, t1, 0), (s0, t1, 0)], light=False, two=True)
+    def bx(s0, t0, z0, s1, t1, z1, paint, roof=None):
+        a, b = P(s0, t0, z0), P(s1, t1, z1); sc.box(min(a[0], b[0]), min(a[1], b[1]), z0, max(a[0], b[0]), max(a[1], b[1]), z1, paint, roof)
+    def pool(l):
+        cc = np.tile(c('284c78'), (len(l), 1)); cc *= noise(5, l + [frame * .7, 0, 0], .9, .10)[:, None]
+        cc[(l[:, 1] * 1.3 + l[:, 0] * .3 + frame * 1.1) % 4.1 < .35] = c('486c98'); return cc
+    quad(0, 0, H - .05, 5, 16, H - .05, pool)
+    # The wall: grey concrete, steps of the joints, the spillways in the middle.
+    wall = c('a9a69c')
+    def face(l):
+        cc = np.tile(wall, (len(l), 1)) * noise(9, l, 1.1, .10)[:, None]; cc[l[:, 1] % 4 < .22] *= .78; cc[l[:, 0] > 9.6] *= .78; return cc
+    quad(6.6, 0, top, 10.4, 16, 0, face)
+    bx(4.6, 0, 0, 6.6, 16, top, wall * .9, c('c2beb2'))
+    for t in (0, 7.6, 15.2): bx(4.4, t, top, 6.9, t + .8, top + 1.5, c('8d8b84'), c('b4b0a6'))
+    def fall(l):
+        q = (l[:, 0] * 1.1 - frame * 1.45 + np.sin(l[:, 1] * 2.3) * 1.3) % 4.35
+        cc = np.tile(c('9fbce4'), (len(l), 1)); cc[q < 1.7] = c('f2f7fc'); cc[(l[:, 1] * 2.1) % 1.7 < .3] = c('6f92cc'); return cc
+    for t in (2.2, 9.4):
+        sc.poly([P(6.62, t, top + .02), P(10.5, t, .1), P(10.5, t + 4.4, .1), P(6.62, t + 4.4, top + .02)], fall, loc=[(0, t, 0), (6, t, 0), (6, t + 4.4, 0), (0, t + 4.4, 0)], light=False, two=True, bias=.25)
+        def foam(l, t=t):
+            r = np.hypot((l[:, 0] - 11.4) / 1.9, (l[:, 1] - t - 2.2) / 2.9) + (noise(21 + frame, l, .7, .9) - 1); cc = np.tile(c('eef4fb'), (len(l), 1)); cc[r > .72] = c('a9c3e8'); cc[r > 1] = np.nan; return cc
+        quad(9.6, t - 1, .12, 14, t + 5.4, .12, foam)
+    # The power house at the foot of the wall.
+    bx(8.4, 6.9, 0, 12.2, 9.1, 4.2, windows('c4a27a', 1.3, 1.6, 3.4, 1, wide=.6, lit=c('f2c84e')), c('6c6f70'))
     return sc.images()
+
+
+def power_sign(kind):
+    """The sign over a substation: a crossed bolt on red (no power) or a bolt on amber (not enough)."""
+    im = np.zeros((40, 64, 4), np.uint8); Y, X = np.mgrid[0:40, 0:64]; r = np.hypot(X + .5 - 32, Y + .5 - 10)
+    im[r < 9.6] = (*c('16161a'), 255); im[r < 8.5] = (*c(('c82418', 'd98a10')[kind]), 255)
+    im[(r < 8.5) & (Y < 6)] = (*c(('e4442e', 'f0aa2c')[kind]), 255)
+    bolt = polyshape([(34.2, 3), (27.6, 11), (31.4, 11), (29.4, 17.4), (36.6, 8.6), (32.8, 8.6), (35.8, 3)])(X + .5, Y + .5)
+    p = np.pad(bolt, 1); im[(p[:-2, 1:-1] | p[2:, 1:-1] | p[1:-1, :-2] | p[1:-1, 2:]) & (r < 8.5)] = (*c('3a1408'), 255); im[bolt] = (*c('fff2a8'), 255)
+    if kind == 0:
+        d = np.abs((X + .5 - 32) - (Y + .5 - 10)) / 1.414; im[(d < 2.1) & (r < 8.5)] = (*c('16161a'), 255); im[(d < 1.2) & (r < 8.5)] = (*c('fcfcfc'), 255)
+    return {1: (im, None)}
 
 
 def stack(sc, x, y, r, h, col='c9c5bd', bands=True):
@@ -1749,6 +1821,27 @@ kkkkkkkkkkkkkkkkkkkk""",
 .......kwwllk.......
 ....kkkwwwllgkkk....
 ...kaeaeekkeeaeaak..""",
+    'electricity/icon_hydro_dam': """
+....................
+....................
+kkk..............kkk
+klk..............klk
+klkkkkkkkkkkkkkkkklk
+klwwwwwwwwwwwwwwwwlk
+klllllllllllllllllgk
+kglcwclllllllcwclggk
+kglwcwlllllllwcwlgk.
+kglcwwlllllllcwwlgk.
+.kgwcwlkkkkklwcwgk..
+.kgcwwlkoyokgcwwgk..
+.kgwwclkyoykgwwcgk..
+.kgwcwgkoyokgwcwgk..
+..kcwwgkkkkkgcwwk...
+..wwcwwkkkkkwwcwww..
+.wcwwbwwbbbwwbwwcww.
+bbwbbwbbwbbbwbbwbbbb
+.bbbwbbbbbwbbbbwbbb.
+....................""",
     'transport/icon_elev_ramp': """
 ....................
 ....................
@@ -1896,6 +1989,9 @@ def jobs():
         yield f'electricity/solar_plant_{i}', lambda i=i: solar_plant(i)
         yield f'electricity/wind_turbine_{i}', lambda i=i: wind_turbine(i)
     yield 'electricity/vent_shaft', vent_shaft
+    for i in range(8): yield f'electricity/substation_state_{i}', lambda i=i: substation(i % 4, i >= 4)
+    for i in range(12): yield f'electricity/hydro_dam_{i}', lambda i=i: hydro_dam(i // 3, i % 3)
+    for i in range(2): yield f'electricity/power_sign_{i}', lambda i=i: power_sign(i)
     yield 'city/landmark_park', park
     yield 'city/landmark_museum', museum
     yield 'city/school', school
@@ -1926,7 +2022,7 @@ def jobs():
         if n not in PIXEL_ICONS and not cache: cache.update(icons())
         return {1: (icon_style((pixel_icon(n) if n in PIXEL_ICONS else cache[n])[1][0], not n.startswith(('electricity/icon_grid', 'electricity/icon_line'))), None)}
     for n in ('electricity/icon_grid electricity/icon_line electricity/icon_line_remove electricity/icon_substation electricity/icon_gas_plant electricity/icon_nuclear_plant electricity/icon_solar_plant '
-              'electricity/icon_wind_turbine electricity/icon_vent_shaft transport/icon_elevated metro/icon_metro transport/icon_elev_raise transport/icon_elev_lower transport/icon_elev_span transport/icon_elev_ramp '
+              'electricity/icon_wind_turbine electricity/icon_vent_shaft electricity/icon_hydro_dam transport/icon_elevated metro/icon_metro transport/icon_elev_raise transport/icon_elev_lower transport/icon_elev_span transport/icon_elev_ramp '
               'metro/icon_line metro/icon_incline metro/icon_platform metro/icon_depot metro/icon_transformer metro/icon_entrance metro/icon_sidewalk metro/icon_upgrade metro/icon_mall metro/icon_view metro/icon_blocked metro/icon_track_ns metro/icon_track_x metro/icon_track_ew metro/icon_track_y metro/icon_auto metro/icon_signals').split():
         yield n, lambda n=n: ic(n)
 

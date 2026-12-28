@@ -16,6 +16,7 @@
 #include "economy_type.h"
 #include "industry_type.h"
 #include "object_type.h"
+#include "rail_type.h"
 #include "station_type.h"
 #include "strings_type.h"
 #include "tile_type.h"
@@ -39,6 +40,7 @@ enum class MetroPowerBuilding : uint8_t {
 	SolarPlant,
 	WindPlant,
 	VentShaft,
+	HydroDam,
 	End,
 };
 
@@ -100,10 +102,12 @@ static constexpr uint8_t METRO_POWER_LINE_SPAN_X = 0x10;
 static constexpr uint8_t METRO_POWER_LINE_SPAN_Y = 0x20;
 extern std::vector<MetroPowerPlantState> _metro_power_plants;       ///< Plants with a state.
 extern std::map<uint8_t, MetroPowerCompanyState> _metro_power_companies;
+extern std::map<uint32_t, uint32_t> _metro_power_batteries;         ///< Substations with a battery -> its charge in kW * ticks.
 
 void MetroPowerReset();
 void MetroPowerAfterLoad();
 void MetroPowerThinOutLines();
+void MetroPowerConvertBeforeV4();
 void MetroPowerMarkDirty();
 void MetroPowerChangeOwner(Owner old_owner, Owner new_owner);
 
@@ -116,6 +120,10 @@ bool IsMetroPowerBuildingAvailable(MetroPowerBuilding building);
 int32_t GetMetroPowerBuildingIntroYear(MetroPowerBuilding building);
 uint32_t GetMetroPowerBuildingPowerKw(MetroPowerBuilding building);
 Money GetMetroPowerLineCost();
+Money GetMetroPowerBatteryCost();
+bool CanBuildMetroPowerBattery(TileIndex tile);
+bool IsMetroPowerPlaceDependent(MetroPowerBuilding building);
+std::string MetroPowerGetPlaceText(MetroPowerBuilding building, TileIndex tile);
 bool MetroPowerClickTile(TileIndex tile);
 bool MetroPowerAddAcceptedCargo(TileIndex tile, CargoArray &acceptance, CargoTypes &always_accepted);
 bool HasMetroPowerLine(TileIndex tile);
@@ -129,10 +137,13 @@ std::vector<std::string> MetroPowerGetIndustryLines(const Industry *i);
 
 /* Trains. */
 uint MetroPowerGetTrainPowerPercent(const Train *front);
+uint MetroPowerGetTraction(const Train *front);
+bool MetroPowerRailTypeNeedsGrid(RailType railtype);
 bool MetroPowerHasWorkingVentNear(const TileArea &area, uint radius, Owner owner);
 
 /* Drawing. */
 void MetroPowerDrawTile(const TileInfo *ti);
+uint MetroPowerGetSubstationImage(uint32_t object);
 
 /* Network window. */
 struct MetroPowerNetworkInfo {
@@ -143,6 +154,11 @@ struct MetroPowerNetworkInfo {
 	uint32_t vent_demand_kw = 0;    ///< Demand of the vent shafts.
 	uint32_t track_demand_kw = 0;   ///< Demand of the electric trains.
 	uint32_t supplied_kw = 0;       ///< Demand that is fed.
+	uint32_t peak_kw = 0;           ///< Demand if every train pulls at once.
+	uint track_percent = 100;       ///< Share of their demand that the tracks get.
+	uint batteries = 0;
+	uint battery_percent = 0;       ///< Charge of all batteries together.
+	uint32_t battery_kw = 0;        ///< Power that comes from the batteries now.
 	uint line_tiles = 0;
 	uint substations = 0;
 	uint substations_off = 0;       ///< Substations cut off by the blackout or without any plant.

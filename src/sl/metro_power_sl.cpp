@@ -129,12 +129,46 @@ static void Load_MTPR()
 	MetroPowerSetLoadedRuntime(std::move(records));
 }
 
+/** The battery of a substation within the savegame. */
+struct MetroPowerBatteryRecord {
+	uint32_t object = 0;
+	uint32_t charge = 0;
+};
+
+static const NamedSaveLoad _metro_power_battery_desc[] = {
+	NSL("object", SLE_VAR(MetroPowerBatteryRecord, object, SLE_UINT32)),
+	NSL("charge", SLE_VAR(MetroPowerBatteryRecord, charge, SLE_UINT32)),
+};
+
+static void Save_MTPB()
+{
+	SaveLoadTableData slt = SlTableHeader(_metro_power_battery_desc);
+	int index = 0;
+	for (const auto &[object, charge] : _metro_power_batteries) {
+		MetroPowerBatteryRecord record{object, charge};
+		SlSetArrayIndex(index++);
+		SlObjectSaveFiltered(&record, slt);
+	}
+}
+
+static void Load_MTPB()
+{
+	SaveLoadTableData slt = SlTableHeaderOrRiff(_metro_power_battery_desc);
+	_metro_power_batteries.clear();
+	while (SlIterateArray() != -1) {
+		MetroPowerBatteryRecord record;
+		SlObjectLoadFiltered(&record, slt);
+		_metro_power_batteries[record.object] = record.charge;
+	}
+}
+
 /** Chunk handlers of the metro mod power grid. */
 static const ChunkHandler metro_power_chunk_handlers[] = {
 	{ 'MTPL', Save_MTPL, Load_MTPL, nullptr, nullptr, ChunkType::Table },
 	{ 'MTPP', Save_MTPP, Load_MTPP, nullptr, nullptr, ChunkType::Table },
 	{ 'MTPC', Save_MTPC, Load_MTPC, nullptr, nullptr, ChunkType::Table },
 	{ 'MTPR', Save_MTPR, Load_MTPR, nullptr, nullptr, ChunkType::Table },
+	{ 'MTPB', Save_MTPB, Load_MTPB, nullptr, nullptr, ChunkType::Table },
 };
 
 extern const ChunkHandlerTable _metro_power_chunk_handlers(metro_power_chunk_handlers);
