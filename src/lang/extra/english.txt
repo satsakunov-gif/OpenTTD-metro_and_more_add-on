@@ -2727,6 +2727,8 @@ STR_METRO_POWER_PLANT_FUEL_DAYS_LINE                            :{BLACK}  {STRIN
 STR_METRO_POWER_NEWS_SHORTAGE                                   :{BIG_FONT}{BLACK}Not enough power!{}The trains run on {NUM}% of traction. More plants are needed
 STR_METRO_POWER_NEWS_LOAD                                       :{BIG_FONT}{BLACK}The power grid is near its limit{}If all trains pull at once they need {NUM} kW, the plants give {NUM} kW
 STR_METRO_POWER_NEWS_FUEL                                       :{BIG_FONT}{BLACK}{STRING}: low fuel{}It lasts {NUM} more days
+STR_METRO_POWER_TOWN_LINE                                       :{BLACK}Electricity: {GREEN}yes{BLACK}, the people are glad: the town grows faster and likes you more every month
+STR_METRO_POWER_NEWS_TOWN                                       :{BIG_FONT}{BLACK}Citizens celebrate...{}{TOWN} has electricity!
 STR_METRO_POWER_SIGN_NO_POWER                                   :{TINY_FONT}{RED}No power
 STR_METRO_POWER_STATUS_NONE                                     : (no power)
 STR_METRO_POWER_STATUS_SHORT                                    : (power {NUM}%)

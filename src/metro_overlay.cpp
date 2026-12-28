@@ -245,10 +245,10 @@ StationID MetroOverlayStationIndex(TileIndex tile)
 	return StationID{it->second.m.m2};
 }
 
-/** Whether a vehicle on the tile is under the ground (hidden in the surface view). */
-bool MetroIsUndergroundVehicleTile(TileIndex tile)
+/** Whether the vehicle is under the ground (hidden in the surface view): only trains are, a road vehicle on the same tile drives above. */
+bool MetroIsVehicleUnderground(const Vehicle *v)
 {
-	return IsMetroOverlayTile(tile) && !IsMetroOverlayActive();
+	return MetroIsUndergroundTrain(v) && !IsMetroOverlayActive();
 }
 
 /** Whether the vehicle is a train of the metro: its tile is in the underground. */

@@ -15,7 +15,7 @@
  * When the plants and batteries of a network give less than the demand, the ventilation is fed first (the order can be
  * swapped per company) and all tracks get the same share of the rest: the trains slow down. Below #METRO_POWER_MIN_SHARE
  * whole substations are cut off one by one; an electric engine of a cut-off substation loses its traction.
- * Towns, mayors and the AI rating do not care about electricity at all.
+ * A town with a house in the area of a working substation is glad: it grows faster and likes the owner more.
  */
 
 #include "stdafx.h"
@@ -57,6 +57,8 @@
 #include "metro_overlay.h"
 #include "metro_underground.h"
 #include "tile_cmd.h"
+#include "town.h"
+#include "town_map.h"
 #include "train.h"
 #include "engine_base.h"
 #include "engine_func.h"
@@ -142,6 +144,7 @@ static std::unordered_map<uint32_t, VentState> _vents;
 static std::unordered_map<uint32_t, uint8_t> _train_power_percent; ///< Trains with less than full power.
 static std::unordered_set<uint32_t> _train_stop_news;            ///< Trains already reported as stopped without power.
 static std::map<uint8_t, TileIndex> _company_blackout;          ///< Companies with a blackout going on, and a cut-off substation of it.
+static std::map<uint16_t, CompanyMask> _town_power;              ///< Towns with electricity, and the companies that give it; found once a day.
 static bool _topology_dirty = true;
 
 /** Substations of each company with their tile, for the coverage search. */
@@ -152,6 +155,7 @@ static std::map<uint8_t, SubstationList> _company_substations;
 static std::map<std::pair<uint8_t, uint32_t>, uint32_t> _plant_average_kw; ///< Plant (kind, id) -> average load, for the days its fuel lasts.
 static std::set<std::pair<uint8_t, uint32_t>> _fuel_warned;                ///< Plants reported to run out of fuel.
 static std::set<uint32_t> _load_warned;                                    ///< Networks (by their first substation) reported to be near the limit.
+static std::set<uint16_t> _town_news;                                       ///< Towns that have celebrated their electricity already.
 static uint64_t _shortage_news_tick = 0;                                   ///< When the last shortage was reported, 0 for never.
 struct TrainSign {
 	TextEffectID effect;
@@ -1686,17 +1690,74 @@ static void CheckWarnings()
 	}
 }
 
+/** Find the towns with electricity: a working substation has at least one of their houses in its area. */
+static void UpdateTownPower(bool news)
+{
+	std::map<uint16_t, CompanyMask> old;
+	old.swap(_town_power);
+	std::map<uint16_t, TileIndex> places;
+	for (const auto &[object, state] : _substations) {
+		const Object *o = Object::GetIfValid(object);
+		if (!state.powered || o == nullptr || !IsMetroPowerObject(o->type)) continue;
+		const Owner owner = GetTileOwner(o->location.tile);
+		if (!Company::IsValidID(owner)) continue;
+		for (TileIndex t : GetTilesAround(o->location.tile, METRO_POWER_SUBSTATION_RADIUS)) {
+			if (!IsTileType(t, TileType::House)) continue;
+			const uint16_t town = GetTownIndex(t).base();
+			_town_power[town].Set(owner);
+			auto [it, inserted] = places.try_emplace(town, t);
+			if (!inserted && t < it->second) it->second = t;
+		}
+	}
+	for (const auto &[town, companies] : _town_power) {
+		if (!old.contains(town)) SetWindowDirty(WindowClass::TownView, TownID{town});
+		if (!companies.Test(_local_company) || !_town_news.insert(town).second || !news) continue;
+		AddTileNewsItem(GetEncodedString(STR_METRO_POWER_NEWS_TOWN, TownID{town}), NewsType::ArrivalCompany, places[town]);
+	}
+	for (const auto &[town, companies] : old) {
+		if (!_town_power.contains(town)) SetWindowDirty(WindowClass::TownView, TownID{town});
+	}
+}
+
+/** Every month the towns like the companies that give them electricity more. */
+static void RaiseTownRatings()
+{
+	for (const auto &[town, companies] : _town_power) {
+		Town *t = Town::GetIfValid(TownID{town});
+		if (t == nullptr) continue;
+		for (const Company *c : Company::Iterate()) {
+			if (!companies.Test(c->index)) continue;
+			Backup<CompanyID> cur_company(_current_company, c->index, FILE_LINE);
+			ChangeTownRating(t, METRO_POWER_TOWN_RATING_STEP, METRO_POWER_TOWN_RATING_MAX, DoCommandFlags{DoCommandFlag::Execute});
+			cur_company.Restore();
+		}
+	}
+}
+
+bool MetroPowerTownHasPower(const Town *t)
+{
+	return _town_power.contains(t->index.base());
+}
+
+/** Growth interval of a town: shorter with electricity. */
+uint MetroPowerAdjustGrowthRate(const Town *t, uint rate)
+{
+	return MetroPowerTownHasPower(t) ? std::max(rate * METRO_POWER_TOWN_GROWTH_PERCENT / 100, 1u) : rate;
+}
+
 static const IntervalTimer<TimerGameCalendar> _metro_power_daily({TimerGameCalendar::Trigger::Day, TimerGameCalendar::Priority::MetroPower}, [](auto) {
 	ValidatePowerLines();
 	MetroPowerMarkDirty(); // Industries open and close, objects change owners: cheap enough to rebuild once a day.
 	UpdatePlantsDaily();
 	PayDiesel();
 	CountBlackoutDays();
+	UpdateTownPower(true);
 	CheckWarnings();
 });
 
 static const IntervalTimer<TimerGameCalendar> _metro_power_monthly({TimerGameCalendar::Trigger::Month, TimerGameCalendar::Priority::MetroPower}, [](auto) {
 	PayUpkeep();
+	RaiseTownRatings();
 });
 
 std::vector<MetroPowerRuntimeRecord> MetroPowerGetRuntime()
@@ -1776,6 +1837,8 @@ void MetroPowerReset()
 	_fuel_warned.clear();
 	_load_warned.clear();
 	_shortage_news_tick = 0;
+	_town_power.clear();
+	_town_news.clear();
 	_train_signs.clear(); // The texts go with all others.
 	_topology_dirty = true;
 }
@@ -1802,6 +1865,7 @@ void MetroPowerAfterLoad()
 	_company_blackout.clear();
 	const std::vector<MetroPowerPlantState> plants = _metro_power_plants;
 	UpdatePower();
+	UpdateTownPower(false);
 	if (_loaded_runtime.has_value()) {
 		/* Not the values of this moment but those of the last update before saving: a client that joins a network game
 		 * must not know more than the server, or its trains drive differently until the next update. */
@@ -2173,6 +2237,68 @@ static void RunDamSelfTest()
 	cur_company.Restore();
 	UpdatePower();
 	IConsolePrint(failed == 0 ? CC_INFO : CC_ERROR, "Dam self test: {} places, {} failed.", sites, failed);
+}
+
+/** For tests: a substation with a wind farm beside a house makes the town glad, without power or out of reach it does not. */
+static void RunTownSelfTest()
+{
+	const DoCommandFlags exec{DoCommandFlag::Execute};
+	const CompanyID company = GetConsoleCompany();
+	Backup<CompanyID> cur_company(_current_company, company, FILE_LINE);
+	const Money old_money = Company::Get(company)->money;
+	Company::Get(company)->money = std::max<Money>(old_money, 1000000000);
+	uint failed = 0, tested = 0;
+	auto check = [&](std::string_view name, bool ok) {
+		if (!ok) failed++;
+		IConsolePrint(ok ? CC_INFO : CC_ERROR, "{}: {}", ok ? "ok" : "FAIL", name);
+	};
+	auto build = [&](MetroPowerBuilding type, TileIndex t) { return Command<Commands::MetroBuildPowerObject>::Do(exec, t, to_underlying(type)).Succeeded(); };
+	auto can = [&](MetroPowerBuilding type, TileIndex t) { return Command<Commands::MetroBuildPowerObject>::Do({}, t, to_underlying(type)).Succeeded(); };
+	auto refresh = [&]() { UpdatePower(); UpdateTownPower(false); };
+	const int rad = METRO_POWER_SUBSTATION_RADIUS;
+	refresh();
+	for (Town *t : Town::Iterate()) {
+		if (tested >= 5) break;
+		if (MetroPowerTownHasPower(t)) continue;
+		/* The first two free tiles at the edge of the area of a substation: one house in reach is enough. */
+		TileIndex sub = INVALID_TILE;
+		int fewest = INT_MAX;
+		for (TileIndex tile : GetTilesAround(t->xy, 24)) {
+			if (!IsValidTile(tile) || TileX(tile) + 2 >= Map::MaxX() || HasMetroPowerLine(tile)) continue;
+			int houses = 0;
+			for (TileIndex h : GetTilesAround(tile, rad)) houses += IsTileType(h, TileType::House) && GetTownIndex(h) == t->index ? 1 : 0;
+			if (houses == 0 || houses >= fewest || !can(MetroPowerBuilding::Substation, tile) || !can(MetroPowerBuilding::WindPlant, tile + TileDiffXY(1, 0))) continue;
+			fewest = houses;
+			sub = tile;
+		}
+		if (sub == INVALID_TILE) continue;
+		tested++;
+		const TileIndex wind = sub + TileDiffXY(1, 0);
+		IConsolePrint(CC_DEFAULT, "--- {} at {} x {}, houses in reach: {}", t->GetCachedName(), TileX(sub), TileY(sub), fewest);
+		check("substation built", build(MetroPowerBuilding::Substation, sub));
+		refresh();
+		check("  without a plant the town is not glad", !MetroPowerTownHasPower(t) && MetroPowerAdjustGrowthRate(t, 200) == 200);
+		check("  wind farm built", build(MetroPowerBuilding::WindPlant, wind));
+		refresh();
+		check("  the town is glad and grows faster", MetroPowerTownHasPower(t) && MetroPowerAdjustGrowthRate(t, 200) == 200 * METRO_POWER_TOWN_GROWTH_PERCENT / 100);
+		const int16_t old_rating = t->ratings[company];
+		const bool had_rating = t->have_ratings.Test(company);
+		t->ratings[company] = 0;
+		RaiseTownRatings();
+		check("  the rating rises", t->ratings[company] == METRO_POWER_TOWN_RATING_STEP);
+		for (int i = 0; i < 100; i++) RaiseTownRatings();
+		check("  up to the limit", t->ratings[company] == METRO_POWER_TOWN_RATING_MAX);
+		t->ratings[company] = old_rating;
+		if (!had_rating) t->have_ratings.Reset(company);
+		check("  wind farm removed", Command<Commands::LandscapeClear>::Do(exec, wind).Succeeded());
+		refresh();
+		check("  no power, not glad", !MetroPowerTownHasPower(t));
+		check("  substation removed", Command<Commands::LandscapeClear>::Do(exec, sub).Succeeded());
+	}
+	Company::Get(company)->money = old_money;
+	cur_company.Restore();
+	refresh();
+	IConsolePrint(failed == 0 ? CC_INFO : CC_ERROR, "Town self test: {} towns, {} failed.", tested, failed);
 }
 
 /**
@@ -2568,7 +2694,7 @@ static void RunPowerSelfTest()
 bool ConMetroPower(std::span<std::string_view> argv)
 {
 	if (argv.empty()) {
-		IConsolePrint(CC_HELP, "Metro mod power grid. Usage: metro_power status | networks | build <0-6> <x> <y> | battery <x> <y> [percent] | damsites | place <x> <y> | line <x1> <y1> <x2> <y2> | fuel <x> <y> <amount> | fuel all <amount> | stations | trains | priority vents|tracks | testtrain <x> <y> [maglev] | network <x> <y> | selftest | damtest");
+		IConsolePrint(CC_HELP, "Metro mod power grid. Usage: metro_power status | networks | build <0-6> <x> <y> | battery <x> <y> [percent] | damsites | place <x> <y> | line <x1> <y1> <x2> <y2> | fuel <x> <y> <amount> | fuel all <amount> | stations | trains | priority vents|tracks | testtrain <x> <y> [maglev] | network <x> <y> | selftest | damtest | towntest");
 		IConsolePrint(CC_HELP, "  build: 0 substation, 1 gas, 2 nuclear, 3 solar, 4 wind, 5 vent shaft, 6 dam; fuel: add fuel to the plant or power station at the tile. Console builds are for tests: no money check.");
 		return true;
 	}
@@ -2637,6 +2763,10 @@ bool ConMetroPower(std::span<std::string_view> argv)
 		/* For tests: what loading a savegame from before version 4 does. */
 		MetroPowerConvertBeforeV4();
 		IConsolePrint(CC_INFO, "Maglev needs the grid: {}", _settings_game.vehicle.metro_maglev_needs_grid ? "yes" : "no");
+		return true;
+	}
+	if (cmd == "towntest") {
+		RunTownSelfTest();
 		return true;
 	}
 	if (cmd == "damtest") {

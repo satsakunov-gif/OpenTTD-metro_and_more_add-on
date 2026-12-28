@@ -128,6 +128,8 @@ bool MetroPowerClickTile(TileIndex tile);
 bool MetroPowerAddAcceptedCargo(TileIndex tile, CargoArray &acceptance, CargoTypes &always_accepted);
 bool HasMetroPowerLine(TileIndex tile);
 void MetroPowerOnObjectRemoved(uint32_t object);
+bool MetroPowerTownHasPower(const struct Town *t);
+uint MetroPowerAdjustGrowthRate(const struct Town *t, uint rate);
 
 /* Fuel deliveries. */
 void MetroPowerOnIndustryCargo(Industry *i);

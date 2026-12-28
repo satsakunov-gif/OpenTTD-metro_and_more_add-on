@@ -296,6 +296,7 @@ static void AppendTownLife(format_buffer &buf, const Town *t)
 		buf.format("attractiveness of the town: {} of 100; moved in this year: {}, moved out: {}\n", life.attractiveness, life.moved_in_year, life.moved_out_year);
 		buf.format("commuters carried last month: {}, of them to neighbour towns: {}; workers {}, jobs {}\n", life.commuters_last_month, life.commuters_out_last_month, life.workers, life.jobs);
 	}
+	if (MetroPowerTownHasPower(t)) buf.append("the houses of the town have electricity from the player's grid, the people are glad about it\n");
 	AppendPower(buf, CalTime::CurYear().base());
 	format_buffer contracts;
 	const int32_t today = CalTime::CurDate().base();

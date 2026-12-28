@@ -2408,6 +2408,8 @@ STR_METRO_POWER_PLANT_FUEL_DAYS_LINE                            :{BLACK}  {STRIN
 STR_METRO_POWER_NEWS_SHORTAGE                                   :{BIG_FONT}{BLACK}Тока не хватает!{}Поезда едут на {NUM} % тяги. Нужны ещё станции
 STR_METRO_POWER_NEWS_LOAD                                       :{BIG_FONT}{BLACK}Электросеть почти на пределе{}Если все поезда поедут сразу, нужно {NUM} кВт, а станции дают {NUM} кВт
 STR_METRO_POWER_NEWS_FUEL                                       :{BIG_FONT}{BLACK}{STRING}: мало топлива{}Осталось на {NUM} дн.
+STR_METRO_POWER_TOWN_LINE                                       :{BLACK}Электричество: {GREEN}есть{BLACK}, жители рады: город растёт быстрее, рейтинг растёт каждый месяц
+STR_METRO_POWER_NEWS_TOWN                                       :{BIG_FONT}{BLACK}Жители празднуют...{}В городе {TOWN} есть электричество!
 STR_METRO_POWER_SIGN_NO_POWER                                   :{TINY_FONT}{RED}Нет тока
 STR_METRO_POWER_STATUS_NONE                                     : (нет тока)
 STR_METRO_POWER_STATUS_SHORT                                    : (ток {NUM} %)

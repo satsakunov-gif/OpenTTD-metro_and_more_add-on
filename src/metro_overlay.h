@@ -68,7 +68,7 @@ uint8_t MetroOverlayTrackBits(TileIndex tile);
 bool MetroOverlayIsDepot(TileIndex tile);
 bool MetroOverlayHasTrainOn(TileIndex tile);
 bool MetroOverlayHasSignals(TileIndex tile);
-bool MetroIsUndergroundVehicleTile(TileIndex tile);
+bool MetroIsVehicleUnderground(const struct Vehicle *v);
 bool MetroIsUndergroundTrain(const struct Vehicle *v);
 StationID MetroOverlayStationIndex(TileIndex tile);
 void MetroOverlayAfterLoadStationRects();

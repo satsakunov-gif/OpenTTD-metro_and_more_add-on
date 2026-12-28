@@ -142,7 +142,7 @@ static bool PickRandomTarget()
 		if (!IsMoving(v)) continue;
 		any.push_back(v);
 		if (v->type == VehicleType::Train) {
-			if (MetroIsUndergroundVehicleTile(v->tile)) {
+			if (MetroIsVehicleUnderground(v)) {
 				underground.push_back(v);
 			} else {
 				fast.push_back(v);
@@ -259,7 +259,7 @@ static void UpdateUndergroundView()
 	bool want = false;
 	if (_cinema_target == CinemaTarget::Vehicle) {
 		const Vehicle *v = Vehicle::GetIfValid(_cinema_vehicle);
-		want = v != nullptr && MetroIsUndergroundVehicleTile(v->GetMovingFront()->tile);
+		want = v != nullptr && MetroIsVehicleUnderground(v->GetMovingFront());
 	}
 	if (want && !_metro_underground_view) {
 		MetroToggleUndergroundView();

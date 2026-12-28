@@ -74,6 +74,10 @@ static constexpr int METRO_POWER_HYDRO_KW_PER_TILE = 250;         ///< More for 
 static constexpr uint METRO_POWER_HYDRO_MAX_TILES = 120;          ///< Tiles that are counted at most.
 
 /* Shortage: all tracks get the same share of their demand; below the smallest share whole substations are cut off. */
+/* Towns with electricity: a working substation reaches at least one house. */
+static constexpr uint METRO_POWER_TOWN_GROWTH_PERCENT = 75;       ///< Growth interval of such a town.
+static constexpr int METRO_POWER_TOWN_RATING_STEP = 25;           ///< Rating of the owner of the substation, every month,
+static constexpr int METRO_POWER_TOWN_RATING_MAX = 800;           ///< up to this (excellent).
 static constexpr uint METRO_POWER_MIN_SHARE = 40;                 ///< Percent.
 
 /* Battery of a substation. The charge is counted in kW * ticks. */

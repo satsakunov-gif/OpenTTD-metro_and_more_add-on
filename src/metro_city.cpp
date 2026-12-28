@@ -15,6 +15,7 @@
 
 #include "stdafx.h"
 #include "metro_city.h"
+#include "metro_power.h"
 #include "metro_city_cmd.h"
 #include "metro_town.h"
 #include "bridge_map.h"
@@ -350,6 +351,7 @@ static void ProduceServicePassengers()
 
 uint MetroCityAdjustGrowthRate(const Town *t, uint rate)
 {
+	rate = MetroPowerAdjustGrowthRate(t, rate); // Electricity is welcome everywhere, no transport needed.
 	if (!MetroCityIsTownActive(t)) return rate;
 	if (t->cache.population >= GetMetroServiceMinPopulation(MetroServiceType::School) && CountMetroServices(t, MetroServiceType::School) == 0) {
 		rate = rate * METRO_GROWTH_NO_SCHOOL_PERCENT / 100;
@@ -739,6 +741,7 @@ static void TickStadiumAnimation()
 std::vector<std::string> MetroCityGetTownViewLines(const Town *t)
 {
 	std::vector<std::string> lines;
+	if (MetroPowerTownHasPower(t)) lines.push_back(GetString(STR_METRO_POWER_TOWN_LINE));
 	const MetroCityTownState *state = MetroCityGetTownState(t);
 	if (state == nullptr || !state->active) {
 		lines.push_back(GetString(STR_METRO_CITY_TOWN_INACTIVE));

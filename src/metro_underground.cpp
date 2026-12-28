@@ -1060,13 +1060,13 @@ MetroSurfaceSprites MetroSurfaceSpritesOfTile(TileIndex tile)
 bool MetroIsVehicleShown(const Vehicle *v)
 {
 	if (v->type == VehicleType::Effect && v->z_pos < 0) return _metro_underground_view;
-	return MetroIsUndergroundVehicleTile(v->tile) == _metro_underground_view;
+	return MetroIsVehicleUnderground(v) == _metro_underground_view;
 }
 
 /** Whether a vehicle runs on another layer than the one shown. */
 bool MetroIsVehicleFaded(const Vehicle *v)
 {
-	if (!_metro_underground_view || !MetroIsUndergroundVehicleTile(v->tile)) return false;
+	if (!_metro_underground_view || !MetroIsVehicleUnderground(v)) return false;
 	if (GetMetroUndergroundTile(v->tile, _metro_underground_view_layer) != nullptr) return false;
 	if (_metro_underground_view_layer < 2) return true;
 	const MetroUndergroundTile *above = GetMetroUndergroundTile(v->tile, _metro_underground_view_layer - 1);
@@ -1767,6 +1767,22 @@ bool ConMetroUnderground(std::span<std::string_view> argv)
 		for (Station *st : Station::Iterate()) {
 			if (MetroStationIsUnderground(st)) st->RecomputeCatchment();
 		}
+		return true;
+	}
+	if (cmd == "above") {
+		/* For tests: vehicles on tiles with metro under them; all but the trains of the metro must be seen on the surface. */
+		uint count = 0, seen = 0, trains = 0;
+		for (const Vehicle *v : Vehicle::Iterate()) {
+			if (v->type == VehicleType::Effect || !IsMetroOverlayTile(v->tile)) continue;
+			if (v->type == VehicleType::Train) {
+				trains++;
+				continue;
+			}
+			count++;
+			if (MetroIsVehicleShown(v) != _metro_underground_view) seen++;
+			if (count <= 5) IConsolePrint(CC_DEFAULT, "vehicle {} at ({}, {})", v->index, TileX(v->tile), TileY(v->tile));
+		}
+		IConsolePrint(seen == count ? CC_INFO : CC_ERROR, "above the metro: {} vehicles, right: {}; parts of trains under the ground: {}", count, seen, trains);
 		return true;
 	}
 	if (cmd == "trains") {
