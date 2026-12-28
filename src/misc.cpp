@@ -9,6 +9,7 @@
 
 #include "stdafx.h"
 #include "metro_ai.h"
+#include "metro_lines.h"
 #include "metro_city.h"
 #include "metro_power.h"
 #include "metro_town.h"
@@ -240,6 +241,7 @@ void InitializeGame(uint size_x, uint size_y, bool reset_date, bool reset_settin
 	Game::Initialize();
 	InitializeCheats();
 	MetroAiReset();
+	MetroLinesReset();
 	MetroCityReset();
 	MetroPowerReset();
 	MetroTownReset();

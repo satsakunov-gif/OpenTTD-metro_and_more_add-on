@@ -8,6 +8,7 @@
 /** @file order_gui.cpp GUI related to orders. */
 
 #include "stdafx.h"
+#include "metro_lines.h"
 #include "command_func.h"
 #include "viewport_func.h"
 #include "depot_map.h"
@@ -605,6 +606,7 @@ static const StringID _order_manage_list_dropdown[] = {
 	STR_ORDER_IMPORT_ORDER_LIST_APPEND,
 	STR_ORDER_IMPORT_ORDER_LIST_APPEND_REVERSED,
 	STR_METRO_ORDER_SHOW_ROUTE_ON_MAP, // Metro mod: the stations of the orders on the heat map.
+	STR_METRO_ORDER_SHOW_LINE, // Metro mod: the diagram of the line.
 };
 
 /** Variables for conditional orders; this defines the order of appearance in the dropdown box */
@@ -3957,6 +3959,7 @@ public:
 					case 4: ShowSaveLoadDialog(AbstractFileType::Orderlist, SaveLoadOperation::Load, FiosOrderListInfo(this->GetVehicle(), this->GetVehicle()->GetNumOrders())); break;
 					case 5: ShowSaveLoadDialog(AbstractFileType::Orderlist, SaveLoadOperation::Load, FiosOrderListInfo(this->GetVehicle(), this->GetVehicle()->GetNumOrders(), true)); break;
 					case 6: MetroHeatSetRoute(this->vehicle->index); break; // Metro mod.
+					case 7: ShowMetroLinesWindow(this->vehicle->orders != nullptr ? this->vehicle->orders->index : OrderListID::Invalid()); break; // Metro mod.
 					default: NOT_REACHED();
 				}
 				break;

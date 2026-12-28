@@ -48,6 +48,8 @@ struct MetroTownLifeState {
 	uint32_t moved_out_year = 0;
 	uint32_t moved_in_last_year = 0;
 	uint32_t moved_out_last_year = 0;
+	uint32_t workers = 0;                  ///< Workers and jobs on the last commuting day; neighbours look here instead of counting again.
+	uint32_t jobs = 0;
 	int8_t growth_effect = 0;              ///< Effect of the last migration on growth: -1 slower (people leave), 1 faster (people come).
 };
 

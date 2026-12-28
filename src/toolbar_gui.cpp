@@ -8,6 +8,7 @@
 /** @file toolbar_gui.cpp Code related to the (main) toolbar. */
 
 #include "stdafx.h"
+#include "metro_lines.h"
 #include "metro_power.h"
 #include "error.h"
 #include "metro_elevated.h"
@@ -478,6 +479,7 @@ enum class MapMenuEntries : uint8_t {
 	ShowTownDirectory, ///< Open window with list of towns.
 	ShowIndustryDirectory, ///< Open window with list of industries.
 	ShowPlans, ///< Open plan window.
+	ShowMetroLines, ///< Metro mod: open the diagram of the lines.
 };
 
 static CallBackFunction ToolbarMapClick(Window *w)
@@ -488,6 +490,7 @@ static CallBackFunction ToolbarMapClick(Window *w)
 	list.push_back(MakeDropDownListStringItem(STR_MAP_MENU_LINGRAPH_LEGEND,         MapMenuEntries::ShowLinkGraph,         false));
 	list.push_back(MakeDropDownListStringItem(STR_MAP_MENU_SIGN_LIST,               MapMenuEntries::ShowSignList,          false));
 	list.push_back(MakeDropDownListStringItem(STR_MAP_MENU_PLAN_LIST,               MapMenuEntries::ShowPlans,             false));
+	list.push_back(MakeDropDownListStringItem(STR_METRO_LINES_MENU,                 MapMenuEntries::ShowMetroLines,        !Company::IsValidID(_local_company)));
 	PopupMainToolbarMenu(w, WID_TN_SMALL_MAP, std::move(list), 0);
 	return CallBackFunction::None;
 }
@@ -521,6 +524,7 @@ static CallBackFunction MenuClickMap(int index)
 		case MapMenuEntries::ShowTownDirectory:     ShowTownDirectory(); break;
 		case MapMenuEntries::ShowIndustryDirectory: ShowIndustryDirectory(); break;
 		case MapMenuEntries::ShowPlans:             ShowPlansWindow(); break;
+		case MapMenuEntries::ShowMetroLines:        ShowMetroLinesWindow(); break;
 	}
 	return CallBackFunction::None;
 }

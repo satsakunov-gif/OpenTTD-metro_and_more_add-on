@@ -531,8 +531,8 @@ static const RailTypeInfo _original_railtypes[] = {
 		/* rail type label */
 		RAILTYPE_LABEL_METRO_1,
 
-		/* alternate labels */
-		{},
+		/* alternate labels: metro trains of NewGRF sets ask for these, see IsForeignMetroLabel() */
+		METRO_FOREIGN_RAILTYPE_LABELS,
 
 		/* map colour */
 		PC_GREY,

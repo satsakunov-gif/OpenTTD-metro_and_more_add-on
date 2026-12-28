@@ -2880,3 +2880,50 @@ STR_METRO_DISPATCH_EXIT_TOOLTIP                                 :{BLACK}Верн
 STR_METRO_DISPATCH_ERR                                          :{WHITE}Диспетчер не может это сделать...
 STR_METRO_DISPATCH_ERR_NOT_AT_AIRPORT                           :{WHITE}Самолёт не стоит в аэропорту
 STR_METRO_DISPATCH_VEHICLE_TOOLTIP                              :{BLACK}Диспетчер: ручное управление этим транспортом
+
+STR_METRO_DISPATCH_ERR_NETWORK                                  :{WHITE}Недоступно в сетевой игре
+STR_METRO_CITY_TOWN_SCRIPT_GROWTH                               :{BLACK}Ростом управляет игровой скрипт: раз в {ORANGE}{NUM}{BLACK} дн., с учётом школ, вузов и миграции раз в {ORANGE}{NUM}{BLACK} дн.
+STR_METRO_AI_PROGRAM                                            :{BLACK}Программа мэра:
+STR_METRO_REQUEST_HEADER                                        :{BLACK}Просьбы мэра:
+STR_METRO_REQUEST_TEXT_SHARE                                    :Перевозите {NUM}% наших пассажиров
+STR_METRO_REQUEST_TEXT_RATING                                   :Поднимите рейтинг станций до {NUM}%
+STR_METRO_REQUEST_TEXT_STATION                                  :Постройте метро в районе, где его нет
+STR_METRO_REQUEST_TEXT_LINE                                     :Откройте линию в {TOWN}
+STR_METRO_REQUEST_TEXT_JAMS                                     :Снизьте пробки в центре до {NUM}%
+STR_METRO_REQUEST_TEXT_SERVICE                                  :Постройте в городе: {STRING}
+STR_METRO_REQUEST_TEXT_TREES                                    :Посадите в городе деревья: {NUM}
+STR_METRO_REQUEST_PROGRESS_SHARE                                :перевезено {NUM}% из {NUM}%
+STR_METRO_REQUEST_PROGRESS_RATING                               :рейтинг станций {NUM}% из {NUM}%
+STR_METRO_REQUEST_PROGRESS_STATION                              :станция метро у центра района ({NUM}, {NUM})
+STR_METRO_REQUEST_PROGRESS_LINE                                 :транспорт с остановками здесь и в {TOWN}
+STR_METRO_REQUEST_PROGRESS_JAMS                                 :пробки {NUM}%, нужно не больше {NUM}%
+STR_METRO_REQUEST_PROGRESS_SERVICE                              :{STRING}: ещё не построено
+STR_METRO_REQUEST_PROGRESS_TREES                                :посажено деревьев: {NUM} из {NUM}
+STR_METRO_REQUEST_STATUS_OPEN                                   :{BLACK}    {RAW_STRING}, срок до {DATE_SHORT}
+STR_METRO_REQUEST_STATUS_DONE                                   :{GREEN}    выполнено {DATE_SHORT}, рейтинг +{NUM}
+STR_METRO_REQUEST_STATUS_EXPIRED                                :{ORANGE}    не выполнено в срок ({RAW_STRING})
+STR_METRO_REQUEST_NEWS_DONE                                     :{BIG_FONT}{BLACK}Мэр города {TOWN} благодарит вас!{}{}{RAW_STRING}: выполнено. Рейтинг +{NUM}
+STR_METRO_LINES_MENU                                            :Линии и загрузка
+STR_METRO_ORDER_SHOW_LINE                                       :Показать схему линии
+STR_METRO_LINES_CAPTION                                         :{WHITE}Линии и загрузка
+STR_METRO_LINES_LIST_TOOLTIP                                    :{BLACK}Линии вашей компании: транспорт, который ходит по одним и тем же станциям. Число машин, интервал и загрузка самого полного участка
+STR_METRO_LINES_DIAGRAM_TOOLTIP                                 :{BLACK}Станции и участки линии. Цвет - загрузка: зелёный, от 60% жёлтый, от 85% красный. Квадратики - другие линии на станции. Щелчок открывает станцию, Ctrl+щелчок показывает её на карте
+STR_METRO_LINES_NONE                                            :{BLACK}Линий пока нет: дайте транспорту задания хотя бы с двумя станциями
+STR_METRO_LINES_NAME                                            :{STATION} - {STATION}
+STR_METRO_LINES_ROW                                             :{NUM} ед., {RAW_STRING}, {NUM}%
+STR_METRO_LINES_ROW_NO_LOAD                                     :{NUM} ед., {RAW_STRING}
+STR_METRO_LINES_INTERVAL_UNKNOWN                                :интервал пока неизвестен
+STR_METRO_LINES_INTERVAL_MINUTES                                :раз в {NUM} мин.
+STR_METRO_LINES_INTERVAL_DAYS                                   :раз в {DECIMAL} дн.
+STR_METRO_LINES_FLOW_DOWN                                       :{DOWN_ARROW} {NUM}% (в пути {NUM})
+STR_METRO_LINES_FLOW_UP                                         :{UP_ARROW} {NUM}% (в пути {NUM})
+STR_METRO_LINES_FLOW_DOWN_UNKNOWN                               :{DOWN_ARROW} нет данных (в пути {NUM})
+STR_METRO_LINES_FLOW_UP_UNKNOWN                                 :{UP_ARROW} нет данных (в пути {NUM})
+STR_METRO_LINES_WAITING                                         :ждут: {COMMA}
+STR_METRO_LINES_WAITING_STANDING                                :ждут: {COMMA}, на посадке: {NUM}
+STR_METRO_LINES_STATION                                         :{STATION}
+STR_METRO_LINES_STATION_AGAIN                                   :{STATION} (кольцо)
+STR_METRO_LINES_NO_DATA                                         :{BLACK}Загрузка пока неизвестна: дождитесь, пока транспорт отправится со станций
+STR_METRO_LINES_ADVICE_FULL                                     :{RED}Узкое место: {STATION} - {STATION}, полон на {NUM}%. Добавьте поездов или удлините их
+STR_METRO_LINES_ADVICE_BUSY                                     :{BLACK}Самый полный участок: {STATION} - {STATION}, {NUM}%. Запас ещё есть
+STR_METRO_LINES_ADVICE_FREE                                     :{BLACK}Самый полный участок: {STATION} - {STATION}, {NUM}%. Места хватает

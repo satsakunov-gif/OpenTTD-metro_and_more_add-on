@@ -5973,6 +5973,11 @@ void ForAllStationsAroundTilesIntl(const TileArea &ta, ForAllStationsAroundTiles
 		if (IsTileType(tile, TileType::Station)) seen_stations.insert(GetStationIndex(tile));
 	}
 
+	/* Metro mod: platforms under the ground and their entrances are not seen on the map. */
+	for (const Station *st : Station::Iterate()) {
+		if (MetroStationIsUnderground(st)) seen_stations.insert(st->index);
+	}
+
 	for (StationID stationid : seen_stations) {
 		Station *st = Station::GetIfValid(stationid);
 		if (st == nullptr) continue; /* Waypoint */

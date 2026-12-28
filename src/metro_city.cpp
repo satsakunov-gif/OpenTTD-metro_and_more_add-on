@@ -32,6 +32,7 @@
 #include "gfx_func.h"
 #include "window_gui.h"
 #include "landscape_cmd.h"
+#include "network/network.h"
 #include "news_func.h"
 #include "newgrf_house.h"
 #include "object.h"
@@ -66,7 +67,7 @@
 
 std::map<uint16_t, MetroCityTownState> _metro_city_towns;
 bool _metro_show_landmarks = false;
-static std::map<uint16_t, TileIndex> _metro_stadiums; ///< Stadium of each active town, refreshed daily; not saved.
+std::map<uint16_t, TileIndex> _metro_stadiums; ///< Stadium of each active town, refreshed daily.
 
 /* ---------------------------------------------------------------------------------------------- */
 /* Active towns                                                                                   */
@@ -124,6 +125,19 @@ void MetroCityOnCargoMoved(const Station *st)
 	if (t != nullptr && !MetroCityIsTownActive(t)) ActivateTown(t);
 }
 
+/**
+ * The company that the contracts, the elections and the reviews of the mayors are about. In a network game every computer
+ * has to come to the same one, so it is the first company of a human player and not the local one.
+ */
+CompanyID MetroPlayerCompany()
+{
+	if (!_networking) return Company::IsValidID(_local_company) ? _local_company : CompanyID::Invalid();
+	for (const Company *c : Company::Iterate()) {
+		if (!c->is_ai) return c->index;
+	}
+	return CompanyID::Invalid();
+}
+
 void MetroCityReset()
 {
 	_metro_city_towns.clear();
@@ -141,7 +155,7 @@ static void TickStadiumAnimation();
 static void RollTouristMonth();
 static void DrawLandmarkFrame(const TileInfo *ti);
 
-static const IntervalTimer<TimerGameCalendar> _metro_city_daily({TimerGameCalendar::Trigger::Day, TimerGameCalendar::Priority::None}, [](auto) {
+static const IntervalTimer<TimerGameCalendar> _metro_city_daily({TimerGameCalendar::Trigger::Day, TimerGameCalendar::Priority::MetroCity}, [](auto) {
 	UpdateMatches();
 });
 
@@ -344,6 +358,29 @@ uint MetroCityAdjustGrowthRate(const Town *t, uint rate)
 	return MetroTownAdjustGrowthRate(t, std::max(rate, 1u)); // Migration: towns losing people grow slower.
 }
 
+/** A game script has set the growth rate of the town (0: it has given it back to the game). */
+void MetroCitySetScriptGrowthRate(const Town *t, uint16_t rate)
+{
+	if (rate == 0 && !_metro_city_towns.contains(t->index.base())) return;
+	GetTownState(t->index).script_growth_rate = rate;
+}
+
+/** The growth rate as the game script has set it, without the changes of the mod: scripts read it back and go on from it. */
+uint16_t MetroCityGetScriptGrowthRate(const Town *t)
+{
+	const MetroCityTownState *state = MetroCityGetTownState(t);
+	return state == nullptr || state->script_growth_rate == 0 ? t->growth_rate : state->script_growth_rate;
+}
+
+/** The growth rate of a town under the control of a game script with the schools, universities and migration of the mod. */
+uint16_t MetroCityAdjustScriptGrowthRate(const Town *t)
+{
+	const uint16_t rate = MetroCityGetScriptGrowthRate(t);
+	if (rate == TOWN_GROWTH_RATE_NONE || !MetroCityIsTownActive(t)) return rate;
+	GetTownState(t->index).script_growth_rate = rate; // Saves of older versions do not have it yet.
+	return static_cast<uint16_t>(Clamp<uint>(MetroCityAdjustGrowthRate(t, rate), 1, TOWN_GROWTH_RATE_NONE - 1));
+}
+
 /** A hospital without a road next to it lowers the town rating of its owner. */
 static void CheckHospitalAccess()
 {
@@ -392,11 +429,12 @@ static const IntervalTimer<TimerGameTick> _metro_city_ticks({TimerGameTick::Prio
 	TickStadiumAnimation();
 });
 
-static const IntervalTimer<TimerGameTick> _metro_city_service_ticks({TimerGameTick::Priority::None, 256}, [](auto) {
-	ProduceServicePassengers();
+static const IntervalTimer<TimerGameTick> _metro_city_service_ticks({TimerGameTick::Priority::MetroServices, 1}, [](auto) {
+	/* By the saved tick counter: the phase of a longer timer is lost by loading, so the clients of a network game would differ. */
+	if (_tick_counter % 256 == 0) ProduceServicePassengers();
 });
 
-static const IntervalTimer<TimerGameCalendar> _metro_city_monthly({TimerGameCalendar::Trigger::Month, TimerGameCalendar::Priority::None}, [](auto) {
+static const IntervalTimer<TimerGameCalendar> _metro_city_monthly({TimerGameCalendar::Trigger::Month, TimerGameCalendar::Priority::MetroCity}, [](auto) {
 	CheckHospitalAccess();
 	RollTouristMonth();
 });
@@ -539,6 +577,7 @@ static void UpdateMatches()
 
 		TileIndex stadium = FindTownStadium(t);
 		_metro_stadiums[t->index.base()] = stadium;
+		state.stadium = stadium.base();
 		if (stadium == INVALID_TILE) {
 			state.next_match = 0;
 			continue;
@@ -669,22 +708,23 @@ PaletteID MetroCityAdjustHousePalette(TileIndex tile, PaletteID pal)
 /** Vanilla effect over a random corner of the stadium (where the floodlight masts stand), @p z pixels above the ground. */
 static void SpawnStadiumEffect(TileIndex stadium, EffectVehicleType type, int z)
 {
-	/* Cosmetic only, so the interactive random keeps the game random untouched. */
-	int x = TileX(stadium) * TILE_SIZE + 2 + InteractiveRandomRange(2) * (2 * TILE_SIZE - 4);
-	int y = TileY(stadium) * TILE_SIZE + 2 + InteractiveRandomRange(2) * (2 * TILE_SIZE - 4);
+	/* Effects are vehicles, so they are part of the game: the corner comes from the clock and is the same on all computers of a network game. */
+	const uint32_t hash = static_cast<uint32_t>(_tick_counter ^ stadium.base()) * 0x9E3779B1u;
+	int x = TileX(stadium) * TILE_SIZE + 2 + GB(hash, 20, 1) * (2 * TILE_SIZE - 4);
+	int y = TileY(stadium) * TILE_SIZE + 2 + GB(hash, 25, 1) * (2 * TILE_SIZE - 4);
 	CreateEffectVehicleAbove(x, y, z, type);
 }
 
-/** Match day at the stadiums on screen: flickering floodlights, sparks and flashes; runs every tick. */
+/** Match day at the stadiums: flickering floodlights, sparks and flashes (also off screen, see #SpawnStadiumEffect); runs every tick. */
 static void TickStadiumAnimation()
 {
-	if (_metro_stadiums.empty() || IsHeadless()) return;
+	if (_metro_stadiums.empty()) return;
 	for (const auto &[town, stadium] : _metro_stadiums) {
 		uint8_t level;
-		if (stadium == INVALID_TILE || GetMatchDayStadium(TownID{town}, &level) != stadium || !IsTileVisible(stadium, 96)) continue;
+		if (stadium == INVALID_TILE || GetMatchDayStadium(TownID{town}, &level) != stadium) continue;
 		const MetroMatchSpec &spec = _metro_match_specs[level];
 
-		if ((_tick_counter % METRO_STADIUM_LIGHT_FRAME_TICKS) == 0) {
+		if ((_tick_counter % METRO_STADIUM_LIGHT_FRAME_TICKS) == 0 && !IsHeadless() && IsTileVisible(stadium, 96)) {
 			for (TileIndex tile : TileArea(stadium, 2, 2)) MarkTileDirtyByTile(tile);
 		}
 		if (spec.spark_interval != 0 && (_tick_counter % spec.spark_interval) == 0) SpawnStadiumEffect(stadium, EV_ELECTRIC_SPARK, METRO_STADIUM_LIGHT_HEIGHT);
@@ -709,6 +749,9 @@ std::vector<std::string> MetroCityGetTownViewLines(const Town *t)
 			CountMetroServices(t, MetroServiceType::University)));
 	uint museums = CountMetroServices(t, MetroServiceType::Museum), towers = CountMetroServices(t, MetroServiceType::Tower), parks = CountMetroServices(t, MetroServiceType::Park);
 	if (museums + towers + parks > 0) lines.push_back(GetString(STR_METRO_CITY_TOWN_LANDMARKS, museums, towers, parks));
+	if (t->flags.Test(TownFlag::CustomGrowth) && t->growth_rate != TOWN_GROWTH_RATE_NONE) {
+		lines.push_back(GetString(STR_METRO_CITY_TOWN_SCRIPT_GROWTH, RoundDivSU(MetroCityGetScriptGrowthRate(t) + 1, DAY_TICKS), RoundDivSU(t->growth_rate + 1, DAY_TICKS)));
+	}
 	if (t->cache.population >= GetMetroServiceMinPopulation(MetroServiceType::School) && CountMetroServices(t, MetroServiceType::School) == 0) {
 		lines.push_back(GetString(STR_METRO_CITY_TOWN_NO_SCHOOL));
 	}
@@ -775,6 +818,7 @@ bool ConMetroCity(std::span<std::string_view> argv)
 	if (cmd == "towns") {
 		for (const Town *t : Town::Iterate()) {
 			const MetroCityTownState *state = MetroCityGetTownState(t);
+			if (t->flags.Test(TownFlag::CustomGrowth)) IConsolePrint(CC_DEFAULT, "{}: growth rate of the script {}, with the mod {}", t->index, MetroCityGetScriptGrowthRate(t), t->growth_rate);
 			if (state == nullptr || !state->active) {
 				IConsolePrint(CC_DEFAULT, "{}: {} (population {})", t->index, GetString(STR_TOWN_NAME, t->index), t->cache.population);
 				continue;

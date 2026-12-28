@@ -198,9 +198,9 @@ enum SlXvFeatureIndex {
 	                                              ///<     v1: STNN
 	XSLFI_TABLE_LINKGRAPH_SL,                     ///< Use table format for link graph chunks:
 	XSLFI_TABLE_VEHICLE_SL,                       ///< Use table format for vehicle chunks:
-	XSLFI_METRO_AI,                               ///< Metro mod: AI town reviews and yearly reports (MTAI, MTYR chunks)
+	XSLFI_METRO_AI,                               ///< Metro mod: AI town reviews and yearly reports (MTAI, MTYR chunks), v2: requests of the mayors and the lines (MTRQ, MTLS)
 	XSLFI_METRO_CITY,                             ///< Metro mod: active towns, services, matches (MTCT chunk; v2..v3 also had the fire chunks MTFP, MTFR, MTFT)
-	XSLFI_METRO_POWER,                            ///< Metro mod: power grid (MTPL, MTPP, MTPC chunks; object types 9..14)
+	XSLFI_METRO_POWER,                            ///< Metro mod: power grid (MTPL, MTPP, MTPC, v3 MTPR chunks; object types 9..14)
 	XSLFI_METRO_TOWN,                             ///< Metro mod: districts, commuting, migration (MTDS, MTTL chunks)
 	XSLFI_METRO_UNDERGROUND,                      ///< Metro mod: underground layers (MTUG chunk; object type 15)
 	XSLFI_METRO_ELEVATED,                         ///< Metro mod: elevated monorail (map bits of rail, rail station and rail bridge head tiles)

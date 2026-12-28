@@ -25,6 +25,9 @@ public:
 		 * For safety, you can only setup a single timer on a single priority. */
 
 		CompetitorTimeout, ///< Considering starting a new competitor/AI.
+		MetroServices, ///< Metro mod: passengers of the town services.
+		MetroTown, ///< Metro mod: commuting.
+		MetroPower, ///< Metro mod: supply and demand of the grid.
 	};
 
 	struct TPeriod {

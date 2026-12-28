@@ -65,7 +65,30 @@ struct MetroPowerPlantState {
 struct MetroPowerCompanyState {
 	uint8_t company = 0;      ///< Company index.
 	bool tracks_first = false; ///< Blackout priority swapped: tracks are fed before the ventilation.
+	uint16_t blackout_days = 0;           ///< Days with a blackout this year.
+	uint16_t blackout_days_last_year = 0;
 };
+
+/** What the last power update has given a train or a vent shaft; saved, so that all clients of a network game go on with the same (MTPR chunk). */
+struct MetroPowerRuntimeRecord {
+	uint8_t kind = 0;   ///< 0 = train, 1 = vent shaft.
+	uint32_t id = 0;
+	uint8_t value = 0;  ///< Train: power in percent. Vent shaft: 1 = grid, 2 = diesel.
+};
+std::vector<MetroPowerRuntimeRecord> MetroPowerGetRuntime();
+void MetroPowerSetLoadedRuntime(std::vector<MetroPowerRuntimeRecord> &&records);
+
+/** The whole grid of a company in numbers, for the texts of the AI. */
+struct MetroPowerCompanyInfo {
+	uint32_t capacity_kw = 0;
+	uint32_t demand_kw = 0;
+	uint substations = 0;
+	uint substations_off = 0;
+	uint trains_unpowered = 0;
+	uint blackout_days = 0;
+	uint blackout_days_last_year = 0;
+};
+MetroPowerCompanyInfo MetroPowerGetCompanyInfo(CompanyID company);
 
 /**
  * Pylons of the power lines: tile -> owner (bits 0..3) and spans. Pylons on neighbour tiles are always joined; a span

@@ -933,6 +933,12 @@ enum class WindowClass : uint16_t {
 	 */
 	MetroTownDistricts,
 
+	/**
+	 * Metro mod lines of the company; %Window numbers:
+	 *   - 0 = #MetroLinesWidgets
+	 */
+	MetroLines,
+
 	End,              ///< End sentinel.
 	Invalid = 0xFFFF, ///< Invalid window.
 };

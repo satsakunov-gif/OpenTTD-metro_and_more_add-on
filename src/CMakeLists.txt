@@ -333,6 +333,11 @@ add_files(
     metro_sprites.h
     metro_walkers.cpp
     metro_walkers.h
+    metro_lines.cpp
+    metro_lines.h
+    metro_requests.cpp
+    metro_requests.h
+    metro_ai_cmd.h
     metro_malls.cpp
     metro_malls.h
     metro_malls_cmd.h

@@ -9,6 +9,7 @@
 
 #include "../../stdafx.h"
 #include "script_town.hpp"
+#include "../../metro_city.h"
 #include "script_map.hpp"
 #include "script_error.hpp"
 #include "script_controller.hpp"
@@ -195,7 +196,8 @@
 
 	if (t->growth_rate == TOWN_GROWTH_RATE_NONE) return TOWN_GROWTH_NONE;
 
-	return RoundDivSU(t->growth_rate + 1, DAY_TICKS);
+	/* Metro mod: a script gets back the rate it has set, or it would count the changes of the mod again and again. */
+	return RoundDivSU((t->flags.Test(TownFlag::CustomGrowth) ? MetroCityGetScriptGrowthRate(t) : t->growth_rate) + 1, DAY_TICKS);
 }
 
 /* static */ SQInteger ScriptTown::GetDistanceManhattanToTile(TownID town_id, TileIndex tile)

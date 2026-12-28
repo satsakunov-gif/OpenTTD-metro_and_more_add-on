@@ -56,6 +56,7 @@
 #include "table/metro_traffic_tables.h"
 
 #include <chrono>
+#include <map>
 #include <unordered_map>
 
 #include "metro_sprites.h"
@@ -89,6 +90,7 @@ struct MetroCar {
 	Point pos{};                    ///< World pixel.
 	int z = 0;
 	Direction image = Direction::N;
+	uint8_t aside = 0;              ///< Pixels it has pulled over to the kerb for a road vehicle of a player.
 };
 
 static std::vector<MetroCar> _cars;             ///< Slots; an index stays valid while the car lives.
@@ -96,7 +98,7 @@ static std::vector<uint32_t> _free_car_slots;
 static uint _car_count = 0;
 static robin_hood::unordered_flat_map<uint32_t, uint32_t> _car_cells;    ///< Quarter (tile * 4 + part) -> index in #_cars.
 static std::unordered_map<uint16_t, bool> _towns_in_view;                ///< Active towns simulated in detail (value: pedestrians too).
-static std::unordered_map<uint16_t, uint8_t> _town_jam_estimate;         ///< Slowdown in percent at the centre of each active town.
+std::map<uint16_t, uint8_t> _town_jam_estimate;                          ///< Slowdown in percent at the centre of each active town (saved in the MTCT chunk).
 static uint32_t _next_actor_id = 0;                                      ///< Numbers of the cars and pedestrians.
 
 static int32_t _car_speed_month = -1;                   ///< Month of #_car_speed.
@@ -244,6 +246,23 @@ static bool IsRoadVehicleOn(TileIndex tile, uint parts)
 		uint part = ((v->x_pos & 0xF) >= 8 ? 1 : 0) | ((v->y_pos & 0xF) >= 8 ? 2 : 0);
 		return HasBit(parts, part) && !v->vehstatus.Test(VehState::Hidden);
 	});
+}
+
+/** Whether a road vehicle of a player comes from behind or is beside the car: the car pulls over, the bus never waits for it. */
+static bool IsRoadVehicleBehind(const MetroCar &car)
+{
+	if (_ignore_road_vehicles || !IsDiagonalDirection(car.image)) return false;
+	const DiagDirection dir = DirToDiagDir(car.image);
+	const TileIndexDiffC d = TileIndexDiffCByDiagDir(dir);
+	auto near = [&](const Vehicle *v) {
+		if (v->direction != car.image || v->vehstatus.Test(VehState::Hidden)) return false;
+		int behind = (car.pos.x - v->x_pos) * d.x + (car.pos.y - v->y_pos) * d.y;
+		int beside = (car.pos.x - v->x_pos) * d.y + (car.pos.y - v->y_pos) * d.x;
+		return behind >= -8 && behind <= METRO_CARS_YIELD_PIXELS && abs(beside) <= 4;
+	};
+	if (HasVehicleOnTile<VehicleType::Road>(car.tile, near)) return true;
+	const TileIndex before = TileAddByDiagDir(car.tile, ReverseDiagDir(dir));
+	return IsValidTile(before) && HasVehicleOnTile<VehicleType::Road>(before, near);
 }
 
 /** Take the next quarter of the way; all of a junction and the first one behind it at once. False if one is not free. */
@@ -399,6 +418,13 @@ static void SpawnCar(const Town *t)
 /** Move a car for one tick; returns false when it has to disappear. */
 static bool MoveCar(MetroCar &car, uint top_speed)
 {
+	if ((_tick_counter + car.id) % 4 == 0) {
+		const uint8_t aside = IsRoadVehicleBehind(car) ? std::min(car.aside + 1, METRO_CARS_ASIDE_PIXELS) : std::max(car.aside - 1, 0);
+		if (aside != car.aside) {
+			car.aside = aside;
+			MarkCarDirty(car);
+		}
+	}
 	car.speed = std::min<uint32_t>(top_speed * 256, car.speed + std::min(METRO_CARS_MAX_ACCELERATION, METRO_CARS_ACCELERATION / (car.speed / 256 + 1)));
 	car.sub_progress += static_cast<uint16_t>(car.speed / 256 * 3 / 4); // As Vehicle::GetAdvanceSpeed.
 	car.waited++;
@@ -539,10 +565,10 @@ static void UpdateJamEstimates(uint slice, uint slices)
 	}
 }
 
-/** Jam on a road tile in percent of speed lost (the estimate of the town and the cars on screen), 0 if none. */
+/** Jam on a road tile in percent of speed lost, 0 if none. Only the estimate of the town: the cars exist only on screen, so the game must not depend on them. */
 uint MetroTrafficGetJamPercent(TileIndex tile)
 {
-	if (_town_jam_estimate.empty() && _car_count == 0) return 0;
+	if (_town_jam_estimate.empty()) return 0;
 	if (MetroPlainRoadBits(tile) == ROAD_NONE) return 0; // Tram-only tiles, stations, depots, bridges: no jams.
 	uint16_t town = GetTownIndex(tile).base();
 	uint slowdown = 0;
@@ -556,8 +582,6 @@ uint MetroTrafficGetJamPercent(TileIndex tile)
 			if (match != nullptr && DistanceMax(stadium, tile) <= METRO_MATCH_AREA_TILES) slowdown += match->jam_percent;
 		}
 	}
-	/* On screen: the cars around the vehicle (not the same on all computers of a network game). */
-	if (!_networking) slowdown = std::max(slowdown, CountCarsOn(tile) * METRO_JAM_SLOWDOWN_PER_CAR);
 	return std::min<uint>(slowdown, METRO_JAM_MAX_SLOWDOWN);
 }
 
@@ -591,35 +615,21 @@ bool MetroTrafficFindActor(uint32_t id, MetroTrafficActor &actor)
 	return MetroPeopleFindActor(id, actor);
 }
 
-/** The speed of the car right in front of a road vehicle, or -1 if the road is free. */
-static int GetSpeedOfCarAhead(const RoadVehicle *v)
+/** Jam in the centre of the town in percent of speed lost, for texts and the requests of the mayor. */
+uint MetroTrafficGetCentreJamPercent(TownID town)
 {
-	if (_car_count == 0 || !IsDiagonalDirection(v->direction)) return -1;
-	const TileIndexDiffC d = TileIndexDiffCByDiagDir(DirToDiagDir(v->direction));
-	for (int ahead : {4, 9}) {
-		int x = v->x_pos + d.x * ahead, y = v->y_pos + d.y * ahead;
-		if (x < 0 || y < 0 || x >= static_cast<int>(Map::SizeX() * TILE_SIZE) || y >= static_cast<int>(Map::SizeY() * TILE_SIZE)) return -1;
-		const TileIndex tile = TileVirtXY(x, y);
-		const uint part = ((x & 0xF) >= 8 ? 1 : 0) | ((y & 0xF) >= 8 ? 2 : 0);
-		const MetroCar *car = CarOnCell(tile, part);
-		/* Only a car that stands there and goes the same way. */
-		if (car != nullptr && car->cells[car->at] == CellOf(tile, part) && car->image == v->direction) return car->speed / 256;
-	}
-	return -1;
+	auto it = _town_jam_estimate.find(town.base());
+	return it == _town_jam_estimate.end() ? 0 : std::min<uint>(it->second * METRO_JAM_CENTRE_PERCENT / 100, METRO_JAM_MAX_SLOWDOWN);
 }
 
 int MetroTrafficAdjustRoadVehicleSpeed(const RoadVehicle *v, int max_speed)
 {
-	if (_town_jam_estimate.empty() && _car_count == 0) return max_speed;
+	if (_town_jam_estimate.empty()) return max_speed;
 	if (!Company::IsValidHumanID(v->owner)) return max_speed;
 	TileIndex tile = v->tile;
 	if (RoadTypeIsTram(v->roadtype) && IsTileType(tile, TileType::Road) && GetRoadTypeTram(tile) == ROADTYPE_METRO_TRAM) return max_speed; // Dedicated tram track.
 	uint slowdown = MetroTrafficGetJamPercent(tile);
 	if (slowdown != 0) max_speed = std::max(1, max_speed * static_cast<int>(100 - slowdown) / 100);
-	/* The cars are not the same on all computers of a network game. */
-	if (!_networking) {
-		if (int ahead = GetSpeedOfCarAhead(v); ahead >= 0) max_speed = std::max(1, std::min(max_speed, ahead));
-	}
 	return max_speed;
 }
 
@@ -650,7 +660,14 @@ void MetroTrafficDrawTile(const TileInfo *ti)
 		/* Own sprites (stage 10.1) where they exist: 8 directions in the same order. */
 		uint dir = to_underlying(car->image);
 		SpriteID sprite = MetroSprite(static_cast<MetroSpriteId>(to_underlying(MetroSpriteId::CarFirst) + car->sprite), _metro_car_sprites[car->sprite].sprite + dir, dir);
-		AddSortableSpriteToDraw(sprite, GetColourPalette(static_cast<Colours>(car->colour)), car->pos.x, car->pos.y, car->z, SpriteBounds({-1, -1, 0}, {3, 3, 6}, {1, 1, 0}));
+		Point pos = car->pos;
+		if (car->aside != 0 && IsDiagonalDirection(car->image)) {
+			/* Towards the kerb: away from the middle of the road. */
+			const bool along_x = DiagDirToAxis(DirToDiagDir(car->image)) == Axis::X;
+			int &across = along_x ? pos.y : pos.x;
+			across += (across & 0xF) >= 8 ? car->aside : -car->aside;
+		}
+		AddSortableSpriteToDraw(sprite, GetColourPalette(static_cast<Colours>(car->colour)), pos.x, pos.y, car->z, SpriteBounds({-1, -1, 0}, {3, 3, 6}, {1, 1, 0}));
 	}
 }
 
@@ -661,7 +678,7 @@ void MetroTrafficDrawTile(const TileInfo *ti)
 bool ConMetroTraffic(std::span<std::string_view> argv)
 {
 	if (argv.empty()) {
-		IConsolePrint(CC_HELP, "Metro mod town traffic. Usage: metro_traffic status | test | people | places");
+		IConsolePrint(CC_HELP, "Metro mod town traffic. Usage: metro_traffic status | test | people | places | buses");
 		return true;
 	}
 	UpdateTownsInView();
@@ -704,6 +721,24 @@ bool ConMetroTraffic(std::span<std::string_view> argv)
 	if (argv.size() > 1 && argv[1] == "people") {
 		MetroPeopleUpdateView();
 		MetroPeopleConsoleTest();
+		return true;
+	}
+	if (argv.size() > 1 && argv[1] == "buses") {
+		/* For tests: a sum over the road vehicles, which must not depend on what is on screen. */
+		uint64_t sum = 0, speed = 0, count = 0, slowed = 0;
+		std::map<uint16_t, uint> near_town;
+		for (const RoadVehicle *v : RoadVehicle::Iterate()) {
+			if (!v->IsFrontEngine()) continue;
+			count++;
+			speed += v->cur_speed;
+			if (Company::IsValidHumanID(v->owner)) near_town[ClosestTownFromTile(v->tile, UINT_MAX)->index.base()]++;
+			if (MetroTrafficGetJamPercent(v->tile) != 0) slowed++;
+			for (uint64_t part : {static_cast<uint64_t>(v->index.base()), static_cast<uint64_t>(v->x_pos), static_cast<uint64_t>(v->y_pos), static_cast<uint64_t>(v->cur_speed)}) sum = sum * 1000003 + part;
+		}
+		IConsolePrint(CC_INFO, "tick {}: road vehicles {}, in a jam {}, speed sum {}, state {:016X}, cars on screen {}, towns on screen {}", _tick_counter, count, slowed, speed, sum, _car_count, _towns_in_view.size());
+		for (const auto &[town, number] : near_town) {
+			if (number >= 4) IConsolePrint(CC_DEFAULT, "  town {} at ({}, {}): {} road vehicles of players", town, TileX(Town::Get(town)->xy), TileY(Town::Get(town)->xy), number);
+		}
 		return true;
 	}
 	if (argv.size() > 1 && argv[1] == "places") {

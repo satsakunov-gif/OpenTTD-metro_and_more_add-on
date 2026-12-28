@@ -188,7 +188,7 @@ EngineID MetroFindTrainEngine(CompanyID company, uint layer, bool car)
 void MetroListTrainEngines(CompanyID company)
 {
 	for (const Engine *e : Engine::IterateType(VehicleType::Train)) {
-		if (!IsMetroTrainEngineScope(_engine_mngr.mappings[e->index].grfid)) continue;
+		if (!e->VehInfo<RailVehicleInfo>().railtypes.Any({RAILTYPE_METRO_1, RAILTYPE_METRO_2, RAILTYPE_METRO_3})) continue;
 		const RailVehicleInfo &rvi = e->VehInfo<RailVehicleInfo>();
 		bool valid = company != CompanyID::Invalid();
 		IConsolePrint(CC_INFO, "engine {} '{}': intro {}, {} km/h, capacity {}, rail types 0x{:X}, available {}, company {}, enabled {}, buildable {}", e->index, GetString(e->info.string_id),

@@ -52,6 +52,14 @@ public:
 		Subsidy, ///< Creating new subsidies.
 		Town, ///< Town growth and rating management.
 		Vehicle, ///< Income and profit warnings.
+
+		MetroCity, ///< Metro mod: matches, hospitals, tourists.
+		MetroTown, ///< Metro mod: districts and migration.
+		MetroPower, ///< Metro mod: plants and upkeep of the grid.
+		MetroMalls, ///< Metro mod: income of the malls.
+		MetroElections, ///< Metro mod: mayor elections.
+		MetroContracts, ///< Metro mod: government contracts.
+		MetroAi, ///< Metro mod: requests and reviews of the mayors.
 	};
 
 	struct TPeriod {

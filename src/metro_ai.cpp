@@ -17,7 +17,17 @@
 
 #include "stdafx.h"
 #include "metro_ai.h"
+#include "metro_ai_cmd.h"
 #include "metro_city.h"
+#include "metro_civic.h"
+#include "metro_malls.h"
+#include "metro_power.h"
+#include "metro_requests.h"
+#include "metro_stations.h"
+#include "metro_town.h"
+#include "metro_traffic.h"
+#include "metro_underground.h"
+#include "command_func.h"
 #include "company_base.h"
 #include "company_func.h"
 #include "console_func.h"
@@ -155,6 +165,8 @@ static const MetroAiConfig &GetMetroAiConfig()
 
 bool MetroAiIsEnabled()
 {
+	/* In a network game only the server asks the AI; the answers go to all computers with a command. */
+	if (_networking && !_network_server) return false;
 	return _network_available && !GetMetroAiConfig().api_key.empty();
 }
 
@@ -174,7 +186,9 @@ static MetroTownAiState &GetTownState(const Town *t)
 	auto [it, inserted] = _metro_town_ai.try_emplace(t->index.base());
 	if (inserted) {
 		it->second.town = t->index.base();
-		it->second.mayor = static_cast<uint8_t>(InteractiveRandomRange(static_cast<uint32_t>(std::size(_metro_mayor_characters))));
+		/* Not a random number: the window can be the first to ask, and all computers of a network game need the same mayor. */
+		uint32_t hash = (_settings_game.game_creation.generation_seed ^ (t->index.base() * 0x9E3779B1u)) * 0x85EBCA6Bu;
+		it->second.mayor = static_cast<uint8_t>((hash >> 16) % std::size(_metro_mayor_characters));
 		it->second.last_population = t->cache.population;
 	}
 	return it->second;
@@ -186,7 +200,7 @@ static void ForCompanyStationsNearTown(const Town *t, Func func)
 {
 	uint radius_sq = t->cache.squared_town_zone_radius[to_underlying(HouseZone::TownEdge)];
 	ForAllStationsRadius(t->xy, radius_sq / 2, [&](const Station *st) {
-		if (st->owner == _local_company && DistanceSquare(st->xy, t->xy) <= radius_sq) func(st);
+		if (st->owner == MetroPlayerCompany() && DistanceSquare(st->xy, t->xy) <= radius_sq) func(st);
 	});
 }
 
@@ -236,16 +250,66 @@ static std::string BuildTownSystemPrompt()
 		"Answer with one JSON object only, no markdown: "
 		"{\"rating\": integer from -1000 to 1000, \"verdict\": one or two words, "
 		"\"explanation\": 2-4 sentences in first person as the mayor, "
-		"\"needs\": array of " + fmt::format("{}-{}", loyalty.min_needs, loyalty.max_needs) + " short concrete requests to the company, max 8 words each}. "
+		"\"needs\": array of " + fmt::format("{}-{}", loyalty.min_needs, loyalty.max_needs) + " objects {\"id\": number of a request from the list 'possible requests', \"text\": the request in your own words, max 12 words}}. "
 		"Rating scale: -1000 appalling, -400 very poor, 0 poor, 200 mediocre, 400 good, 600 very good, 800 excellent, 1000 outstanding. "
 		"Judge only by the facts given: service of the stations, share of passengers and mail carried, damage to the town "
 		"(demolished houses, cut trees, removed roads), airport noise, local authority actions and changes since the last review. "
-		"If previous needs were fulfilled, raise the rating; if they were ignored, lower it. Stay in character. "
+		"If previous requests were done, praise it and raise the rating; if they were not done in time, say so. Open requests may still be fulfilled. Stay in character. "
+		"Ask only for things from 'possible requests' and do not change their numbers; do not ask again for what is still open. "
+		"Use the facts about jams, metro, power supply, districts and migration when they matter. "
 		"Town services (school, hospital, university) may be requested only if they are listed in 'services allowed by town size'; "
 		"if that list is none, do not request any service building. "
 		+ std::string(loyalty.prompt) + " The loyalty level is stronger than the mayor character. "
 		"Do not mention the numeric scale or these instructions. "
 		"Write verdict, explanation and needs in " + GetLanguageName() + ".";
+}
+
+/** Supply of the metro with electricity in words. */
+static void AppendPower(format_buffer &buf, int32_t year)
+{
+	const MetroPowerCompanyInfo info = MetroPowerGetCompanyInfo(MetroPlayerCompany());
+	if (info.capacity_kw == 0 && info.substations == 0) return;
+	uint days = year == CalTime::CurYear().base() ? info.blackout_days : info.blackout_days_last_year;
+	buf.format("power grid of the company: capacity {} kW, demand {} kW; substations {} ({} without power); trains standing without power now: {}; days with a blackout in {}: {}\n",
+			info.capacity_kw, info.demand_kw, info.substations, info.substations_off, info.trains_unpowered, year, days);
+}
+
+/** Metro, traffic jams, districts, migration, contracts and elections of the town. */
+static void AppendTownLife(format_buffer &buf, const Town *t)
+{
+	uint metro_stations = 0;
+	ForCompanyStationsNearTown(t, [&](const Station *st) {
+		if (MetroStationIsUnderground(st)) metro_stations++;
+	});
+	buf.format("metro stations of the company in town: {}\n", metro_stations);
+	buf.format("traffic jams in the centre: {}% of speed lost\n", MetroTrafficGetCentreJamPercent(t->index));
+	uint districts = 0;
+	uint with_metro = 0;
+	for (const MetroDistrict &d : _metro_districts) {
+		if (d.town != t->index.base()) continue;
+		districts++;
+		if (MetroCompanyHasStationNear(TileIndex{d.tile})) with_metro++;
+	}
+	if (districts > 0) buf.format("districts: {}, of them with a metro station: {}\n", districts, with_metro);
+	if (auto it = _metro_town_life.find(t->index.base()); it != _metro_town_life.end()) {
+		const MetroTownLifeState &life = it->second;
+		buf.format("attractiveness of the town: {} of 100; moved in this year: {}, moved out: {}\n", life.attractiveness, life.moved_in_year, life.moved_out_year);
+		buf.format("commuters carried last month: {}, of them to neighbour towns: {}; workers {}, jobs {}\n", life.commuters_last_month, life.commuters_out_last_month, life.workers, life.jobs);
+	}
+	AppendPower(buf, CalTime::CurYear().base());
+	format_buffer contracts;
+	const int32_t today = CalTime::CurDate().base();
+	for (const MetroContract &c : _metro_contracts) {
+		if (c.town != t->index.base()) continue;
+		const MetroContractState cs = static_cast<MetroContractState>(c.state);
+		if (cs == MetroContractState::Active) contracts.format(" [\"{}\": running, {} days left]", c.title, std::max(0, c.deadline - today));
+		if (cs == MetroContractState::Done && today - c.end_date < DAYS_IN_YEAR) contracts.format(" [\"{}\": fulfilled]", c.title);
+		if (cs == MetroContractState::Failed && today - c.end_date < DAYS_IN_YEAR) contracts.format(" [\"{}\": failed]", c.title);
+	}
+	if (contracts.size() != 0) buf.format("contracts of the town with the company:{}\n", std::string_view(contracts));
+	if (auto it = _metro_elections.find(t->index.base()); it != _metro_elections.end() && it->second.next_date > today) {
+		buf.format("next mayor elections in {} days\n", it->second.next_date - today);
+	}
 }
 
 static std::string BuildTownUserPrompt(const Town *t, const MetroTownAiState &state)
@@ -267,17 +331,24 @@ static std::string BuildTownUserPrompt(const Town *t, const MetroTownAiState &st
 	if (!any_service) buf.append(" none");
 	buf.push_back('\n');
 	buf.format("mayor character: {}\n", _metro_mayor_characters[state.mayor].prompt);
-	buf.format("company: {}; current rating: {}\n", GetString(STR_COMPANY_NAME, _local_company), (int)t->ratings[_local_company]);
+	buf.format("company: {}; current rating: {}\n", GetString(STR_COMPANY_NAME, MetroPlayerCompany()), (int)t->ratings[MetroPlayerCompany()]);
 	if (state.has_review) {
 		buf.format("previous review: rating {}, verdict \"{}\"\n", state.ai_rating, state.verdict);
-		if (!state.needs.empty()) {
-			std::string needs = state.needs;
-			std::replace(needs.begin(), needs.end(), '\n', ';');
-			buf.format("previous needs: {}\n", needs);
-		}
 	} else {
 		buf.append("previous review: none\n");
 	}
+	if (!state.mayor_name.empty() && !state.needs.empty()) {
+		std::string needs = state.needs;
+		std::replace(needs.begin(), needs.end(), '\n', ';');
+		buf.format("your election program: {}\n", needs);
+	}
+	std::string history = MetroRequestsHistoryPrompt(t);
+	buf.format("previous requests:{}\n", history.empty() ? " none" : history);
+	buf.append("possible requests:");
+	const std::vector<MetroRequestOption> options = MetroRequestsOptions(t);
+	for (const MetroRequestOption &o : options) buf.format(" [id {}: {}]", to_underlying(o.type), MetroRequestPrompt(o));
+	if (options.empty()) buf.append(" none");
+	buf.push_back('\n');
 
 	buf.append("since last review:");
 	bool any = false;
@@ -310,14 +381,15 @@ static std::string BuildTownUserPrompt(const Town *t, const MetroTownAiState &st
 	auto [mail_tr, mail_prod] = GetTownSupplied(t, TownProductionEffect::Mail);
 	buf.format("last month passengers: {} of {} carried; mail: {} of {} carried (all companies)\n", pax_tr, pax_prod, mail_tr, mail_prod);
 	if (t->noise_reached > 0) buf.format("airport noise: {} of max {}\n", t->noise_reached, t->MaxTownNoise());
-	if (t->exclusivity == _local_company) buf.append("company bought exclusive transport rights\n");
-	if (t->statues.Test(_local_company)) buf.append("company statue stands in the town\n");
+	if (t->exclusivity == MetroPlayerCompany()) buf.append("company bought exclusive transport rights\n");
+	if (t->statues.Test(MetroPlayerCompany())) buf.append("company statue stands in the town\n");
 	if (t->fund_buildings_months > 0) buf.append("company funds new buildings\n");
 	if (const MetroCityTownState *city = MetroCityGetTownState(t); city != nullptr) {
 		buf.format("town services: schools {}, hospitals {}, universities {}\n",
 				CountMetroServices(t, MetroServiceType::School), CountMetroServices(t, MetroServiceType::Hospital), CountMetroServices(t, MetroServiceType::University));
 		buf.format("tourists last month: {}\n", city->tourists_last_month);
 	}
+	AppendTownLife(buf, t);
 	return std::string(std::string_view(buf));
 }
 
@@ -336,7 +408,7 @@ static std::string BuildYearSystemPrompt()
 
 static std::string BuildYearUserPrompt(int32_t year)
 {
-	const Company *c = Company::Get(_local_company);
+	const Company *c = Company::Get(MetroPlayerCompany());
 	format_buffer buf;
 	buf.format("year: {}\ncompany: {} (founded {})\n", year, GetString(STR_COMPANY_NAME, c->index), c->inaugurated_year.base());
 
@@ -355,7 +427,7 @@ static std::string BuildYearUserPrompt(int32_t year)
 	std::array<uint, 4> new_vehicles{};
 	static const char * const vehicle_names[] = {"trains", "road vehicles", "ships", "aircraft"};
 	for (const Vehicle *v : Vehicle::Iterate()) {
-		if (v->owner != _local_company || !v->IsPrimaryVehicle() || to_underlying(v->type) >= vehicles.size()) continue;
+		if (v->owner != MetroPlayerCompany() || !v->IsPrimaryVehicle() || to_underlying(v->type) >= vehicles.size()) continue;
 		vehicles[to_underlying(v->type)]++;
 		if (v->build_year.base() == year) new_vehicles[to_underlying(v->type)]++;
 	}
@@ -366,15 +438,57 @@ static std::string BuildYearUserPrompt(int32_t year)
 	uint stations = 0;
 	uint new_stations = 0;
 	for (const Station *st : Station::Iterate()) {
-		if (st->owner != _local_company) continue;
+		if (st->owner != MetroPlayerCompany()) continue;
 		stations++;
 		if (CalTime::ConvertDateToYMD(st->build_date).year.base() == year) new_stations++;
 	}
 	buf.format("stations: {} (built this year {})\n", stations, new_stations);
 
+	uint metro_stations = 0;
+	uint new_metro_stations = 0;
+	for (const Station *st : Station::Iterate()) {
+		if (st->owner != c->index || !MetroStationIsUnderground(st)) continue;
+		metro_stations++;
+		if (CalTime::ConvertDateToYMD(st->build_date).year.base() == year) new_metro_stations++;
+	}
+	uint metro_tiles = static_cast<uint>(std::ranges::count_if(_metro_underground, [&](const auto &it) { return it.second.owner == c->index.base(); }));
+	uint malls = static_cast<uint>(std::ranges::count_if(_metro_malls, [&](const auto &it) { const Station *st = Station::GetIfValid(it.first); return st != nullptr && st->owner == c->index; }));
+	buf.format("metro: {} stations (built this year {}), {} tiles of underground track, {} underground malls\n", metro_stations, new_metro_stations, metro_tiles, malls);
+	AppendPower(buf, year);
+
+	uint contracts_done = 0;
+	uint contracts_failed = 0;
+	for (const MetroContract &contract : _metro_contracts) {
+		if (contract.end_date == 0 || CalTime::ConvertDateToYMD(CalTime::Date{contract.end_date}).year.base() != year) continue;
+		if (contract.state == to_underlying(MetroContractState::Done)) contracts_done++;
+		if (contract.state == to_underlying(MetroContractState::Failed)) contracts_failed++;
+	}
+	if (contracts_done + contracts_failed > 0) buf.format("government contracts this year: fulfilled {}, failed {}\n", contracts_done, contracts_failed);
+
+	uint32_t moved_in = 0;
+	uint32_t moved_out = 0;
+	uint worst_jam = 0;
+	const Town *worst_town = nullptr;
+	uint64_t population = 0;
+	for (const Town *t : Town::Iterate()) {
+		if (!t->have_ratings.Test(c->index)) continue;
+		population += t->cache.population;
+		if (auto it = _metro_town_life.find(t->index.base()); it != _metro_town_life.end()) {
+			bool current = year == CalTime::CurYear().base();
+			moved_in += current ? it->second.moved_in_year : it->second.moved_in_last_year;
+			moved_out += current ? it->second.moved_out_year : it->second.moved_out_last_year;
+		}
+		if (uint jam = MetroTrafficGetCentreJamPercent(t->index); jam > worst_jam) {
+			worst_jam = jam;
+			worst_town = t;
+		}
+	}
+	buf.format("people living in the towns served: {}; moved in {}, moved out {}\n", population, moved_in, moved_out);
+	if (worst_town != nullptr) buf.format("worst traffic jams: {} ({}% of speed lost in the centre)\n", GetString(STR_TOWN_NAME, worst_town->index), worst_jam);
+
 	std::vector<std::pair<int, const Town *>> towns;
 	for (const Town *t : Town::Iterate()) {
-		if (t->have_ratings.Test(_local_company)) towns.emplace_back(t->ratings[_local_company], t);
+		if (t->have_ratings.Test(MetroPlayerCompany())) towns.emplace_back(t->ratings[MetroPlayerCompany()], t);
 	}
 	std::sort(towns.begin(), towns.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
 	buf.format("towns served: {}\n", towns.size());
@@ -544,15 +658,15 @@ static void SendNextRequest()
 			max_tokens = it->second.max_tokens;
 		} else if (job.kind == MetroAiJob::Kind::TownReview) {
 			const Town *t = Town::GetIfValid(job.town);
-			if (t == nullptr || !Company::IsValidID(_local_company)) {
-				Debug(misc, 1, "[metro_ai] skipping review of town {}: town={} company={}", job.town, t != nullptr, Company::IsValidID(_local_company));
+			if (t == nullptr || !Company::IsValidID(MetroPlayerCompany())) {
+				Debug(misc, 1, "[metro_ai] skipping review of town {}: town={} company={}", job.town, t != nullptr, Company::IsValidID(MetroPlayerCompany()));
 				continue;
 			}
 			system_prompt = BuildTownSystemPrompt();
 			user_prompt = BuildTownUserPrompt(t, GetTownState(t));
 			max_tokens = METRO_AI_TOWN_MAX_TOKENS;
 		} else {
-			if (!Company::IsValidID(_local_company)) {
+			if (!Company::IsValidID(MetroPlayerCompany())) {
 				Debug(misc, 1, "[metro_ai] skipping year report {}: no company", job.year);
 				continue;
 			}
@@ -634,6 +748,32 @@ static bool IsNeedForMissingService(const Town *t, std::string_view need)
 	return false;
 }
 
+/** The requests of the mayor: the AI only chooses among those the game offers; what is wrong or missing is filled up by the game. */
+static void ApplyRequests(const Town *t, const nlohmann::json &j)
+{
+	const MetroMayorLoyaltySpec &loyalty = GetLoyaltySpec();
+	MetroRequestsClearClosed(t);
+	const std::vector<MetroRequestOption> options = MetroRequestsOptions(t);
+	uint added = 0;
+	if (j.contains("needs") && j["needs"].is_array()) {
+		for (const nlohmann::json &need : j["needs"]) {
+			if (MetroRequestsCountOpen(t) >= loyalty.max_needs) break;
+			if (!need.is_object() || !need.contains("id")) continue;
+			std::optional<int> id = GetRatingValue(need["id"]);
+			auto option = std::ranges::find_if(options, [&](const MetroRequestOption &o) { return id.has_value() && to_underlying(o.type) == *id; });
+			if (option == options.end()) continue;
+			std::string text = need.contains("text") ? CleanModelString(need["text"], 160) : std::string{};
+			std::replace(text.begin(), text.end(), '\n', ' ');
+			if (option->type != MetroRequestType::Service && IsNeedForMissingService(t, text)) text.clear();
+			if (MetroRequestsAdd(t, to_underlying(option->type), option->target, std::move(text))) added++;
+		}
+	}
+	for (size_t i = 0; i < options.size() && added < loyalty.min_needs && MetroRequestsCountOpen(t) < loyalty.max_needs; i++) {
+		const MetroRequestOption &o = options[(i + CalTime::CurDate().base() / 90) % options.size()];
+		if (MetroRequestsAdd(t, to_underlying(o.type), o.target, {})) added++;
+	}
+}
+
 static bool ApplyTownReview(Town *t, MetroTownAiState &state, const nlohmann::json &j)
 {
 	if (!j.contains("rating") || !j.contains("verdict") || !j.contains("explanation")) return false;
@@ -643,31 +783,17 @@ static bool ApplyTownReview(Town *t, MetroTownAiState &state, const nlohmann::js
 	if (!ai_rating.has_value() || verdict.empty() || explanation.empty()) return false;
 
 	const MetroMayorLoyaltySpec &loyalty = GetLoyaltySpec();
-	std::string needs;
-	if (j.contains("needs") && j["needs"].is_array()) {
-		uint count = 0;
-		for (const nlohmann::json &need : j["needs"]) {
-			if (count == loyalty.max_needs) break;
-			std::string s = CleanModelString(need, 120);
-			std::replace(s.begin(), s.end(), '\n', ' ');
-			if (s.empty() || IsNeedForMissingService(t, s)) continue;
-			if (!needs.empty()) needs += '\n';
-			needs += s;
-			count++;
-		}
-	}
-
 	int target = Clamp(*ai_rating, RATING_MINIMUM, RATING_MAXIMUM);
-	int old_rating = t->ratings[_local_company];
+	int old_rating = t->ratings[MetroPlayerCompany()];
 	int delta = 0;
 	if (!_cheats.town_rating.value) {
 		bool damage = state.changes[to_underlying(MetroTownChange::HouseDemolished)] > 0 || state.changes[to_underlying(MetroTownChange::TreeRemoved)] > 0;
 		int max_fall = std::min(damage ? loyalty.max_fall_damage : loyalty.max_fall, METRO_AI_MAX_STEP);
 		delta = Clamp(target - old_rating, -max_fall, METRO_AI_MAX_STEP);
 		int new_rating = Clamp(old_rating + delta, RATING_MINIMUM, RATING_MAXIMUM);
-		if (!t->have_ratings.Test(_local_company) || (old_rating > 0) != (new_rating > 0)) ZoningTownAuthorityRatingChange();
-		t->have_ratings.Set(_local_company);
-		t->ratings[_local_company] = new_rating;
+		if (!t->have_ratings.Test(MetroPlayerCompany()) || (old_rating > 0) != (new_rating > 0)) ZoningTownAuthorityRatingChange();
+		t->have_ratings.Set(MetroPlayerCompany());
+		t->ratings[MetroPlayerCompany()] = new_rating;
 		t->UpdateVirtCoord();
 	}
 
@@ -678,12 +804,25 @@ static bool ApplyTownReview(Town *t, MetroTownAiState &state, const nlohmann::js
 	state.review_date = CalTime::CurDate().base();
 	state.verdict = std::move(verdict);
 	state.explanation = std::move(explanation);
-	state.needs = std::move(needs);
+	if (state.mayor_name.empty()) state.needs.clear(); // The needs are the program of an elected mayor.
 	state.changes = {};
 	state.last_population = t->cache.population;
 	state.last_station_count = CountCompanyStationsNearTown(t);
+	ApplyRequests(t, j);
 	Debug(misc, 1, "[metro_ai] {}: AI rating {}, company rating {} -> {}", GetString(STR_TOWN_NAME, t->index), target, old_rating, old_rating + delta);
 	return true;
+}
+
+/** Whether the answer has what a review needs; checked before it is sent to the other computers of a network game. */
+static bool IsTownReviewValid(const nlohmann::json &j)
+{
+	return j.contains("rating") && j.contains("verdict") && j.contains("explanation") && GetRatingValue(j["rating"]).has_value() &&
+			!CleanModelString(j["verdict"], 60).empty() && !CleanModelString(j["explanation"], 1200).empty();
+}
+
+static bool IsYearReportValid(const nlohmann::json &j)
+{
+	return j.contains("article") && !CleanModelString(j["article"], 4000).empty();
 }
 
 static bool ApplyYearReport(int32_t year, const nlohmann::json &j)
@@ -701,7 +840,7 @@ static bool ApplyYearReport(int32_t year, const nlohmann::json &j)
 	Debug(misc, 1, "[metro_ai] year report {} received", year);
 
 	/* The year is already over: show it together with the yearly finances. */
-	if (CalTime::CurYear().base() > year) ShowMetroYearReportWindow(year);
+	if (CalTime::CurYear().base() > year && _local_company == MetroPlayerCompany()) ShowMetroYearReportWindow(year);
 	return true;
 }
 
@@ -711,6 +850,52 @@ static std::string ShortForConsole(const std::string &text, size_t length = 200)
 	std::string s = StrMakeValid(text.substr(0, length), StringValidationSetting::ReplaceTabCrNlWithSpace);
 	if (text.size() > length) s += "...";
 	return s;
+}
+
+static std::string DumpJson(const nlohmann::json &j)
+{
+	return j.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+}
+
+/** Bring an answer of the AI into the game. The same on all computers of a network game. */
+static void ApplyAnswer(MetroAiAnswerKind kind, uint32_t id, const std::string &json)
+{
+	if (kind == MetroAiAnswerKind::ContractText) {
+		MetroContractApplyText(id, json);
+		return;
+	}
+	if (kind == MetroAiAnswerKind::ElectionTexts) {
+		MetroElectionsApplyTexts(static_cast<uint16_t>(id), json);
+		return;
+	}
+	const nlohmann::json j = nlohmann::json::parse(json, nullptr, false);
+	if (!j.is_object()) return;
+	if (kind == MetroAiAnswerKind::TownReview) {
+		Town *t = Town::GetIfValid(id);
+		if (t == nullptr || !Company::IsValidID(MetroPlayerCompany())) return;
+		ApplyTownReview(t, GetTownState(t), j);
+		InvalidateWindowData(WindowClass::TownAuthority, t->index);
+	} else if (kind == MetroAiAnswerKind::YearReport) {
+		ApplyYearReport(static_cast<int32_t>(id), j);
+		InvalidateWindowClassesData(WindowClass::MetroYearReport);
+	}
+}
+
+/** An answer has come: the server of a network game sends it to all computers, a single player game uses it at once. */
+void MetroAiPublish(MetroAiAnswerKind kind, uint32_t id, const std::string &json)
+{
+	if (!_networking) {
+		ApplyAnswer(kind, id, json);
+	} else if (_network_server) {
+		Command<Commands::MetroAiAnswer>::Post(to_underlying(kind), id, json);
+	}
+}
+
+CommandCost CmdMetroAiAnswer(DoCommandFlags flags, uint8_t kind, uint32_t id, const std::string &json)
+{
+	if (kind > to_underlying(MetroAiAnswerKind::ElectionTexts)) return CMD_ERROR;
+	if (flags.Test(DoCommandFlag::Execute)) ApplyAnswer(static_cast<MetroAiAnswerKind>(kind), id, json);
+	return CommandCost();
 }
 
 /** Process a finished request in the game thread. */
@@ -762,7 +947,7 @@ static void FinishRequest(MetroAiCallback &cb)
 		std::function<void(const std::string *)> done = std::move(it->second.done);
 		_metro_ai_custom.erase(it);
 		if (failure == MetroAiFailure::None && j.has_value()) {
-			std::string text = j->dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+			std::string text = DumpJson(*j);
 			done(&text);
 		} else {
 			done(nullptr);
@@ -772,9 +957,13 @@ static void FinishRequest(MetroAiCallback &cb)
 		if (t == nullptr) return;
 		MetroTownAiState &state = GetTownState(t);
 		state.pending = false;
-		if (j.has_value() && Company::IsValidID(_local_company) && !ApplyTownReview(t, state, *j)) {
-			failure = MetroAiFailure::BadAnswer;
-			IConsolePrint(CC_ERROR, "[metro_ai] the answer has wrong fields: {}", ShortForConsole(cb.response));
+		if (j.has_value() && Company::IsValidID(MetroPlayerCompany())) {
+			if (IsTownReviewValid(*j)) {
+				MetroAiPublish(MetroAiAnswerKind::TownReview, t->index.base(), DumpJson(*j));
+			} else {
+				failure = MetroAiFailure::BadAnswer;
+				IConsolePrint(CC_ERROR, "[metro_ai] the answer has wrong fields: {}", ShortForConsole(cb.response));
+			}
 		}
 		if (failure != MetroAiFailure::None) {
 			state.failure = failure;
@@ -784,9 +973,13 @@ static void FinishRequest(MetroAiCallback &cb)
 		InvalidateWindowData(WindowClass::TownAuthority, t->index);
 	} else {
 		if (_metro_year_pending == cb.job.year) _metro_year_pending = -1;
-		if (failure == MetroAiFailure::None && !ApplyYearReport(cb.job.year, *j)) {
-			reason = "the answer has no article";
-			IConsolePrint(CC_ERROR, "[metro_ai] year report: {}: {}", reason, ShortForConsole(cb.response));
+		if (failure == MetroAiFailure::None) {
+			if (IsYearReportValid(*j)) {
+				MetroAiPublish(MetroAiAnswerKind::YearReport, static_cast<uint32_t>(cb.job.year), DumpJson(*j));
+			} else {
+				reason = "the answer has no article";
+				IConsolePrint(CC_ERROR, "[metro_ai] year report: {}: {}", reason, ShortForConsole(cb.response));
+			}
 		}
 		if (reason.empty()) {
 			if (_metro_year_failed == cb.job.year) _metro_year_failed = -1;
@@ -833,6 +1026,7 @@ void MetroAiReset()
 	_metro_ai_custom.clear();
 	_metro_town_ai.clear();
 	_metro_year_reports.clear();
+	MetroRequestsReset();
 	_metro_year_pending = -1;
 	_metro_year_failed = -1;
 	_metro_year_failure.clear();
@@ -840,7 +1034,8 @@ void MetroAiReset()
 
 void MetroAiNoteTownChange(const Town *t, MetroTownChange change, DoCommandFlags flags)
 {
-	if (t == nullptr || !flags.Test(DoCommandFlag::Execute) || _current_company != _local_company || !Company::IsValidID(_local_company)) return;
+	if (t == nullptr || !flags.Test(DoCommandFlag::Execute) || _current_company != MetroPlayerCompany() || !Company::IsValidID(MetroPlayerCompany())) return;
+	if (change == MetroTownChange::TreePlanted) MetroRequestsNoteTreePlanted(t->index);
 	uint16_t &count = GetTownState(t).changes[to_underlying(change)];
 	if (count < UINT16_MAX) count++;
 }
@@ -848,12 +1043,14 @@ void MetroAiNoteTownChange(const Town *t, MetroTownChange change, DoCommandFlags
 void MetroAiOnTownDeleted(TownID town)
 {
 	_metro_town_ai.erase(town.base());
+	MetroRequestsOnTownDeleted(town);
 }
 
 /** Quarterly review of the towns the player changed. */
 static void ReviewChangedTowns()
 {
-	if (!MetroAiIsEnabled() || !Company::IsValidID(_local_company)) return;
+	/* All computers of a network game count the changes, only the server asks. */
+	if ((!MetroAiIsEnabled() && !_networking) || !Company::IsValidID(MetroPlayerCompany())) return;
 
 	std::vector<std::pair<uint, const Town *>> candidates;
 	for (const Town *t : Town::Iterate()) {
@@ -870,31 +1067,34 @@ static void ReviewChangedTowns()
 		if (weight > 0 && !state.pending) candidates.emplace_back(weight, t);
 	}
 
+	if (!MetroAiIsEnabled()) return;
+
 	std::sort(candidates.begin(), candidates.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
 	if (candidates.size() > GetMetroAiConfig().max_requests_per_quarter) candidates.resize(GetMetroAiConfig().max_requests_per_quarter);
 	for (const auto &[weight, t] : candidates) EnqueueTownReview(t);
 	if (!candidates.empty()) Debug(misc, 1, "[metro_ai] quarterly review: {} towns queued", candidates.size());
 }
 
-static const IntervalTimer<TimerGameCalendar> _metro_ai_quarterly({TimerGameCalendar::Trigger::Quarter, TimerGameCalendar::Priority::None}, [](auto) {
+static const IntervalTimer<TimerGameCalendar> _metro_ai_quarterly({TimerGameCalendar::Trigger::Quarter, TimerGameCalendar::Priority::MetroAi}, [](auto) {
 	ReviewChangedTowns();
 });
 
-static const IntervalTimer<TimerGameCalendar> _metro_ai_daily({TimerGameCalendar::Trigger::Day, TimerGameCalendar::Priority::None}, [](auto) {
+static const IntervalTimer<TimerGameCalendar> _metro_ai_daily({TimerGameCalendar::Trigger::Day, TimerGameCalendar::Priority::MetroAi}, [](auto) {
+	MetroRequestsDaily(CalTime::CurDay() == 2); // The figures of the last month are ready then.
 	/* Ask for the yearly report in the last days of December, so it is ready with the yearly finances. */
-	if (CalTime::CurMonth() == 11 && CalTime::CurDay() == 24 && MetroAiIsEnabled() && Company::IsValidID(_local_company)) {
+	if (CalTime::CurMonth() == 11 && CalTime::CurDay() == 24 && MetroAiIsEnabled() && Company::IsValidID(MetroPlayerCompany())) {
 		EnqueueYearReport(CalTime::CurYear().base());
 	}
 });
 
-static const IntervalTimer<TimerGameCalendar> _metro_ai_yearly({TimerGameCalendar::Trigger::Year, TimerGameCalendar::Priority::None}, [](auto) {
+static const IntervalTimer<TimerGameCalendar> _metro_ai_yearly({TimerGameCalendar::Trigger::Year, TimerGameCalendar::Priority::MetroAi}, [](auto) {
 	int32_t year = CalTime::CurYear().base() - 1;
-	if (MetroAiGetYearReport(year) != nullptr) ShowMetroYearReportWindow(year);
+	if (MetroAiGetYearReport(year) != nullptr && _local_company == MetroPlayerCompany()) ShowMetroYearReportWindow(year);
 });
 
 void MetroAiOnAuthorityWindowOpened(const Town *t)
 {
-	if (!MetroAiIsEnabled() || !Company::IsValidID(_local_company) || !MetroCityIsTownActive(t)) return;
+	if (!MetroAiIsEnabled() || !Company::IsValidID(MetroPlayerCompany()) || !MetroCityIsTownActive(t)) return;
 	auto it = _metro_town_ai.find(t->index.base());
 	if (it == _metro_town_ai.end() || it->second.pending) return;
 	if (it->second.ChangeWeight() >= GetMetroAiConfig().window_threshold) EnqueueTownReview(t);
@@ -903,7 +1103,9 @@ void MetroAiOnAuthorityWindowOpened(const Town *t)
 std::vector<std::string> MetroAiGetAuthorityLines(const Town *t)
 {
 	std::vector<std::string> lines;
-	if (!MetroAiIsEnabled()) {
+	const bool client = _networking && !_network_server; // It sees what the server has asked for.
+	if (!MetroAiIsEnabled() && !client) {
+		lines = MetroRequestsGetLines(t);
 		lines.push_back(GetString(STR_METRO_AI_DISABLED));
 		return lines;
 	}
@@ -927,7 +1129,7 @@ std::vector<std::string> MetroAiGetAuthorityLines(const Town *t)
 		lines.push_back(GetString(STR_METRO_AI_VERDICT, state.verdict, state.ai_rating, state.last_delta, CalTime::Date{state.review_date}));
 		lines.push_back(GetString(STR_METRO_AI_EXPLANATION, state.explanation));
 		if (!state.needs.empty()) {
-			lines.push_back(GetString(STR_METRO_AI_NEEDS));
+			lines.push_back(GetString(state.mayor_name.empty() ? STR_METRO_AI_NEEDS : STR_METRO_AI_PROGRAM));
 			std::string_view rest = state.needs;
 			while (!rest.empty()) {
 				size_t end = rest.find('\n');
@@ -938,6 +1140,7 @@ std::vector<std::string> MetroAiGetAuthorityLines(const Town *t)
 	} else {
 		lines.push_back(GetString(STR_METRO_AI_NO_REVIEW));
 	}
+	for (std::string &line : MetroRequestsGetLines(t)) lines.push_back(std::move(line));
 	if (state.pending) {
 		lines.push_back(GetString(STR_METRO_AI_PENDING));
 	} else if (state.failure != MetroAiFailure::None) {
@@ -1022,12 +1225,12 @@ void MetroAiSetMayor(const Town *t, uint8_t character, const std::string &name, 
 /** Change the rating of the local company in the town (as a review does); returns the change applied. */
 int MetroAiChangeCompanyRating(Town *t, int delta)
 {
-	if (!Company::IsValidID(_local_company) || _cheats.town_rating.value || delta == 0) return 0;
-	int old_rating = t->have_ratings.Test(_local_company) ? t->ratings[_local_company] : RATING_INITIAL;
+	if (!Company::IsValidID(MetroPlayerCompany()) || _cheats.town_rating.value || delta == 0) return 0;
+	int old_rating = t->have_ratings.Test(MetroPlayerCompany()) ? t->ratings[MetroPlayerCompany()] : RATING_INITIAL;
 	int new_rating = Clamp(old_rating + delta, RATING_MINIMUM, RATING_MAXIMUM);
-	if (!t->have_ratings.Test(_local_company) || (old_rating > 0) != (new_rating > 0)) ZoningTownAuthorityRatingChange();
-	t->have_ratings.Set(_local_company);
-	t->ratings[_local_company] = new_rating;
+	if (!t->have_ratings.Test(MetroPlayerCompany()) || (old_rating > 0) != (new_rating > 0)) ZoningTownAuthorityRatingChange();
+	t->have_ratings.Set(MetroPlayerCompany());
+	t->ratings[MetroPlayerCompany()] = new_rating;
 	t->UpdateVirtCoord();
 	SetWindowDirty(WindowClass::TownAuthority, t->index);
 	return new_rating - old_rating;
@@ -1061,7 +1264,7 @@ static std::vector<std::string> SplitLines(std::string_view text)
 bool ConMetroAi(std::span<std::string_view> argv)
 {
 	if (argv.empty()) {
-		IConsolePrint(CC_HELP, "Metro mod AI rating. Usage: 'metro_ai status|reload|towns|review <town id>|show <town id>|prompt <town id>|report'.");
+		IConsolePrint(CC_HELP, "Metro mod AI rating. Usage: 'metro_ai status|reload|towns|review <town id>|show <town id>|prompt <town id>|answer <town id> <json>|requests <town id>|report|reportprompt'.");
 		return true;
 	}
 	std::string_view cmd = argv.size() > 1 ? argv[1] : "status";
@@ -1072,7 +1275,7 @@ bool ConMetroAi(std::span<std::string_view> argv)
 	if (cmd == "status") {
 		const MetroAiConfig &config = GetMetroAiConfig();
 		IConsolePrint(CC_INFO, "provider={} model={} key={} enabled={}", config.provider, config.GetModel(), config.api_key.empty() ? "none" : "set", MetroAiIsEnabled() ? "yes" : "no");
-		IConsolePrint(CC_INFO, "queued={} running={} towns tracked={} year reports={} company={}", _metro_ai_queue.size(), _metro_ai_running != nullptr ? "yes" : "no", _metro_town_ai.size(), _metro_year_reports.size(), Company::IsValidID(_local_company) ? "yes" : "none");
+		IConsolePrint(CC_INFO, "queued={} running={} towns tracked={} year reports={} company={}", _metro_ai_queue.size(), _metro_ai_running != nullptr ? "yes" : "no", _metro_town_ai.size(), _metro_year_reports.size(), Company::IsValidID(MetroPlayerCompany()) ? "yes" : "none");
 		static const char * const loyalty_names[] = { "very loyal", "loyal", "normal", "strict" };
 		static_assert(std::size(loyalty_names) == to_underlying(MetroMayorLoyalty::End));
 		IConsolePrint(CC_INFO, "mayor loyalty={} (setting economy.metro_mayor_loyalty)", loyalty_names[std::min<uint>(_settings_game.economy.metro_mayor_loyalty, std::size(loyalty_names) - 1)]);
@@ -1082,7 +1285,7 @@ bool ConMetroAi(std::span<std::string_view> argv)
 		for (const Town *t : Town::Iterate()) {
 			auto it = _metro_town_ai.find(t->index.base());
 			std::string verdict = (it != _metro_town_ai.end() && it->second.has_review) ? it->second.verdict : "-";
-			int rating = Company::IsValidID(_local_company) ? (int)t->ratings[_local_company] : 0;
+			int rating = Company::IsValidID(MetroPlayerCompany()) ? (int)t->ratings[MetroPlayerCompany()] : 0;
 			IConsolePrint(CC_DEFAULT, "{:4} {}: rating {}, verdict {}", t->index.base(), GetString(STR_TOWN_NAME, t->index), rating, verdict);
 		}
 		return true;
@@ -1105,7 +1308,7 @@ bool ConMetroAi(std::span<std::string_view> argv)
 	if ((cmd == "show" || cmd == "prompt") && argv.size() > 2) {
 		auto id = ParseInteger<uint>(argv[2]);
 		const Town *t = id.has_value() ? Town::GetIfValid(*id) : nullptr;
-		if (t == nullptr || !Company::IsValidID(_local_company)) {
+		if (t == nullptr || !Company::IsValidID(MetroPlayerCompany())) {
 			IConsolePrint(CC_ERROR, "Invalid town id or no company.");
 			return true;
 		}
@@ -1118,9 +1321,32 @@ bool ConMetroAi(std::span<std::string_view> argv)
 			IConsolePrint(CC_INFO, "{}: no review yet.", GetString(STR_TOWN_NAME, t->index));
 			return true;
 		}
-		IConsolePrint(CC_INFO, "{}: verdict \"{}\", AI rating {}, change {}, company rating {}", GetString(STR_TOWN_NAME, t->index), state.verdict, state.ai_rating, state.last_delta, (int)t->ratings[_local_company]);
+		IConsolePrint(CC_INFO, "{}: verdict \"{}\", AI rating {}, change {}, company rating {}", GetString(STR_TOWN_NAME, t->index), state.verdict, state.ai_rating, state.last_delta, (int)t->ratings[MetroPlayerCompany()]);
 		IConsolePrint(CC_DEFAULT, "{}", state.explanation);
 		for (const std::string &need : SplitLines(state.needs)) IConsolePrint(CC_DEFAULT, "need: {}", need);
+		return true;
+	}
+	if ((cmd == "answer" || cmd == "requests") && argv.size() > 2) {
+		auto id = ParseInteger<uint>(argv[2]);
+		const Town *t = id.has_value() ? Town::GetIfValid(*id) : nullptr;
+		if (t == nullptr || !Company::IsValidID(MetroPlayerCompany())) {
+			IConsolePrint(CC_ERROR, "Invalid town id or no company.");
+			return true;
+		}
+		if (cmd == "requests") {
+			MetroRequestsConsoleList(t);
+			return true;
+		}
+		std::optional<nlohmann::json> j = argv.size() > 3 ? ParseModelJson(std::string(argv[3])) : std::nullopt;
+		if (!j.has_value() || !IsTownReviewValid(*j)) {
+			IConsolePrint(CC_ERROR, "This is no review.");
+			return true;
+		}
+		MetroAiPublish(MetroAiAnswerKind::TownReview, t->index.base(), DumpJson(*j));
+		return true;
+	}
+	if (cmd == "reportprompt" && Company::IsValidID(MetroPlayerCompany())) {
+		for (const std::string &line : SplitLines(BuildYearUserPrompt(CalTime::CurYear().base()))) IConsolePrint(CC_DEFAULT, "{}", line);
 		return true;
 	}
 	if (cmd == "report") {

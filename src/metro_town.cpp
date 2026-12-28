@@ -57,9 +57,6 @@ static std::unordered_map<uint16_t, std::vector<size_t>> _district_index;
 static const MetroDistrict *_district_index_data = nullptr;
 static size_t _district_index_size = SIZE_MAX;
 
-/** Workers and jobs of the towns at their last commuting day; neighbours look here instead of counting again. */
-static std::unordered_map<uint16_t, std::pair<uint32_t, uint32_t>> _town_work;
-
 static MetroTownLifeState &GetLifeState(TownID town)
 {
 	auto [it, inserted] = _metro_town_life.try_emplace(town.base());
@@ -71,13 +68,11 @@ void MetroTownReset()
 {
 	_metro_districts.clear();
 	_district_index_size = SIZE_MAX;
-	_town_work.clear();
 	_metro_town_life.clear();
 }
 
 void MetroTownOnTownDeleted(TownID town)
 {
-	_town_work.erase(town.base());
 	_district_index_size = SIZE_MAX;
 	std::erase_if(_metro_districts, [town](const MetroDistrict &d) { return d.town == town.base(); });
 	_metro_town_life.erase(town.base());
@@ -272,14 +267,16 @@ static void CommuteTown(const Town *t)
 	});
 	uint32_t workers = population[to_underlying(MetroDistrictType::Residential)] * METRO_COMMUTE_WORKER_PERCENT / 100;
 	uint32_t jobs = population[to_underlying(MetroDistrictType::Business)] * METRO_COMMUTE_JOB_PERCENT / 100;
-	_town_work[t->index.base()] = {workers, jobs};
+	MetroTownLifeState &state = GetLifeState(t->index);
+	state.workers = workers;
+	state.jobs = jobs;
 
 	uint32_t local = std::min(workers, jobs);
 	bool neighbour_jobs = false;
 	if (workers > jobs) {
-		for (const auto &[other, work] : _town_work) {
+		for (const auto &[other, life] : _metro_town_life) {
 			const Town *o = Town::GetIfValid(other);
-			if (o != nullptr && o != t && work.second > work.first && DistanceManhattan(t->xy, o->xy) <= METRO_MIGRATION_REGION_TILES) {
+			if (o != nullptr && o != t && life.jobs > life.workers && DistanceManhattan(t->xy, o->xy) <= METRO_MIGRATION_REGION_TILES) {
 				neighbour_jobs = true;
 				break;
 			}
@@ -291,7 +288,6 @@ static void CommuteTown(const Town *t)
 	uint daily_out = out * METRO_COMMUTE_DAILY_PERMILLE / 1000;
 	const std::vector<TileIndex> &residential = houses[to_underlying(MetroDistrictType::Residential)];
 	const std::vector<TileIndex> &business = houses[to_underlying(MetroDistrictType::Business)];
-	MetroTownLifeState &state = GetLifeState(t->index);
 	/* To work from the residential districts, back home from the business districts. */
 	state.commuters_month += SendFromHouses(t, residential, daily_local);
 	state.commuters_month += SendFromHouses(t, business, daily_local);
@@ -429,11 +425,11 @@ uint MetroTownAdjustGrowthRate(const Town *t, uint rate)
 	return std::max(rate, 1u);
 }
 
-static const IntervalTimer<TimerGameTick> _metro_town_ticks({TimerGameTick::Priority::None, 1}, [](auto) {
+static const IntervalTimer<TimerGameTick> _metro_town_ticks({TimerGameTick::Priority::MetroTown, 1}, [](auto) {
 	UpdateCommutingSlice(_tick_counter % DAY_TICKS, DAY_TICKS);
 });
 
-static const IntervalTimer<TimerGameCalendar> _metro_town_monthly({TimerGameCalendar::Trigger::Month, TimerGameCalendar::Priority::None}, [](auto) {
+static const IntervalTimer<TimerGameCalendar> _metro_town_monthly({TimerGameCalendar::Trigger::Month, TimerGameCalendar::Priority::MetroTown}, [](auto) {
 	for (auto &[town, state] : _metro_town_life) {
 		state.commuters_last_month = state.commuters_month;
 		state.commuters_out_last_month = state.commuters_out_month;
@@ -446,7 +442,7 @@ static const IntervalTimer<TimerGameCalendar> _metro_town_monthly({TimerGameCale
 	SetWindowClassesDirty(WindowClass::TownView);
 });
 
-static const IntervalTimer<TimerGameCalendar> _metro_town_yearly({TimerGameCalendar::Trigger::Year, TimerGameCalendar::Priority::None}, [](auto) {
+static const IntervalTimer<TimerGameCalendar> _metro_town_yearly({TimerGameCalendar::Trigger::Year, TimerGameCalendar::Priority::MetroTown}, [](auto) {
 	for (auto &[town, state] : _metro_town_life) {
 		state.moved_in_last_year = state.moved_in_year;
 		state.moved_out_last_year = state.moved_out_year;

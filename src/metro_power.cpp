@@ -74,6 +74,8 @@
 #include <unordered_map>
 #include <unordered_set>
 
+#include <optional>
+
 #include "safeguards.h"
 
 std::map<uint32_t, uint8_t> _metro_power_lines;
@@ -1278,8 +1280,9 @@ static void PayDiesel()
 	}
 }
 
-static const IntervalTimer<TimerGameTick> _metro_power_ticks({TimerGameTick::Priority::None, METRO_POWER_UPDATE_TICKS}, [](auto) {
-	UpdatePower();
+static const IntervalTimer<TimerGameTick> _metro_power_ticks({TimerGameTick::Priority::MetroPower, 1}, [](auto) {
+	/* By the saved tick counter: the phase of a longer timer is lost by loading, so the clients of a network game would differ. */
+	if (_tick_counter % METRO_POWER_UPDATE_TICKS == 0) UpdatePower();
 });
 
 /** The blades of the wind turbines turn (own sprites only); tiles off the screen cost nothing. */
@@ -1292,19 +1295,79 @@ static const IntervalTimer<TimerGameTick> _metro_wind_ticks({TimerGameTick::Prio
 	}
 });
 
-static const IntervalTimer<TimerGameCalendar> _metro_power_daily({TimerGameCalendar::Trigger::Day, TimerGameCalendar::Priority::None}, [](auto) {
+static void CountBlackoutDays();
+
+static const IntervalTimer<TimerGameCalendar> _metro_power_daily({TimerGameCalendar::Trigger::Day, TimerGameCalendar::Priority::MetroPower}, [](auto) {
 	ValidatePowerLines();
 	MetroPowerMarkDirty(); // Industries open and close, objects change owners: cheap enough to rebuild once a day.
 	UpdatePlantsDaily();
 	PayDiesel();
+	CountBlackoutDays();
 });
 
-static const IntervalTimer<TimerGameCalendar> _metro_power_monthly({TimerGameCalendar::Trigger::Month, TimerGameCalendar::Priority::None}, [](auto) {
+static const IntervalTimer<TimerGameCalendar> _metro_power_monthly({TimerGameCalendar::Trigger::Month, TimerGameCalendar::Priority::MetroPower}, [](auto) {
 	PayUpkeep();
 });
 
+std::vector<MetroPowerRuntimeRecord> MetroPowerGetRuntime()
+{
+	std::vector<MetroPowerRuntimeRecord> records;
+	for (const auto &[train, percent] : _train_power_percent) records.push_back({0, train, percent});
+	for (const auto &[object, vent] : _vents) records.push_back({1, object, static_cast<uint8_t>((vent.grid ? 1 : 0) | (vent.diesel ? 2 : 0))});
+	return records;
+}
+
+static std::optional<std::vector<MetroPowerRuntimeRecord>> _loaded_runtime; ///< From the savegame, for #MetroPowerAfterLoad.
+
+void MetroPowerSetLoadedRuntime(std::vector<MetroPowerRuntimeRecord> &&records)
+{
+	_loaded_runtime = std::move(records);
+}
+
+MetroPowerCompanyInfo MetroPowerGetCompanyInfo(CompanyID company)
+{
+	MetroPowerCompanyInfo info;
+	for (const PowerNetwork &net : _networks) {
+		if (net.owner != company) continue;
+		info.capacity_kw += net.capacity_kw;
+		info.demand_kw += net.vent_demand_kw + net.track_demand_kw;
+	}
+	for (const auto &[object, state] : _substations) {
+		const Object *o = Object::GetIfValid(object);
+		if (o == nullptr || GetTileOwner(o->location.tile) != company) continue;
+		info.substations++;
+		if (!state.powered) info.substations_off++;
+	}
+	for (const auto &[train, percent] : _train_power_percent) {
+		const Train *t = Train::GetIfValid(train);
+		if (percent == 0 && t != nullptr && t->owner == company) info.trains_unpowered++;
+	}
+	if (auto it = _metro_power_companies.find(company.base()); it != _metro_power_companies.end()) {
+		info.blackout_days = it->second.blackout_days;
+		info.blackout_days_last_year = it->second.blackout_days_last_year;
+	}
+	return info;
+}
+
+/** The days with a blackout are counted for the yearly article. */
+static void CountBlackoutDays()
+{
+	if (CalTime::CurMonth() == 0 && CalTime::CurDay() == 1) {
+		for (auto &[company, state] : _metro_power_companies) {
+			state.blackout_days_last_year = state.blackout_days;
+			state.blackout_days = 0;
+		}
+	}
+	for (const auto &[company, tile] : _company_blackout) {
+		MetroPowerCompanyState &state = _metro_power_companies[company];
+		state.company = company;
+		state.blackout_days++;
+	}
+}
+
 void MetroPowerReset()
 {
+	_loaded_runtime.reset();
 	_metro_power_lines.clear();
 	_metro_power_plants.clear();
 	_metro_power_companies.clear();
@@ -1325,7 +1388,24 @@ void MetroPowerAfterLoad()
 	_topology_dirty = true;
 	_train_stop_news.clear();
 	_company_blackout.clear();
+	const std::vector<MetroPowerPlantState> plants = _metro_power_plants;
 	UpdatePower();
+	if (_loaded_runtime.has_value()) {
+		/* Not the values of this moment but those of the last update before saving: a client that joins a network game
+		 * must not know more than the server, or its trains drive differently until the next update. */
+		_metro_power_plants = plants;
+		_train_power_percent.clear();
+		for (auto &[object, vent] : _vents) vent.grid = vent.diesel = false;
+		for (const MetroPowerRuntimeRecord &r : *_loaded_runtime) {
+			if (r.kind == 0) {
+				_train_power_percent[r.id] = r.value;
+			} else if (auto it = _vents.find(r.id); it != _vents.end()) {
+				it->second.grid = HasBit(r.value, 0);
+				it->second.diesel = HasBit(r.value, 1);
+			}
+		}
+		_loaded_runtime.reset();
+	}
 	/* Trains stopped without power before saving are already reported; do not repeat the news. */
 	for (const auto &[train, percent] : _train_power_percent) {
 		if (percent == 0) _train_stop_news.insert(train);

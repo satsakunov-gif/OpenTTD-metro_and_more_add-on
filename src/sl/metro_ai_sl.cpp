@@ -9,6 +9,8 @@
 
 #include "../stdafx.h"
 #include "../metro_ai.h"
+#include "../metro_lines.h"
+#include "../metro_requests.h"
 
 #include "saveload.h"
 
@@ -82,10 +84,82 @@ static void Load_MTYR()
 	}
 }
 
+/** Description of a request of a mayor within the savegame. */
+static const NamedSaveLoad _metro_request_desc[] = {
+	NSL("town",     SLE_VAR(MetroTownRequest, town,     SLE_UINT16)),
+	NSL("type",     SLE_VAR(MetroTownRequest, type,     SLE_UINT8)),
+	NSL("state",    SLE_VAR(MetroTownRequest, state,    SLE_UINT8)),
+	NSL("target",   SLE_VAR(MetroTownRequest, target,   SLE_UINT32)),
+	NSL("value",    SLE_VAR(MetroTownRequest, value,    SLE_UINT32)),
+	NSL("given",    SLE_VAR(MetroTownRequest, given,    SLE_INT32)),
+	NSL("deadline", SLE_VAR(MetroTownRequest, deadline, SLE_INT32)),
+	NSL("end_date", SLE_VAR(MetroTownRequest, end_date, SLE_INT32)),
+	NSL("rating",   SLE_VAR(MetroTownRequest, rating,   SLE_INT16)),
+	NSL("text",     SLE_SSTR(MetroTownRequest, text,    SLE_STR | SLF_ALLOW_CONTROL)),
+};
+
+static void Save_MTRQ()
+{
+	SaveLoadTableData slt = SlTableHeader(_metro_request_desc);
+
+	int index = 0;
+	for (MetroTownRequest &r : _metro_requests) {
+		SlSetArrayIndex(index++);
+		SlObjectSaveFiltered(&r, slt);
+	}
+}
+
+static void Load_MTRQ()
+{
+	SaveLoadTableData slt = SlTableHeaderOrRiff(_metro_request_desc);
+
+	_metro_requests.clear();
+	while (SlIterateArray() != -1) {
+		MetroTownRequest &r = _metro_requests.emplace_back();
+		SlObjectLoadFiltered(&r, slt);
+		if (r.type >= to_underlying(MetroRequestType::End)) _metro_requests.pop_back();
+	}
+}
+
+/** Description of the measured stops of the lines within the savegame. */
+static const NamedSaveLoad _metro_line_stop_desc[] = {
+	NSL("list",      SLE_VAR(MetroLineStop, list,      SLE_UINT16)),
+	NSL("order",     SLE_VAR(MetroLineStop, order,     SLE_UINT16)),
+	NSL("station",   SLE_VAR(MetroLineStop, station,   SLE_UINT16)),
+	NSL("load",      SLE_VAR(MetroLineStop, load,      SLE_UINT8)),
+	NSL("interval",  SLE_VAR(MetroLineStop, interval,  SLE_UINT32)),
+	NSL("last_tick", SLE_VAR(MetroLineStop, last_tick, SLE_INT64)),
+};
+
+static void Save_MTLS()
+{
+	SaveLoadTableData slt = SlTableHeader(_metro_line_stop_desc);
+
+	int index = 0;
+	for (auto &[key, stop] : _metro_line_stops) {
+		SlSetArrayIndex(index++);
+		SlObjectSaveFiltered(&stop, slt);
+	}
+}
+
+static void Load_MTLS()
+{
+	SaveLoadTableData slt = SlTableHeaderOrRiff(_metro_line_stop_desc);
+
+	_metro_line_stops.clear();
+	while (SlIterateArray() != -1) {
+		MetroLineStop stop;
+		SlObjectLoadFiltered(&stop, slt);
+		_metro_line_stops[MetroLineStopKey(stop.list, stop.order)] = stop;
+	}
+}
+
 /** Chunk handlers of the metro mod AI. */
 static const ChunkHandler metro_ai_chunk_handlers[] = {
 	{ 'MTAI', Save_MTAI, Load_MTAI, nullptr, nullptr, ChunkType::Table },
 	{ 'MTYR', Save_MTYR, Load_MTYR, nullptr, nullptr, ChunkType::Table },
+	{ 'MTRQ', Save_MTRQ, Load_MTRQ, nullptr, nullptr, ChunkType::Table },
+	{ 'MTLS', Save_MTLS, Load_MTLS, nullptr, nullptr, ChunkType::Table },
 };
 
 extern const ChunkHandlerTable _metro_ai_chunk_handlers(metro_ai_chunk_handlers);

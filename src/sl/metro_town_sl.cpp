@@ -31,6 +31,8 @@ static const NamedSaveLoad _metro_town_life_desc[] = {
 	NSL("moved_out_year",           SLE_VAR(MetroTownLifeState, moved_out_year,           SLE_UINT32)),
 	NSL("moved_in_last_year",       SLE_VAR(MetroTownLifeState, moved_in_last_year,       SLE_UINT32)),
 	NSL("moved_out_last_year",      SLE_VAR(MetroTownLifeState, moved_out_last_year,      SLE_UINT32)),
+	NSL("workers",                  SLE_VAR(MetroTownLifeState, workers,                  SLE_UINT32)),
+	NSL("jobs",                     SLE_VAR(MetroTownLifeState, jobs,                     SLE_UINT32)),
 	NSL("growth_effect",            SLE_VAR(MetroTownLifeState, growth_effect,            SLE_INT8)),
 };
 

@@ -1919,6 +1919,11 @@ static void AfterLoadGRFs()
 		for (RailTypeLabel label : _gted[e->index].railtypelabels) {
 			auto rt = GetRailTypeByLabel(label);
 			if (rt != INVALID_RAILTYPE) railtypes.Set(rt);
+			/* Metro mod: metro trains of a NewGRF set go into the tunnels too. Without a track set of their own they keep electric rail on the surface. */
+			if (IsForeignMetroLabel(label)) {
+				if (rt == RAILTYPE_METRO_1) railtypes.Set(RAILTYPE_ELECTRIC);
+				railtypes.Set({RAILTYPE_METRO_1, RAILTYPE_METRO_2, RAILTYPE_METRO_3});
+			}
 		}
 
 		if (railtypes.Any()) {

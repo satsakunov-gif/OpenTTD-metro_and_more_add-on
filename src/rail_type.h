@@ -24,6 +24,18 @@ static constexpr RailTypeLabel RAILTYPE_LABEL_METRO_2{"MTR2"}; ///< Metro mod.
 static constexpr RailTypeLabel RAILTYPE_LABEL_METRO_3{"MTR3"}; ///< Metro mod.
 static constexpr RailTypeLabel RAILTYPE_LABEL_METRO_X{"MTRX"}; ///< Metro mod.
 
+/** Metro mod: labels that NewGRF sets use for metro trains and third rail; such trains may enter the tunnels. */
+#define METRO_FOREIGN_RAILTYPE_LABELS {RailTypeLabel{"3RDR"}, RailTypeLabel{"3RDC"}, RailTypeLabel{"MTRO"}, RailTypeLabel{"MTRC"}, \
+		RailTypeLabel{"MTRS"}, RailTypeLabel{"MTRU"}, RailTypeLabel{"MTRT"}, RailTypeLabel{"IHC_"}}
+
+inline bool IsForeignMetroLabel(RailTypeLabel label)
+{
+	for (RailTypeLabel l : METRO_FOREIGN_RAILTYPE_LABELS) {
+		if (l == label) return true;
+	}
+	return false;
+}
+
 /**
  * Enumeration for all possible railtypes.
  */

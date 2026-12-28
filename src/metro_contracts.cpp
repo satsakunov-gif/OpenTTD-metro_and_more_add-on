@@ -93,20 +93,22 @@ static Money MegahubYearUpkeep()
 /* ---------------------------------------------------------------------------------------------- */
 
 /** Whether the company has an underground station near the tile. */
-static bool HasMetroStationNear(TileIndex centre)
+bool MetroCompanyHasStationNear(TileIndex centre)
 {
+	const CompanyID company = MetroPlayerCompany();
 	for (const Station *st : Station::Iterate()) {
-		if (st->owner != _local_company || !MetroStationIsUnderground(st)) continue;
+		if (st->owner != company || !MetroStationIsUnderground(st)) continue;
 		if (DistanceMax(st->xy, centre) <= METRO_CONTRACT_DISTRICT_RADIUS) return true;
 	}
 	return false;
 }
 
 /** Whether a vehicle of the company serves both towns in its orders. */
-static bool HasLineBetween(uint16_t a, uint16_t b)
+bool MetroCompanyHasLineBetween(uint16_t a, uint16_t b)
 {
+	const CompanyID company = MetroPlayerCompany();
 	for (const Vehicle *v : Vehicle::Iterate()) {
-		if (!v->IsPrimaryVehicle() || v->owner != _local_company) continue;
+		if (!v->IsPrimaryVehicle() || v->owner != company) continue;
 		bool seen_a = false, seen_b = false;
 		for (VehicleOrderID i = 0; i < v->GetNumOrders(); i++) {
 			const Order *o = v->GetOrder(i);
@@ -133,7 +135,7 @@ static uint32_t TownPassengersLastMonth(const Town *t)
 }
 
 /** Nearest other town within the distance not yet linked to @p t, or nullptr. */
-static const Town *FindNeighbourWithoutLine(const Town *t)
+const Town *MetroFindNeighbourWithoutLine(const Town *t)
 {
 	const Town *best = nullptr;
 	uint best_dist = UINT_MAX;
@@ -141,7 +143,7 @@ static const Town *FindNeighbourWithoutLine(const Town *t)
 		if (o == t) continue;
 		uint d = DistanceManhattan(o->xy, t->xy);
 		if (d > METRO_CONTRACT_NEIGHBOUR_DISTANCE || d >= best_dist) continue;
-		if (HasLineBetween(t->index.base(), o->index.base())) continue;
+		if (MetroCompanyHasLineBetween(t->index.base(), o->index.base())) continue;
 		best = o;
 		best_dist = d;
 	}
@@ -154,7 +156,7 @@ static TileIndex FindDistrictWithoutMetro(const Town *t)
 	if (!IsMetroLayerAvailable(1)) return INVALID_TILE;
 	std::vector<TileIndex> centres;
 	for (const MetroDistrict &d : _metro_districts) {
-		if (d.town == t->index.base() && !HasMetroStationNear(TileIndex{d.tile})) centres.push_back(TileIndex{d.tile});
+		if (d.town == t->index.base() && !MetroCompanyHasStationNear(TileIndex{d.tile})) centres.push_back(TileIndex{d.tile});
 	}
 	if (centres.empty()) return INVALID_TILE;
 	return centres[RandomRange(static_cast<uint32_t>(centres.size()))];
@@ -225,22 +227,30 @@ static void RequestContractText(MetroContract &c)
 			_metro_contract_specs[c.type].deadline_days / 365, GetString(STR_JUST_CURRENCY_LONG, c.reward), c.rating);
 	uint32_t id = c.id;
 	MetroAiRequestJson(std::move(system), std::move(user), 600, [id](const std::string *json) {
-		MetroContract *c = FindContract(id);
-		if (c == nullptr) return;
-		c->text_pending = false;
-		if (json != nullptr) {
-			nlohmann::json j = nlohmann::json::parse(*json, nullptr, false);
-			if (j.is_object() && j.contains("title") && j.contains("text") && j["title"].is_string() && j["text"].is_string()) {
-				std::string title = j["title"].get<std::string>();
-				std::string text = j["text"].get<std::string>();
-				if (!title.empty() && !text.empty() && title.size() < 200 && text.size() < 1500) {
-					c->title = std::move(title);
-					c->text = std::move(text);
-				}
-			}
-		}
+		if (MetroContract *c = FindContract(id); c != nullptr) c->text_pending = false;
+		if (json != nullptr) MetroAiPublish(MetroAiAnswerKind::ContractText, id, *json);
 		InvalidateWindowClassesData(WindowClass::MetroContracts);
 	});
+}
+
+/** The letter of the AI mayor has come (in a network game at the same time on all computers). */
+void MetroContractApplyText(uint32_t id, const std::string &json)
+{
+	MetroContract *c = FindContract(id);
+	const nlohmann::json j = nlohmann::json::parse(json, nullptr, false);
+	if (c == nullptr || !j.is_object() || !j.contains("title") || !j.contains("text") || !j["title"].is_string() || !j["text"].is_string()) return;
+	std::string title = j["title"].get<std::string>();
+	std::string text = j["text"].get<std::string>();
+	if (title.empty() || text.empty() || title.size() >= 200 || text.size() >= 1500) return;
+	c->title = std::move(title);
+	c->text = std::move(text);
+	InvalidateWindowClassesData(WindowClass::MetroContracts);
+}
+
+/** Whether the player at this computer is the one the contracts are for. */
+static bool IsForLocalPlayer()
+{
+	return Company::IsValidID(_local_company) && _local_company == MetroPlayerCompany();
 }
 
 /* ---------------------------------------------------------------------------------------------- */
@@ -268,7 +278,7 @@ static bool MakeOffer(const Town *t, int forced_type = -1)
 	std::vector<std::pair<MetroContractType, uint32_t>> options;
 	TileIndex district = FindDistrictWithoutMetro(t);
 	if (district != INVALID_TILE) options.emplace_back(MetroContractType::DistrictStation, district.base());
-	const Town *neighbour = FindNeighbourWithoutLine(t);
+	const Town *neighbour = MetroFindNeighbourWithoutLine(t);
 	if (neighbour != nullptr) options.emplace_back(MetroContractType::NeighbourLine, neighbour->index.base());
 	uint32_t x = std::max<uint32_t>(10, t->cache.population * METRO_CONTRACT_PASSENGER_PERCENT / 100 / 10 * 10);
 	options.emplace_back(MetroContractType::Passengers, x);
@@ -289,6 +299,7 @@ static bool MakeOffer(const Town *t, int forced_type = -1)
 	SetTemplateText(c);
 	RequestContractText(c);
 
+	if (!IsForLocalPlayer()) return true;
 	AddTileNewsItem(GetEncodedString(STR_METRO_CONTRACT_NEWS_OFFER, t->index, MetroContractSummary(c), c.reward), NewsType::General, t->xy);
 	InvalidateWindowClassesData(WindowClass::MetroContracts);
 	ShowMetroContractsWindow(t->index);
@@ -308,13 +319,13 @@ static void Finish(MetroContract &c, MetroContractState state)
 	c.end_date = Today();
 	const Town *t = Town::GetIfValid(c.town);
 	if (state == MetroContractState::Done) {
-		if (Company::IsValidID(_local_company)) SubtractMoneyFromCompany(_local_company, CommandCost(ExpensesType::Other, -c.reward));
+		if (Company::IsValidID(MetroPlayerCompany())) SubtractMoneyFromCompany(MetroPlayerCompany(), CommandCost(ExpensesType::Other, -c.reward));
 		ChangeRating(c.town, c.rating);
-		if (t != nullptr) AddTileNewsItem(GetEncodedString(STR_METRO_CONTRACT_NEWS_DONE, t->index, c.reward, c.rating), NewsType::General, t->xy);
+		if (t != nullptr && IsForLocalPlayer()) AddTileNewsItem(GetEncodedString(STR_METRO_CONTRACT_NEWS_DONE, t->index, c.reward, c.rating), NewsType::General, t->xy);
 		_metro_contract_next_offer[c.town] = Today() + METRO_CONTRACT_OFFER_MIN_DAYS + RandomRange(METRO_CONTRACT_OFFER_MAX_DAYS - METRO_CONTRACT_OFFER_MIN_DAYS + 1);
 	} else if (state == MetroContractState::Failed) {
 		ChangeRating(c.town, -c.rating);
-		if (t != nullptr) AddTileNewsItem(GetEncodedString(STR_METRO_CONTRACT_NEWS_FAILED, t->index, c.rating), NewsType::General, t->xy);
+		if (t != nullptr && IsForLocalPlayer()) AddTileNewsItem(GetEncodedString(STR_METRO_CONTRACT_NEWS_FAILED, t->index, c.rating), NewsType::General, t->xy);
 		_metro_contract_next_offer[c.town] = Today() + METRO_CONTRACT_FAIL_MIN_DAYS + RandomRange(METRO_CONTRACT_FAIL_MAX_DAYS - METRO_CONTRACT_FAIL_MIN_DAYS + 1);
 	}
 	InvalidateWindowClassesData(WindowClass::MetroContracts);
@@ -327,8 +338,8 @@ static void CheckContract(MetroContract &c, bool month_start)
 	if (t == nullptr) return;
 	bool done = false;
 	switch (static_cast<MetroContractType>(c.type)) {
-		case MetroContractType::DistrictStation: done = HasMetroStationNear(TileIndex{c.target}); break;
-		case MetroContractType::NeighbourLine: done = Town::IsValidID(c.target) && HasLineBetween(c.town, static_cast<uint16_t>(c.target)); break;
+		case MetroContractType::DistrictStation: done = MetroCompanyHasStationNear(TileIndex{c.target}); break;
+		case MetroContractType::NeighbourLine: done = Town::IsValidID(c.target) && MetroCompanyHasLineBetween(c.town, static_cast<uint16_t>(c.target)); break;
 		case MetroContractType::Passengers:
 			if (!month_start) break;
 			c.last_value = TownPassengersLastMonth(t);
@@ -347,7 +358,7 @@ static void CheckContract(MetroContract &c, bool month_start)
 
 static void DailyLoop()
 {
-	if (!Company::IsValidID(_local_company)) return;
+	if (!Company::IsValidID(MetroPlayerCompany())) return;
 	bool month_start = CalTime::CurDay() == 1;
 	for (MetroContract &c : _metro_contracts) {
 		if (c.state == to_underlying(MetroContractState::Offered) && Today() > c.deadline) {
@@ -368,7 +379,7 @@ static void DailyLoop()
 	}
 }
 
-static const IntervalTimer<TimerGameCalendar> _metro_contracts_daily({TimerGameCalendar::Trigger::Day, TimerGameCalendar::Priority::None}, [](auto) {
+static const IntervalTimer<TimerGameCalendar> _metro_contracts_daily({TimerGameCalendar::Trigger::Day, TimerGameCalendar::Priority::MetroContracts}, [](auto) {
 	DailyLoop();
 });
 
@@ -381,7 +392,7 @@ static const IntervalTimer<TimerGameCalendar> _metro_contracts_daily({TimerGameC
 CommandCost CmdMetroContractAnswer(DoCommandFlags flags, uint32_t contract, bool accept)
 {
 	MetroContract *c = FindContract(contract);
-	if (c == nullptr || c->state != to_underlying(MetroContractState::Offered) || _current_company != _local_company) return CMD_ERROR;
+	if (c == nullptr || c->state != to_underlying(MetroContractState::Offered) || _current_company != MetroPlayerCompany()) return CMD_ERROR;
 	if (flags.Test(DoCommandFlag::Execute)) {
 		if (accept) {
 			c->state = to_underlying(MetroContractState::Active);
@@ -483,7 +494,7 @@ struct MetroContractsWindow : Window {
 	void OnPaint() override
 	{
 		const MetroContract *c = FindContract(this->selected);
-		bool offered = c != nullptr && c->state == to_underlying(MetroContractState::Offered);
+		bool offered = c != nullptr && IsForLocalPlayer() && c->state == to_underlying(MetroContractState::Offered);
 		this->SetWidgetDisabledState(WID_MCT_ACCEPT, !offered);
 		this->SetWidgetDisabledState(WID_MCT_REFUSE, !offered);
 		this->SetWidgetDisabledState(WID_MCT_TOWN, c == nullptr);

@@ -8,6 +8,7 @@
 /** @file vehicle.cpp Base implementations of all vehicles. */
 
 #include "stdafx.h"
+#include "metro_lines.h"
 #include "signal_func.h"
 #include "metro_underground.h"
 #include "metro_overlay.h"
@@ -3603,6 +3604,8 @@ void Vehicle::LeaveStation()
 
 	delete this->cargo_payment;
 	dbg_assert(this->cargo_payment == nullptr); // cleared by ~CargoPayment
+
+	MetroLinesOnDeparture(this); // Metro mod: load and interval of the line.
 
 	this->vehicle_flags.Reset(VehicleFlag::ConditionalOrderWait);
 	this->vehicle_flags.Reset(VehicleFlag::StopLoading);

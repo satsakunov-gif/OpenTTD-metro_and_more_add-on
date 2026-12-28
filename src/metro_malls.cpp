@@ -123,7 +123,7 @@ static void PayMalls()
 	if (!_metro_malls.empty()) InvalidateWindowData(WindowClass::MetroMalls, 0);
 }
 
-static const IntervalTimer<TimerGameCalendar> _metro_malls_monthly({TimerGameCalendar::Trigger::Month, TimerGameCalendar::Priority::None}, [](auto) {
+static const IntervalTimer<TimerGameCalendar> _metro_malls_monthly({TimerGameCalendar::Trigger::Month, TimerGameCalendar::Priority::MetroMalls}, [](auto) {
 	PayMalls();
 });
 

@@ -11,6 +11,7 @@
 #define METRO_CIVIC_H
 
 #include "economy_type.h"
+#include "tile_type.h"
 #include "town_type.h"
 
 #include <map>
@@ -63,6 +64,10 @@ struct MetroContract {
 extern std::vector<MetroContract> _metro_contracts;
 extern std::map<uint16_t, int32_t> _metro_contract_next_offer; ///< Town -> date of its next offer.
 
+void MetroContractApplyText(uint32_t id, const std::string &json);
+bool MetroCompanyHasStationNear(TileIndex centre);
+bool MetroCompanyHasLineBetween(uint16_t a, uint16_t b);
+const Town *MetroFindNeighbourWithoutLine(const Town *t);
 void MetroContractsReset();
 void MetroContractsOnTownDeleted(TownID town);
 std::string MetroContractSummary(const MetroContract &c);
@@ -102,6 +107,7 @@ struct MetroTownElections {
 
 extern std::map<uint16_t, MetroTownElections> _metro_elections;
 
+void MetroElectionsApplyTexts(uint16_t town, const std::string &json);
 void MetroElectionsReset();
 void MetroElectionsOnTownDeleted(TownID town);
 void MetroElectionsNoteAdvertising(const Town *t);

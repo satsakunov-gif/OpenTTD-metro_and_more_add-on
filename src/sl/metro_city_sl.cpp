@@ -16,6 +16,9 @@
 #include "../safeguards.h"
 
 /** Description of the mod state of a town within the savegame. */
+extern std::map<uint16_t, uint8_t> _town_jam_estimate;
+extern std::map<uint16_t, TileIndex> _metro_stadiums;
+
 static const NamedSaveLoad _metro_city_town_desc[] = {
 	NSL("town",                      SLE_VAR(MetroCityTownState, town,                      SLE_UINT16)),
 	NSL("active",                    SLE_VAR(MetroCityTownState, active,                    SLE_BOOL)),
@@ -29,6 +32,9 @@ static const NamedSaveLoad _metro_city_town_desc[] = {
 	NSL("match_announced",           SLE_VAR(MetroCityTownState, match_announced,           SLE_BOOL)),
 	NSL("match_day",                 SLE_VAR(MetroCityTownState, match_day,                 SLE_INT32)),
 	NSL("match_day_level",           SLE_VAR(MetroCityTownState, match_day_level,           SLE_UINT8)),
+	NSL("stadium",                   SLE_VAR(MetroCityTownState, stadium,                   SLE_UINT32)),
+	NSL("jam",                       SLE_VAR(MetroCityTownState, jam,                       SLE_UINT8)),
+	NSL("script_growth_rate",        SLE_VAR(MetroCityTownState, script_growth_rate,        SLE_UINT16)),
 };
 
 static void Save_MTCT()
@@ -37,6 +43,8 @@ static void Save_MTCT()
 
 	int index = 0;
 	for (auto &[town, state] : _metro_city_towns) {
+		auto jam = _town_jam_estimate.find(town);
+		state.jam = jam == _town_jam_estimate.end() ? 0 : jam->second;
 		SlSetArrayIndex(index++);
 		SlObjectSaveFiltered(&state, slt);
 	}
@@ -51,6 +59,9 @@ static void Load_MTCT()
 		MetroCityTownState state;
 		SlObjectLoadFiltered(&state, slt);
 		_metro_city_towns[state.town] = state;
+		/* All clients of a network game must go on with the same values as the server. */
+		if (state.jam != 0) _town_jam_estimate[state.town] = state.jam;
+		if (state.stadium != UINT32_MAX) _metro_stadiums[state.town] = TileIndex{state.stadium};
 	}
 }
 

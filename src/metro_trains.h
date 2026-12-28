@@ -27,7 +27,11 @@ inline bool IsMetroRailType(RailType rt)
  */
 inline bool MetroDepotRefusesEngine(RailTypes engine, RailType depot)
 {
-	return IsMetroRailType(depot) != engine.Any({RAILTYPE_METRO_1, RAILTYPE_METRO_2, RAILTYPE_METRO_3});
+	static constexpr RailTypes metro{RAILTYPE_METRO_1, RAILTYPE_METRO_2, RAILTYPE_METRO_3};
+	if (IsMetroRailType(depot)) return !engine.Any(metro);
+	/* The metro trains of the mod stay under the ground, those of a NewGRF set may also be bought for its surface tracks. */
+	engine.Reset(metro);
+	return engine.None();
 }
 
 void MetroSetupTrainEngines();

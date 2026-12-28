@@ -25,11 +25,13 @@ static constexpr uint METRO_CARS_FALLBACK_SPEED = 112;          ///< Speed when 
 static constexpr uint32_t METRO_CARS_ACCELERATION = 90000;     ///< Gain per tick (1/256 speed units) is this by the speed: a car is quicker than a bus.
 static constexpr uint32_t METRO_CARS_MAX_ACCELERATION = 1400;   ///< Largest gain per tick.
 static constexpr uint METRO_CARS_QUEUE_SPEED = 40;             ///< Speed units left while waiting at the edge of a tile.
+static constexpr int METRO_CARS_YIELD_PIXELS = 14;              ///< A car pulls over when a road vehicle of a player is this near behind it ...
+static constexpr int METRO_CARS_ASIDE_PIXELS = 3;               ///< ... by so many pixels.
 static constexpr int METRO_CARS_LANE_OFFSET = 3;                ///< Distance of the lane from the middle of the road, in pixels.
 static constexpr uint METRO_CARS_VIEW_MARGIN_TILES = 8;         ///< Cars are simulated in the viewports plus this margin.
 
 /* Congestion: slows the player's road vehicles on town roads of active towns. */
-static constexpr uint METRO_JAM_SLOWDOWN_PER_CAR = 15;          ///< Percent of speed lost per car on the tile (detailed simulation).
+static constexpr uint METRO_JAM_SLOWDOWN_PER_CAR = 15;          ///< Percent of speed lost per car on the tile.
 static constexpr uint METRO_JAM_MAX_SLOWDOWN = 60;             ///< Most percent of speed lost in a jam.
 static constexpr uint METRO_JAM_CENTRE_PERCENT = 150;           ///< Estimate (whole town, also off screen): the town centre (inner half of the radius) is this much busier.
 static constexpr uint METRO_JAM_OUTSKIRTS_PERCENT = 50;         ///< The same for the outskirts.

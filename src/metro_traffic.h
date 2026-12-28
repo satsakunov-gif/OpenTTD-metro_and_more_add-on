@@ -13,6 +13,8 @@
 #include "tile_type.h"
 #include "direction_type.h"
 
+#include "town_type.h"
+
 #include <vector>
 
 #include <span>
@@ -27,6 +29,7 @@ void MetroTrafficReset();
 void MetroTrafficDrawTile(const TileInfo *ti);
 int MetroTrafficAdjustRoadVehicleSpeed(const RoadVehicle *v, int max_speed);
 uint MetroTrafficGetJamPercent(TileIndex tile);
+uint MetroTrafficGetCentreJamPercent(TownID town);
 const std::unordered_map<uint16_t, bool> &MetroTownsInView();
 uint MetroTownMatchCrowd(const Town *t);
 uint32_t MetroNextActorID();

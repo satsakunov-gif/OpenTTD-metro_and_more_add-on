@@ -1575,6 +1575,7 @@ bool ConMetroUnderground(std::span<std::string_view> argv)
 		uint8_t layer = static_cast<uint8_t>(ParseInteger<uint>(argv[4]).value_or(1));
 		CompanyID company = GetConsoleCompany();
 		EngineID engine = company == CompanyID::Invalid() ? EngineID::Invalid() : MetroFindTrainEngine(company, layer, false);
+		if (argv.size() > 5) engine = EngineID(static_cast<uint16_t>(ParseInteger<uint>(argv[5]).value_or(0))); // A train of a NewGRF set.
 		if (engine == EngineID::Invalid()) {
 			IConsolePrint(CC_ERROR, "No company or no metro train for the layer.");
 			return true;

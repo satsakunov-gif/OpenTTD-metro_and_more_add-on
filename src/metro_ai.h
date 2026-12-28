@@ -82,6 +82,14 @@ struct MetroTownAiState {
 	uint ChangeWeight() const;
 };
 
+/** Answers of the AI that change the game, see #MetroAiPublish. */
+enum class MetroAiAnswerKind : uint8_t {
+	TownReview,    ///< id = town.
+	YearReport,    ///< id = year.
+	ContractText,  ///< id = contract.
+	ElectionTexts, ///< id = town.
+};
+
 /** Yearly "results of the year" article (saved in the MTYR chunk). */
 struct MetroYearReport {
 	int32_t year = 0;   ///< Calendar year of the report.
@@ -117,5 +125,6 @@ uint8_t MetroAiGetMayor(const Town *t);
 std::string MetroAiGetMayorName(const Town *t);
 void MetroAiSetMayor(const Town *t, uint8_t character, const std::string &name, const std::string &needs);
 int MetroAiChangeCompanyRating(Town *t, int delta);
+void MetroAiPublish(MetroAiAnswerKind kind, uint32_t id, const std::string &json);
 
 #endif /* METRO_AI_H */

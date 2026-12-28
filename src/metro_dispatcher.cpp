@@ -39,6 +39,7 @@
 #include "train.h"
 #include "train_cmd.h"
 #include "vehicle_base.h"
+#include "network/network.h"
 #include "vehicle_cmd.h"
 #include "viewport_func.h"
 #include "window_func.h"
@@ -193,6 +194,7 @@ static Money RedSignalFine()
  */
 CommandCost CmdMetroDispatchControl(DoCommandFlags flags, VehicleID vehicle, uint8_t action, int32_t value)
 {
+	if (_networking) return CommandCost(STR_METRO_DISPATCH_ERR_NETWORK); // One vehicle for the whole game and not saved: the computers would differ.
 	Vehicle *v = Vehicle::GetIfValid(vehicle);
 	if (v == nullptr || !v->IsPrimaryVehicle()) return CMD_ERROR;
 	CommandCost ret = CheckOwnership(v->owner);

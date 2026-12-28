@@ -11,6 +11,7 @@
 #define METRO_CITY_H
 
 #include "cargo_type.h"
+#include "company_type.h"
 #include "economy_type.h"
 #include "gfx_type.h"
 #include "object_type.h"
@@ -65,11 +66,15 @@ struct MetroCityTownState {
 	bool match_announced = false;       ///< The next match has been announced in the news.
 	int32_t match_day = 0;              ///< Calendar date of the match being played (bonus day), 0 if none.
 	uint8_t match_day_level = 0;        ///< #MetroMatchLevel of the match being played.
+	uint32_t stadium = UINT32_MAX;      ///< North tile of the stadium, looked up daily (saved, so that all clients of a network game know the same one).
+	uint8_t jam = 0;                    ///< Only in the savegame: the jam estimate of metro_traffic.cpp.
+	uint16_t script_growth_rate = 0;    ///< Growth rate set by a game script, before the changes of the mod; 0 = not known.
 };
 
 extern std::map<uint16_t, MetroCityTownState> _metro_city_towns;
 extern bool _metro_show_landmarks;
 
+CompanyID MetroPlayerCompany();
 void MetroCityReset();
 
 bool MetroCityIsTownActive(const Town *t);
@@ -91,6 +96,9 @@ bool MetroCityClickTile(TileIndex tile);
 bool MetroCityAddAcceptedCargo(TileIndex tile, CargoArray &acceptance, CargoTypes &always_accepted);
 bool MetroCityAddProducedCargo(TileIndex tile, CargoArray &produced);
 uint MetroCityAdjustGrowthRate(const Town *t, uint rate);
+void MetroCitySetScriptGrowthRate(const Town *t, uint16_t rate);
+uint16_t MetroCityGetScriptGrowthRate(const Town *t);
+uint16_t MetroCityAdjustScriptGrowthRate(const Town *t);
 
 /* Drawing. */
 void MetroCityDrawTile(const TileInfo *ti);

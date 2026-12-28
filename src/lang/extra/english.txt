@@ -3199,3 +3199,50 @@ STR_METRO_DISPATCH_EXIT_TOOLTIP                                 :{BLACK}Give the
 STR_METRO_DISPATCH_ERR                                          :{WHITE}The dispatcher can't do that...
 STR_METRO_DISPATCH_ERR_NOT_AT_AIRPORT                           :{WHITE}The aircraft is not standing at an airport
 STR_METRO_DISPATCH_VEHICLE_TOOLTIP                              :{BLACK}Dispatcher: control this vehicle by hand
+
+STR_METRO_DISPATCH_ERR_NETWORK                                  :{WHITE}Not available in a network game
+STR_METRO_CITY_TOWN_SCRIPT_GROWTH                               :{BLACK}Growth is controlled by a game script: every {ORANGE}{NUM}{BLACK} day{P "" s}, with your schools, universities and migration every {ORANGE}{NUM}{BLACK} day{P "" s}
+STR_METRO_AI_PROGRAM                                            :{BLACK}The mayor's program:
+STR_METRO_REQUEST_HEADER                                        :{BLACK}Requests of the mayor:
+STR_METRO_REQUEST_TEXT_SHARE                                    :Carry {NUM}% of our passengers
+STR_METRO_REQUEST_TEXT_RATING                                   :Raise the rating of your stations to {NUM}%
+STR_METRO_REQUEST_TEXT_STATION                                  :Build a metro station in the district without one
+STR_METRO_REQUEST_TEXT_LINE                                     :Open a line to {TOWN}
+STR_METRO_REQUEST_TEXT_JAMS                                     :Reduce the jams in the centre to {NUM}%
+STR_METRO_REQUEST_TEXT_SERVICE                                  :Build in our town: {STRING}
+STR_METRO_REQUEST_TEXT_TREES                                    :Plant {NUM} trees in the town
+STR_METRO_REQUEST_PROGRESS_SHARE                                :passengers carried {NUM}% of {NUM}%
+STR_METRO_REQUEST_PROGRESS_RATING                               :station rating {NUM}% of {NUM}%
+STR_METRO_REQUEST_PROGRESS_STATION                              :metro station near the district centre ({NUM}, {NUM})
+STR_METRO_REQUEST_PROGRESS_LINE                                 :vehicle with stops here and in {TOWN}
+STR_METRO_REQUEST_PROGRESS_JAMS                                 :jams {NUM}%, at most {NUM}% wanted
+STR_METRO_REQUEST_PROGRESS_SERVICE                              :{STRING}: not built yet
+STR_METRO_REQUEST_PROGRESS_TREES                                :trees planted: {NUM} of {NUM}
+STR_METRO_REQUEST_STATUS_OPEN                                   :{BLACK}    {RAW_STRING}, until {DATE_SHORT}
+STR_METRO_REQUEST_STATUS_DONE                                   :{GREEN}    done on {DATE_SHORT}, rating +{NUM}
+STR_METRO_REQUEST_STATUS_EXPIRED                                :{ORANGE}    not done in time ({RAW_STRING})
+STR_METRO_REQUEST_NEWS_DONE                                     :{BIG_FONT}{BLACK}The mayor of {TOWN} thanks you!{}{}{RAW_STRING}: done. Rating +{NUM}
+STR_METRO_LINES_MENU                                            :Lines and load
+STR_METRO_ORDER_SHOW_LINE                                       :Show the diagram of the line
+STR_METRO_LINES_CAPTION                                         :{WHITE}Lines and load
+STR_METRO_LINES_LIST_TOOLTIP                                    :{BLACK}Lines of your company: vehicles that go to the same stations in the same order. Vehicles, interval and the load of the most crowded section
+STR_METRO_LINES_DIAGRAM_TOOLTIP                                 :{BLACK}Stations and sections of the line. Colour: load of the vehicles - green, yellow from 60%, red from 85%. The squares are other lines at the station. Click opens the station, Ctrl+Click moves the main view to it
+STR_METRO_LINES_NONE                                            :{BLACK}No lines yet: give a vehicle orders with two stations or more
+STR_METRO_LINES_NAME                                            :{STATION} - {STATION}
+STR_METRO_LINES_ROW                                             :{NUM} vehicle{P "" s}, {RAW_STRING}, {NUM}%
+STR_METRO_LINES_ROW_NO_LOAD                                     :{NUM} vehicle{P "" s}, {RAW_STRING}
+STR_METRO_LINES_INTERVAL_UNKNOWN                                :interval not known yet
+STR_METRO_LINES_INTERVAL_MINUTES                                :every {NUM} min
+STR_METRO_LINES_INTERVAL_DAYS                                   :every {DECIMAL} days
+STR_METRO_LINES_FLOW_DOWN                                       :{DOWN_ARROW} {NUM}% ({NUM} on the way)
+STR_METRO_LINES_FLOW_UP                                         :{UP_ARROW} {NUM}% ({NUM} on the way)
+STR_METRO_LINES_FLOW_DOWN_UNKNOWN                               :{DOWN_ARROW} no data ({NUM} on the way)
+STR_METRO_LINES_FLOW_UP_UNKNOWN                                 :{UP_ARROW} no data ({NUM} on the way)
+STR_METRO_LINES_WAITING                                         :waiting: {COMMA}
+STR_METRO_LINES_WAITING_STANDING                                :waiting: {COMMA}, loading: {NUM}
+STR_METRO_LINES_STATION                                         :{STATION}
+STR_METRO_LINES_STATION_AGAIN                                   :{STATION} (ring)
+STR_METRO_LINES_NO_DATA                                         :{BLACK}The load is not known yet: wait until the vehicles have left their stations
+STR_METRO_LINES_ADVICE_FULL                                     :{RED}Bottleneck: {STATION} - {STATION}, {NUM}% full. Add vehicles or make them longer
+STR_METRO_LINES_ADVICE_BUSY                                     :{BLACK}Most crowded: {STATION} - {STATION}, {NUM}% full. There is still some room
+STR_METRO_LINES_ADVICE_FREE                                     :{BLACK}Most crowded: {STATION} - {STATION}, {NUM}% full. There is enough room

@@ -28,6 +28,7 @@
 #include "metro_elevated_cmd.h"
 #include "metro_underground_cmd.h"
 #include "metro_malls_cmd.h"
+#include "metro_ai_cmd.h"
 #include "metro_contracts_cmd.h"
 #include "metro_dispatcher_cmd.h"
 #include "misc_cmd.h"

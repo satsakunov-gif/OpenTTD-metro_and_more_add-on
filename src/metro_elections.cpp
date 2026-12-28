@@ -77,7 +77,7 @@ static const MetroElectionLoyaltySpec &LoyaltySpec()
 
 void MetroElectionsNoteAdvertising(const Town *t)
 {
-	if (_current_company != _local_company) return;
+	if (_current_company != MetroPlayerCompany()) return;
 	auto it = _metro_elections.find(t->index.base());
 	if (it != _metro_elections.end()) it->second.last_advertising = Today();
 }
@@ -85,7 +85,8 @@ void MetroElectionsNoteAdvertising(const Town *t)
 /** Chance of the loyal candidate in percent now. */
 uint MetroElectionsLoyalChance(const Town *t, const MetroTownElections &e)
 {
-	int rating = t->have_ratings.Test(_local_company) ? t->ratings[_local_company] : 0;
+	const CompanyID company = MetroPlayerCompany();
+	int rating = company != CompanyID::Invalid() && t->have_ratings.Test(company) ? t->ratings[company] : 0;
 	int chance = METRO_ELECTION_LOYAL_BASE + (rating + 1000) * METRO_ELECTION_LOYAL_RATING_SPAN / 2000;
 	if (e.last_advertising != 0 && e.next_date - e.last_advertising <= static_cast<int32_t>(METRO_ELECTION_AD_DAYS)) chance += METRO_ELECTION_AD_BONUS;
 	chance += LoyaltySpec().chance;
@@ -105,12 +106,12 @@ static bool IsRussian()
 static std::string RandomName()
 {
 	if (IsRussian()) {
-		const MetroCandidateFirstName &first = _metro_names_first_ru[InteractiveRandomRange(static_cast<uint32_t>(std::size(_metro_names_first_ru)))];
-		const auto &last = _metro_names_last_ru[InteractiveRandomRange(static_cast<uint32_t>(std::size(_metro_names_last_ru)))];
+		const MetroCandidateFirstName &first = _metro_names_first_ru[RandomRange(static_cast<uint32_t>(std::size(_metro_names_first_ru)))];
+		const auto &last = _metro_names_last_ru[RandomRange(static_cast<uint32_t>(std::size(_metro_names_last_ru)))];
 		return fmt::format("{} {}", first.name, first.female ? last.second : last.first);
 	}
-	const MetroCandidateFirstName &first = _metro_names_first_en[InteractiveRandomRange(static_cast<uint32_t>(std::size(_metro_names_first_en)))];
-	const auto &last = _metro_names_last_en[InteractiveRandomRange(static_cast<uint32_t>(std::size(_metro_names_last_en)))];
+	const MetroCandidateFirstName &first = _metro_names_first_en[RandomRange(static_cast<uint32_t>(std::size(_metro_names_first_en)))];
+	const auto &last = _metro_names_last_en[RandomRange(static_cast<uint32_t>(std::size(_metro_names_last_en)))];
 	return fmt::format("{} {}", first.name, first.female ? last.second : last.first);
 }
 
@@ -133,26 +134,33 @@ static void RequestCandidateTexts(const Town *t, MetroTownElections &e)
 	MetroAiRequestJson(std::move(system), std::move(user), 800, [town, count](const std::string *json) {
 		auto it = _metro_elections.find(town);
 		if (it == _metro_elections.end()) return;
-		MetroTownElections &e = it->second;
-		e.ai_pending = false;
-		if (json == nullptr || !e.announced || e.candidates.size() != count) return;
-		nlohmann::json j = nlohmann::json::parse(*json, nullptr, false);
-		if (!j.is_object() || !j.contains("candidates") || !j["candidates"].is_array()) return;
-		const nlohmann::json &list = j["candidates"];
-		for (size_t i = 0; i < count && i < list.size(); i++) {
-			if (!list[i].is_object()) continue;
-			if (list[i].contains("name") && list[i]["name"].is_string()) {
-				std::string name = list[i]["name"].get<std::string>();
-				if (!name.empty() && name.size() < 80) e.candidates[i].name = std::move(name);
-			}
-			if (list[i].contains("program") && list[i]["program"].is_string()) {
-				std::string program = list[i]["program"].get<std::string>();
-				if (!program.empty() && program.size() < 300) e.candidates[i].program = std::move(program);
-			}
-		}
-		InvalidateWindowData(WindowClass::MetroElections, town);
-		InvalidateWindowData(WindowClass::TownAuthority, town);
+		it->second.ai_pending = false;
+		if (json == nullptr || !it->second.announced || it->second.candidates.size() != count) return;
+		MetroAiPublish(MetroAiAnswerKind::ElectionTexts, town, *json);
 	});
+}
+
+/** The names and programs from the AI have come (in a network game at the same time on all computers). */
+void MetroElectionsApplyTexts(uint16_t town, const std::string &json)
+{
+	auto it = _metro_elections.find(town);
+	const nlohmann::json j = nlohmann::json::parse(json, nullptr, false);
+	if (it == _metro_elections.end() || !it->second.announced || !j.is_object() || !j.contains("candidates") || !j["candidates"].is_array()) return;
+	MetroTownElections &e = it->second;
+	const nlohmann::json &list = j["candidates"];
+	for (size_t i = 0; i < e.candidates.size() && i < list.size(); i++) {
+		if (!list[i].is_object()) continue;
+		if (list[i].contains("name") && list[i]["name"].is_string()) {
+			std::string name = list[i]["name"].get<std::string>();
+			if (!name.empty() && name.size() < 80) e.candidates[i].name = std::move(name);
+		}
+		if (list[i].contains("program") && list[i]["program"].is_string()) {
+			std::string program = list[i]["program"].get<std::string>();
+			if (!program.empty() && program.size() < 300) e.candidates[i].program = std::move(program);
+		}
+	}
+	InvalidateWindowData(WindowClass::MetroElections, town);
+	InvalidateWindowData(WindowClass::TownAuthority, town);
 }
 
 /** Pick 2-3 candidates (one loyal) and announce the elections. */
@@ -160,21 +168,21 @@ static void Announce(const Town *t, MetroTownElections &e)
 {
 	e.announced = true;
 	e.candidates.clear();
-	uint count = 2 + InteractiveRandomRange(2);
+	uint count = 2 + RandomRange(2);
 	uint8_t current = MetroAiGetMayor(t);
-	uint8_t loyal_character = _metro_election_loyal_characters[InteractiveRandomRange(static_cast<uint32_t>(std::size(_metro_election_loyal_characters)))];
+	uint8_t loyal_character = _metro_election_loyal_characters[RandomRange(static_cast<uint32_t>(std::size(_metro_election_loyal_characters)))];
 	std::vector<uint8_t> others;
 	for (uint8_t c = 0; c < MetroAiMayorCount(); c++) {
 		if (c != loyal_character && c != current) others.push_back(c);
 	}
-	uint loyal_index = InteractiveRandomRange(count);
+	uint loyal_index = RandomRange(count);
 	for (uint i = 0; i < count; i++) {
 		MetroElectionCandidate &cand = e.candidates.emplace_back();
 		cand.loyal = i == loyal_index;
 		if (cand.loyal || others.empty()) {
 			cand.character = loyal_character;
 		} else {
-			size_t k = InteractiveRandomRange(static_cast<uint32_t>(others.size()));
+			size_t k = RandomRange(static_cast<uint32_t>(others.size()));
 			cand.character = others[k];
 			others.erase(others.begin() + k);
 		}
@@ -228,7 +236,7 @@ static void HoldElections(Town *t, MetroTownElections &e)
 
 static void DailyLoop()
 {
-	if (!Company::IsValidID(_local_company)) return;
+	if (!Company::IsValidID(MetroPlayerCompany())) return;
 	for (Town *t : Town::Iterate()) {
 		if (!MetroCityIsTownActive(t)) continue;
 		auto [it, inserted] = _metro_elections.try_emplace(t->index.base());
@@ -237,7 +245,7 @@ static void DailyLoop()
 			e.town = t->index.base();
 			const MetroCityTownState *s = MetroCityGetTownState(t);
 			int32_t first = YearsLater(s != nullptr ? s->active_since : Today(), METRO_ELECTION_PERIOD_YEARS);
-			int32_t earliest = Today() + METRO_ELECTION_FIRST_MIN_DAYS + InteractiveRandomRange(METRO_ELECTION_FIRST_MAX_DAYS - METRO_ELECTION_FIRST_MIN_DAYS + 1);
+			int32_t earliest = Today() + METRO_ELECTION_FIRST_MIN_DAYS + RandomRange(METRO_ELECTION_FIRST_MAX_DAYS - METRO_ELECTION_FIRST_MIN_DAYS + 1);
 			e.next_date = first > Today() + static_cast<int32_t>(METRO_ELECTION_ANNOUNCE_DAYS) ? first : earliest;
 		}
 		if (t->cache.population < METRO_ELECTION_MIN_POPULATION) {
@@ -254,7 +262,7 @@ static void DailyLoop()
 	}
 }
 
-static const IntervalTimer<TimerGameCalendar> _metro_elections_daily({TimerGameCalendar::Trigger::Day, TimerGameCalendar::Priority::None}, [](auto) {
+static const IntervalTimer<TimerGameCalendar> _metro_elections_daily({TimerGameCalendar::Trigger::Day, TimerGameCalendar::Priority::MetroElections}, [](auto) {
 	DailyLoop();
 });
 
@@ -416,7 +424,7 @@ bool ConMetroCivic(std::span<std::string_view> argv)
 		const Town *tt = Town::GetIfValid(town);
 		if (tt == nullptr) continue;
 		IConsolePrint(CC_INFO, "town {} '{}': population {}, rating {}, mayor '{}' ({}), next elections {}, announced {}, loyal chance {}%",
-				town, GetString(STR_TOWN_NAME, town), tt->cache.population, tt->ratings[_local_company], MetroAiGetMayorName(tt), GetString(MetroAiMayorName(MetroAiGetMayor(tt))),
+				town, GetString(STR_TOWN_NAME, town), tt->cache.population, MetroPlayerCompany() == CompanyID::Invalid() ? 0 : tt->ratings[MetroPlayerCompany()], MetroAiGetMayorName(tt), GetString(MetroAiMayorName(MetroAiGetMayor(tt))),
 				GetString(STR_JUST_DATE_LONG, CalTime::Date{e.next_date}), e.announced, MetroElectionsLoyalChance(tt, e));
 		for (const MetroElectionCandidate &c : e.candidates) {
 			IConsolePrint(CC_DEFAULT, "  candidate '{}' ({}){}: {}", c.name, GetString(MetroAiMayorName(c.character)), c.loyal ? " loyal" : "", c.program);

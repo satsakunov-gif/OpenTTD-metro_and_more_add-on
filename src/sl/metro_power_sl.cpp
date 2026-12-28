@@ -37,6 +37,8 @@ static const NamedSaveLoad _metro_power_plant_desc[] = {
 static const NamedSaveLoad _metro_power_company_desc[] = {
 	NSL("company",      SLE_VAR(MetroPowerCompanyState, company,      SLE_UINT8)),
 	NSL("tracks_first", SLE_VAR(MetroPowerCompanyState, tracks_first, SLE_BOOL)),
+	NSL("blackout_days", SLE_VAR(MetroPowerCompanyState, blackout_days, SLE_UINT16)),
+	NSL("blackout_days_last_year", SLE_VAR(MetroPowerCompanyState, blackout_days_last_year, SLE_UINT16)),
 };
 
 static void Save_MTPL()
@@ -103,11 +105,36 @@ static void Load_MTPC()
 	}
 }
 
+static const NamedSaveLoad _metro_power_runtime_desc[] = {
+	NSL("kind",  SLE_VAR(MetroPowerRuntimeRecord, kind,  SLE_UINT8)),
+	NSL("id",    SLE_VAR(MetroPowerRuntimeRecord, id,    SLE_UINT32)),
+	NSL("value", SLE_VAR(MetroPowerRuntimeRecord, value, SLE_UINT8)),
+};
+
+static void Save_MTPR()
+{
+	SaveLoadTableData slt = SlTableHeader(_metro_power_runtime_desc);
+	int index = 0;
+	for (MetroPowerRuntimeRecord &record : MetroPowerGetRuntime()) {
+		SlSetArrayIndex(index++);
+		SlObjectSaveFiltered(&record, slt);
+	}
+}
+
+static void Load_MTPR()
+{
+	SaveLoadTableData slt = SlTableHeaderOrRiff(_metro_power_runtime_desc);
+	std::vector<MetroPowerRuntimeRecord> records;
+	while (SlIterateArray() != -1) SlObjectLoadFiltered(&records.emplace_back(), slt);
+	MetroPowerSetLoadedRuntime(std::move(records));
+}
+
 /** Chunk handlers of the metro mod power grid. */
 static const ChunkHandler metro_power_chunk_handlers[] = {
 	{ 'MTPL', Save_MTPL, Load_MTPL, nullptr, nullptr, ChunkType::Table },
 	{ 'MTPP', Save_MTPP, Load_MTPP, nullptr, nullptr, ChunkType::Table },
 	{ 'MTPC', Save_MTPC, Load_MTPC, nullptr, nullptr, ChunkType::Table },
+	{ 'MTPR', Save_MTPR, Load_MTPR, nullptr, nullptr, ChunkType::Table },
 };
 
 extern const ChunkHandlerTable _metro_power_chunk_handlers(metro_power_chunk_handlers);

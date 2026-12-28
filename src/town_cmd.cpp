@@ -3642,7 +3642,11 @@ CommandCost CmdTownGrowthRate(DoCommandFlags flags, TownID town_id, uint16_t gro
 		if (growth_rate == 0) {
 			/* Just clear the flag, UpdateTownGrowth will determine a proper growth rate */
 			t->flags.Reset(TownFlag::CustomGrowth);
+			MetroCitySetScriptGrowthRate(t, 0);
 		} else {
+			/* Metro mod: the schools, universities and migration change the rate of the script too. */
+			MetroCitySetScriptGrowthRate(t, growth_rate);
+			growth_rate = MetroCityAdjustScriptGrowthRate(t);
 			uint old_rate = t->growth_rate;
 			if (t->grow_counter >= old_rate) {
 				/* This also catches old_rate == 0 */
@@ -4441,10 +4445,14 @@ static uint GetNormalGrowthRate(Town *t)
  */
 static void UpdateTownGrowthRate(Town *t)
 {
-	if (t->flags.Test(TownFlag::CustomGrowth)) return;
 	if (t->IsTownGrowthDisabledByOverride()) return;
 	uint old_rate = t->growth_rate;
-	t->growth_rate = GetNormalGrowthRate(t);
+	if (t->flags.Test(TownFlag::CustomGrowth)) {
+		t->growth_rate = MetroCityAdjustScriptGrowthRate(t); // Metro mod: on top of the rate of the script.
+		if (t->growth_rate == old_rate) return;
+	} else {
+		t->growth_rate = GetNormalGrowthRate(t);
+	}
 	UpdateTownGrowCounter(t, old_rate);
 	SetWindowDirty(WindowClass::TownView, t->index);
 }
