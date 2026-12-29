@@ -11,7 +11,8 @@
  * Chain: fuel -> plant -> power lines -> substations -> consumers. A network is everything of one company that touches:
  * power line tiles, grid buildings (plants, substations, vent shafts) and vanilla coal power stations (industries).
  * Only these consumers exist: vent shafts of the metro, trams and electric trains (rail types with catenary, maglev) of
- * human players. A substation feeds tracks and vent shafts in a square of #METRO_POWER_SUBSTATION_RADIUS tiles around it.
+ * human players. A substation feeds vent shafts in a square of #METRO_POWER_SUBSTATION_RADIUS tiles around it, and all
+ * the track that is joined with a piece of track in that square.
  * When the plants and batteries of a network give less than the demand, the ventilation is fed first (the order can be
  * swapped per company) and all tracks get the same share of the rest: the trains slow down. Below #METRO_POWER_MIN_SHARE
  * whole substations are cut off one by one; an electric engine of a cut-off substation loses its traction.
@@ -56,7 +57,10 @@
 #include "landscape.h"
 #include "texteff.hpp"
 #include "slope_func.h"
+#include "signal_func.h"
 #include "metro_overlay.h"
+#include "tunnelbridge_cmd.h"
+#include "tunnelbridge_map.h"
 #include "metro_underground.h"
 #include "tile_cmd.h"
 #include "town.h"
@@ -82,6 +86,7 @@
 #include "table/strings.h"
 
 #include <algorithm>
+#include <chrono>
 #include <set>
 #include <unordered_map>
 #include <unordered_set>
@@ -124,6 +129,7 @@ struct SubstationState {
 	int network = -1;
 	uint32_t demand_kw = 0;
 	uint32_t peak_kw = 0;      ///< Demand if every train here pulls at once.
+	bool live = false;         ///< Its network has any power to give.
 	bool powered = false;
 	uint8_t percent = 0;       ///< Share of the demand that is fed.
 	uint trains = 0;
@@ -152,6 +158,10 @@ static bool _topology_dirty = true;
 /** Substations of each company with their tile, for the coverage search. */
 using SubstationList = std::vector<std::pair<uint32_t, TileIndex>>;
 static std::map<uint8_t, SubstationList> _company_substations;
+
+/** Joined track that substations reach: tile and kind (#TrackKey) -> index of its #_section_substations. Found again at every update. */
+static std::unordered_map<uint64_t, uint32_t> _track_sections;
+static std::vector<std::map<uint8_t, SubstationList>> _section_substations; ///< Substations at each section, by company.
 
 /* Only for this player: news and signs, nothing of the game depends on them. */
 static std::map<std::pair<uint8_t, uint32_t>, uint32_t> _plant_average_kw; ///< Plant (kind, id) -> average load, for the days its fuel lasts.
@@ -1176,6 +1186,178 @@ static uint32_t FindCoveringSubstation(const SubstationList &list, TileIndex til
 	return best;
 }
 
+/** Key of a piece of track in #_track_sections; the rails of the metro lie under tiles without rails of the surface. */
+static uint64_t TrackKey(TileIndex tile, bool tram)
+{
+	return static_cast<uint64_t>(tile.base()) << 1 | (tram ? 1 : 0);
+}
+
+/** The sides of a tile that the track pieces reach. */
+static DiagDirections GetSidesOfTracks(TrackBits bits)
+{
+	DiagDirections sides{};
+	for (DiagDirection side : EnumRange(DiagDirection::End)) {
+		if ((bits & DiagdirReachesTracks(ReverseDiagDir(side))) != TRACK_BIT_NONE) sides.Set(side);
+	}
+	return sides;
+}
+
+/**
+ * The sides over which the current goes on from the tile: wires, the maglev, or the metro on layer -1.
+ * @param tile the tile
+ * @param tram tram track, else rails
+ * @param[out] far the other end of a bridge or tunnel that starts here, else INVALID_TILE
+ */
+static DiagDirections GetPowerSides(TileIndex tile, bool tram, TileIndex &far)
+{
+	far = INVALID_TILE;
+	DiagDirections sides{};
+	if (tram) {
+		if (!MayHaveRoad(tile)) return sides;
+		const RoadType type = GetRoadTypeTram(tile);
+		if (type == INVALID_ROADTYPE || !GetRoadTypeInfo(type)->flags.Test(RoadTypeFlag::Catenary)) return sides;
+		const RoadBits bits = GetAnyRoadBits(tile, RoadTramType::Tram, true);
+		for (DiagDirection side : EnumRange(DiagDirection::End)) {
+			if ((bits & DiagDirToRoadBits(side)).Any()) sides.Set(side);
+		}
+	} else if (IsMetroOverlayTile(tile)) {
+		const MetroUndergroundTile *ut = GetMetroUndergroundTile(tile, 1); // Electric trains go no deeper.
+		if (ut == nullptr) return sides;
+		if (ut->depot >= 1 && ut->depot <= 4) {
+			sides.Set(static_cast<DiagDirection>(ut->depot - 1));
+			return sides;
+		}
+		return GetSidesOfTracks(static_cast<TrackBits>(ut->tracks));
+	} else {
+		TrackBits bits = TRACK_BIT_NONE;
+		switch (GetTileType(tile)) {
+			case TileType::Railway:
+				if (IsRailDepot(tile)) {
+					if (MetroPowerRailTypeNeedsGrid(GetRailType(tile))) sides.Set(GetRailDepotDirection(tile));
+					return sides;
+				}
+				bits = GetTrackBits(tile);
+				break;
+			case TileType::Road:
+				if (IsLevelCrossing(tile)) bits = GetCrossingRailBits(tile);
+				break;
+			case TileType::Station:
+				if (HasStationTileRail(tile)) bits = GetRailStationTrackBits(tile);
+				break;
+			case TileType::TunnelBridge:
+				if (GetTunnelBridgeTransportType(tile) == TransportType::Rail) bits = GetTunnelBridgeTrackBits(tile);
+				break;
+			default: break;
+		}
+		if (bits == TRACK_BIT_NONE) return sides;
+		const DiagDirections reached = GetSidesOfTracks(bits);
+		for (DiagDirection side : EnumRange(DiagDirection::End)) {
+			if (!reached.Test(side)) continue;
+			const RailType type = GetTileRailTypeByEntryDir(tile, ReverseDiagDir(side));
+			if (type != INVALID_RAILTYPE && MetroPowerRailTypeNeedsGrid(type)) sides.Set(side);
+		}
+	}
+	if (IsTileType(tile, TileType::TunnelBridge)) {
+		const DiagDirection across = GetTunnelBridgeDirection(tile);
+		if (sides.Test(across)) far = GetOtherTunnelBridgeEnd(tile);
+		sides.Reset(across);
+	}
+	return sides;
+}
+
+/** Whether the current passes between the rails of two neighbour tiles; @p dir from the first to the second. */
+static bool RailsJoin(TileIndex tile, TileIndex next, DiagDirection dir)
+{
+	const bool under = IsMetroOverlayTile(tile);
+	if (under != IsMetroOverlayTile(next)) {
+		/* Only a transformer joins the metro with the surface. */
+		DiagDirection out;
+		return under ? GetMetroTransformerDir(tile, out) && out == dir : GetMetroTransformerDir(next, out) && out == ReverseDiagDir(dir);
+	}
+	if (under) return true;
+	const RailType a = GetTileRailTypeByEntryDir(tile, ReverseDiagDir(dir));
+	const RailType b = GetTileRailTypeByEntryDir(next, dir);
+	return a == b || IsCompatibleRail(a, b) || IsCompatibleRail(b, a);
+}
+
+/**
+ * Find the track that is joined with track near a substation. Done at every update instead of being told of every change
+ * of the tracks: all computers of a network game then always know the same.
+ */
+static void FindTrackSections()
+{
+	_track_sections.clear();
+	_section_substations.clear();
+	std::vector<TileIndex> stack;
+	TileIndex far;
+	for (const auto &[company, list] : _company_substations) {
+		for (const auto &sub : list) {
+			for (TileIndex t : GetTilesAround(sub.second, METRO_POWER_SUBSTATION_RADIUS)) {
+				if (!IsValidTile(t)) continue;
+				for (bool tram : {false, true}) {
+					auto it = _track_sections.find(TrackKey(t, tram));
+					if (it == _track_sections.end()) {
+						if (GetPowerSides(t, tram, far).None() && far == INVALID_TILE) continue;
+						const uint32_t section = static_cast<uint32_t>(_section_substations.size());
+						_section_substations.emplace_back();
+						it = _track_sections.emplace(TrackKey(t, tram), section).first;
+						stack.push_back(t);
+						while (!stack.empty()) {
+							const TileIndex tile = stack.back();
+							stack.pop_back();
+							const DiagDirections sides = GetPowerSides(tile, tram, far);
+							if (far != INVALID_TILE && _track_sections.emplace(TrackKey(far, tram), section).second) stack.push_back(far);
+							for (DiagDirection dir : EnumRange(DiagDirection::End)) {
+								if (!sides.Test(dir)) continue;
+								const TileIndex next = TileAddByDiagDir(tile, dir);
+								if (!IsValidTile(next) || _track_sections.contains(TrackKey(next, tram))) continue;
+								TileIndex unused;
+								if (!GetPowerSides(next, tram, unused).Test(ReverseDiagDir(dir)) || (!tram && !RailsJoin(tile, next, dir))) continue;
+								_track_sections.emplace(TrackKey(next, tram), section);
+								stack.push_back(next);
+							}
+						}
+						it = _track_sections.find(TrackKey(t, tram)); // The table may have grown.
+					}
+					SubstationList &at = _section_substations[it->second][company];
+					if (at.empty() || at.back() != sub) at.push_back(sub);
+				}
+			}
+		}
+	}
+}
+
+/** The substation of the company that feeds the track: the nearest one at this section, one with power if there is any. UINT32_MAX for none. */
+static uint32_t FindTrackSubstation(uint8_t company, TileIndex tile, bool tram)
+{
+	auto section = _track_sections.find(TrackKey(tile, tram));
+	if (section == _track_sections.end()) {
+		/* An electric train on other track, such as the deeper metro. */
+		auto it = _company_substations.find(company);
+		return it == _company_substations.end() ? UINT32_MAX : FindCoveringSubstation(it->second, tile);
+	}
+	const auto &companies = _section_substations[section->second];
+	auto list = companies.find(company);
+	if (list == companies.end()) return UINT32_MAX;
+	uint32_t best = UINT32_MAX;
+	std::pair<bool, uint> best_rank{true, UINT_MAX};
+	for (const auto &[object, sub_tile] : list->second) {
+		auto it = _substations.find(object);
+		const std::pair<bool, uint> rank{it == _substations.end() || !it->second.live, DistanceManhattan(sub_tile, tile)};
+		if (best != UINT32_MAX && rank >= best_rank) continue;
+		best_rank = rank;
+		best = object;
+	}
+	return best;
+}
+
+/** Whether the rails or the tram track of the owner on the tile are under voltage, for the map modes. */
+bool MetroPowerIsTrackFed(TileIndex tile, Owner owner, bool tram)
+{
+	auto it = _substations.find(FindTrackSubstation(owner.base(), tile, tram));
+	return it != _substations.end() && it->second.powered;
+}
+
 /** Whether the electric trains of the company need the grid. */
 static bool CompanyTrainsNeedGrid(CompanyID company)
 {
@@ -1192,14 +1374,6 @@ struct TrainPart {
 static uint GetSubstationLook(const SubstationState &state)
 {
 	return !state.powered ? 2 : (state.percent < 100 ? 1 : 0);
-}
-
-/** Redraw a substation and the tracks it feeds. */
-static void MarkSubstationDirty(TileIndex tile)
-{
-	for (TileIndex t : GetTilesAround(tile, METRO_POWER_SUBSTATION_RADIUS)) {
-		if (t == tile || IsTileType(t, TileType::Railway) || IsTileType(t, TileType::Station) || MetroPowerGetTramTrackOwner(t) != INVALID_OWNER) MarkTileDirtyByTile(t);
-	}
 }
 
 /** "No power" over the trains and trams of the player that stand without traction. */
@@ -1304,7 +1478,13 @@ static void UpdatePower(uint elapsed = 0)
 			net.capacity_kw += GetPlantCapacityKw(state) / share;
 			net.nominal_kw += GetPlantNominalKw(state) / share;
 		}
+		uint32_t supply = net.capacity_kw;
+		for (uint32_t object : net.substations) {
+			if (auto it = _metro_power_batteries.find(object); it != _metro_power_batteries.end()) supply += GetBatteryKw(it->second);
+		}
+		for (uint32_t object : net.substations) _substations[object].live = supply > 0;
 	}
+	FindTrackSections();
 
 	/* Vent shafts take power from the nearest covering substation. */
 	_vents.clear();
@@ -1324,7 +1504,6 @@ static void UpdatePower(uint elapsed = 0)
 	std::vector<std::pair<const Vehicle *, uint32_t>> free_power; // power of parts that do not need the grid
 	for (const Train *front : Train::Iterate()) {
 		if (!front->IsFrontEngine() || !CompanyTrainsNeedGrid(front->owner) || front->vehstatus.Test(VehState::Crashed)) continue;
-		auto it = company_substations.find(front->owner.base());
 		bool idle = front->vehstatus.Test(VehState::Stopped) || front->IsChainInDepot() || front->current_order.IsType(OT_LOADING) ||
 				front->flags.Test(VehicleRailFlag::BreakdownStopped);
 		std::vector<TrainPart> parts;
@@ -1336,7 +1515,7 @@ static void UpdatePower(uint elapsed = 0)
 				free += hp;
 				continue;
 			}
-			uint32_t sub = it == company_substations.end() ? UINT32_MAX : FindCoveringSubstation(it->second, u->tile);
+			uint32_t sub = FindTrackSubstation(front->owner.base(), u->tile, false);
 			parts.push_back({sub, hp});
 			if (sub != UINT32_MAX) {
 				SubstationState &state = _substations[sub];
@@ -1352,8 +1531,7 @@ static void UpdatePower(uint elapsed = 0)
 		if (!tram->IsFrontEngine() || !CompanyTrainsNeedGrid(tram->owner) || tram->vehstatus.Test(VehState::Crashed) || !TramNeedsGrid(tram)) continue;
 		const uint32_t hp = GetTramPower(tram);
 		const uint32_t kw = hp * METRO_POWER_HP_TO_KW_PERMILLE / 1000;
-		auto it = company_substations.find(tram->owner.base());
-		const uint32_t sub = it == company_substations.end() ? UINT32_MAX : FindCoveringSubstation(it->second, tram->tile);
+		const uint32_t sub = FindTrackSubstation(tram->owner.base(), tram->tile, true);
 		if (sub != UINT32_MAX && !tram->vehstatus.Test(VehState::Stopped) && !tram->IsChainInDepot()) {
 			SubstationState &state = _substations[sub];
 			state.peak_kw += kw;
@@ -1499,10 +1677,13 @@ static void UpdatePower(uint elapsed = 0)
 	}
 
 	/* What the player sees. */
+	bool tracks_changed = _substations.size() != old_substations.size();
 	for (const auto &[object, state] : _substations) {
 		auto old = old_substations.find(object);
-		if (old == old_substations.end() || GetSubstationLook(old->second) != GetSubstationLook(state)) MarkSubstationDirty(Object::Get(object)->location.tile);
+		if (old == old_substations.end() || GetSubstationLook(old->second) != GetSubstationLook(state)) MarkTileDirtyByTile(Object::Get(object)->location.tile);
+		tracks_changed |= old == old_substations.end() || old->second.powered != state.powered;
 	}
+	if (tracks_changed) MarkWholeScreenDirty(); // The dark tracks may be anywhere.
 	if (elapsed > 0 && !IsHeadless()) UpdateTrainSigns();
 
 	SetWindowClassesDirty(WindowClass::MetroPowerNetwork);
@@ -1875,6 +2056,8 @@ void MetroPowerReset()
 	_company_blackout.clear();
 	_metro_power_batteries.clear();
 	_company_substations.clear();
+	_track_sections.clear();
+	_section_substations.clear();
 	_plant_average_kw.clear();
 	_fuel_warned.clear();
 	_load_warned.clear();
@@ -2147,7 +2330,7 @@ static int GetWireZ(int z_start, int z_end, int length, int half)
 	return (z_start * (n - half) + z_end * half) / n - (half * (n - half) * sag * 4) / (n * n * 2);
 }
 
-/** A blackout on the map: dark tracks around a substation without power and a blinking sign over it. */
+/** A blackout on the map: dark tracks at a substation without power and a blinking sign over it. */
 static void DrawPowerState(const TileInfo *ti)
 {
 	if (_company_substations.empty() || _metro_underground_view) return;
@@ -2161,15 +2344,15 @@ static void DrawPowerState(const TileInfo *ti)
 		return;
 	}
 	Owner owner;
-	if (IsTileType(ti->tile, TileType::Railway) || HasStationTileRail(ti->tile)) {
+	const bool rail = IsTileType(ti->tile, TileType::Railway) || HasStationTileRail(ti->tile);
+	if (rail) {
 		if (!MetroPowerRailTypeNeedsGrid(GetRailType(ti->tile))) return;
 		owner = GetTileOwner(ti->tile);
 	} else {
 		owner = MetroPowerGetTramTrackOwner(ti->tile);
 	}
-	auto list = _company_substations.find(owner.base());
-	if (list == _company_substations.end()) return;
-	const uint32_t sub = FindCoveringSubstation(list->second, ti->tile);
+	if (owner == INVALID_OWNER) return;
+	const uint32_t sub = FindTrackSubstation(owner.base(), ti->tile, !rail);
 	if (sub == UINT32_MAX) return;
 	auto it = _substations.find(sub);
 	if (it == _substations.end() || it->second.powered) return;
@@ -2613,6 +2796,61 @@ static void RunPowerSelfTest()
 		clear();
 	}
 
+	IConsolePrint(CC_DEFAULT, "--- a substation feeds all the joined track");
+	/* The game updates the signals after every command of a player; between these it has to be done here. */
+	auto clear_tile = [&](TileIndex t) {
+		const bool done = Command<Commands::LandscapeClear>::Do(exec, t).Succeeded();
+		UpdateSignalsInBuffer();
+		return done;
+	};
+	for (bool tram : {false, true}) {
+		RailType rt = INVALID_RAILTYPE;
+		for (RailType r = RAILTYPE_BEGIN; r < RAILTYPE_END && rt == INVALID_RAILTYPE; r = static_cast<RailType>(r + 1)) {
+			if (GetRailTypeInfo(r)->flags.Test(RailTypeFlag::Catenary) && HasRailTypeAvail(company, r)) rt = r;
+		}
+		if (tram ? !HasRoadTypeAvail(company, ROADTYPE_METRO_TRAM) : rt == INVALID_RAILTYPE) {
+			IConsolePrint(CC_DEFAULT, "  no {} yet", tram ? "trams" : "electrified rail");
+			continue;
+		}
+		auto track = [&](TileIndex t) {
+			const bool done = tram ? Command<Commands::BuildRoad>::Do(exec, t, ROAD_X, ROADTYPE_METRO_TRAM, {}, TownID::Invalid(), BuildRoadFlags::None).Succeeded() :
+					Command<Commands::BuildRail>::Do(exec, t, rt, TRACK_X, BuildRailTrackFlags{}).Succeeded();
+			UpdateSignalsInBuffer();
+			return done;
+		};
+		auto fed = [&](int x, int y) { UpdateSignalsInBuffer(); UpdatePower(); return MetroPowerIsTrackFed(at(x, y), company, tram); };
+		bool ok = true;
+		for (int x = 0; x < SIZE; x++) ok &= track(at(x, 9)) && track(at(x, 12));
+		check(fmt::format("two {} lines", tram ? "tram" : "rail"), ok);
+		check("  no power without a substation", !fed(0, 9) && !fed(17, 9));
+		check("  a substation that reaches one end of the first", build(MetroPowerBuilding::Substation, at(0, 2)));
+		check("  no power without a plant", !fed(0, 9) && !fed(17, 9));
+		check("  wind farm", build(MetroPowerBuilding::WindPlant, at(1, 2)));
+		check("  the whole first line has power", fed(0, 9) && fed(8, 9) && fed(9, 9) && fed(17, 9));
+		check("  the second has none", !fed(0, 12) && !fed(17, 12));
+		check("  cut", clear_tile(at(12, 9)));
+		check("  power up to the cut only", fed(11, 9) && !fed(13, 9) && !fed(17, 9));
+		check("  mended", track(at(12, 9)) && fed(17, 9));
+		ok = true;
+		for (int x = 10; x <= 13; x++) ok &= clear_tile(at(x, 9));
+		check("  a gap", ok && fed(3, 9) && !fed(10, 9));
+		check("  a bridge over it", Command<Commands::BuildBridge>::Do(exec, at(13, 9), at(10, 9), tram ? TransportType::Road : TransportType::Rail, 0, tram ? static_cast<uint8_t>(ROADTYPE_METRO_TRAM) : static_cast<uint8_t>(rt), BuildBridgeFlags::None).Succeeded());
+		check("  a road across", Command<Commands::BuildRoad>::Do(exec, at(9, 9), ROAD_Y, ROADTYPE_ROAD, {}, TownID::Invalid(), BuildRoadFlags::None).Succeeded());
+		if (!tram) {
+			ok = clear_tile(at(14, 9)) && clear_tile(at(15, 9));
+			check("  a station", ok && Command<Commands::BuildRailStation>::Do(exec, at(14, 9), rt, Axis::X, 1, 2, STAT_CLASS_DFLT, 0, NEW_STATION, false).Succeeded());
+		}
+		check("  a substation at the first end only", clear_tile(at(0, 2)) && build(MetroPowerBuilding::Substation, at(0, 1)) && build(MetroPowerBuilding::WindPlant, at(1, 1)));
+		check("  power over all of them", fed(0, 9) && fed(9, 9) && fed(10, 9) && fed(13, 9) && fed(15, 9) && fed(17, 9));
+		check("  a dead substation next to the far end", build(MetroPowerBuilding::Substation, at(17, 7)));
+		check("  takes no power away", fed(17, 9) && !fed(17, 12));
+		for (int x = 0; x < SIZE; x++) {
+			if (!IsTileType(at(x, 9), TileType::Clear)) clear_tile(at(x, 9));
+			clear_tile(at(x, 12));
+		}
+		clear();
+	}
+
 	IConsolePrint(CC_DEFAULT, "--- dams");
 	check("no dam on dry land", !build(MetroPowerBuilding::HydroDam, at(3, 3)));
 
@@ -2753,7 +2991,7 @@ static void RunPowerSelfTest()
 bool ConMetroPower(std::span<std::string_view> argv)
 {
 	if (argv.empty()) {
-		IConsolePrint(CC_HELP, "Metro mod power grid. Usage: metro_power status | networks | build <0-6> <x> <y> | battery <x> <y> [percent] | damsites | place <x> <y> | line <x1> <y1> <x2> <y2> | fuel <x> <y> <amount> | fuel all <amount> | stations | trains | priority vents|tracks | testtrain <x> <y> [maglev] | testtram <x> <y> [plain] | network <x> <y> | selftest | damtest | towntest");
+		IConsolePrint(CC_HELP, "Metro mod power grid. Usage: metro_power status | networks | sections | build <0-6> <x> <y> | battery <x> <y> [percent] | damsites | place <x> <y> | line <x1> <y1> <x2> <y2> | fuel <x> <y> <amount> | fuel all <amount> | stations | trains | priority vents|tracks | testtrain <x> <y> [maglev] | testtram <x> <y> [plain] | network <x> <y> | selftest | damtest | towntest");
 		IConsolePrint(CC_HELP, "  build: 0 substation, 1 gas, 2 nuclear, 3 solar, 4 wind, 5 vent shaft, 6 dam; fuel: add fuel to the plant or power station at the tile. Console builds are for tests: no money check.");
 		return true;
 	}
@@ -2783,6 +3021,14 @@ bool ConMetroPower(std::span<std::string_view> argv)
 			}
 			if (!where.empty()) IConsolePrint(CC_DEFAULT, "   {}", where);
 		}
+		return true;
+	}
+	if (cmd == "sections") {
+		UpdatePower();
+		const auto start = std::chrono::steady_clock::now();
+		for (int i = 0; i < 100; i++) FindTrackSections();
+		const auto us = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - start).count() / 100;
+		IConsolePrint(CC_DEFAULT, "{} track tiles in {} joined sections, found in {} us", _track_sections.size(), _section_substations.size(), us);
 		return true;
 	}
 	if (cmd == "stations") {

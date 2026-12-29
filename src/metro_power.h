@@ -142,6 +142,7 @@ std::vector<std::string> MetroPowerGetIndustryLines(const Industry *i);
 uint MetroPowerGetTrainPowerPercent(const Vehicle *front);
 uint MetroPowerGetTraction(const Vehicle *front);
 bool MetroPowerRailTypeNeedsGrid(RailType railtype);
+bool MetroPowerIsTrackFed(TileIndex tile, Owner owner, bool tram);
 Owner MetroPowerGetTramTrackOwner(TileIndex tile);
 bool MetroPowerHasWorkingVentNear(const TileArea &area, uint radius, Owner owner);
 

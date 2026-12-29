@@ -589,22 +589,13 @@ static void PrepareElectrification()
 	SetCategories({
 		{STR_METRO_HEAT_RAIL_PLAIN, PC_GREY}, {STR_METRO_HEAT_RAIL_FED, PC_GREEN}, {STR_METRO_HEAT_RAIL_UNFED, PC_RED},
 	});
-	/* Tiles fed by a powered substation, by owner + 1. */
-	std::vector<uint8_t> fed(Map::Size(), 0);
-	for (const MetroPowerMapItem &item : MetroPowerGetMapItems()) {
-		if (item.kind != MetroPowerMapKind::Substation || item.state != 1) continue;
-		int cx = TileX(item.tile), cy = TileY(item.tile), r = MetroPowerSubstationRadius();
-		for (int y = std::max(0, cy - r); y <= std::min<int>(Map::MaxY(), cy + r); y++) {
-			for (int x = std::max(0, cx - r); x <= std::min<int>(Map::MaxX(), cx + r); x++) fed[TileXY(x, y).base()] = item.owner.base() + 1;
-		}
-	}
 	for (TileIndex tile(0); tile < Map::Size(); ++tile) {
-		if (const Owner owner = MetroPowerGetTramTrackOwner(tile); owner != INVALID_OWNER) _heat_levels[tile.base()] = fed[tile.base()] == owner.base() + 1 ? 2 : 3;
+		if (const Owner owner = MetroPowerGetTramTrackOwner(tile); owner != INVALID_OWNER) _heat_levels[tile.base()] = MetroPowerIsTrackFed(tile, owner, true) ? 2 : 3;
 		if (!IsTileType(tile, TileType::Railway)) continue;
 		if (!MetroPowerRailTypeNeedsGrid(GetRailType(tile))) {
 			_heat_levels[tile.base()] = 1;
 		} else {
-			_heat_levels[tile.base()] = fed[tile.base()] == GetTileOwner(tile).base() + 1 ? 2 : 3;
+			_heat_levels[tile.base()] = MetroPowerIsTrackFed(tile, GetTileOwner(tile), false) ? 2 : 3;
 		}
 	}
 }

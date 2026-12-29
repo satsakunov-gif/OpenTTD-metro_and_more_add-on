@@ -2704,11 +2704,11 @@ STR_CONFIG_SETTING_METRO_MAYOR_LOYALTY_LOYAL                    :Loyal
 STR_CONFIG_SETTING_METRO_MAYOR_LOYALTY_NORMAL                   :Normal
 STR_CONFIG_SETTING_METRO_MAYOR_LOYALTY_STRICT                   :Strict
 STR_CONFIG_SETTING_METRO_TRAINS_NEED_GRID                       :Electric trains need the power grid: {STRING2}
-STR_CONFIG_SETTING_METRO_TRAINS_NEED_GRID_HELPTEXT              :Metro mod. Electric engines of human players (rail types with catenary) pull only within 8 tiles of a substation fed by power plants. Without power they lose traction and roll to a stop. Vent shafts always need the grid.
+STR_CONFIG_SETTING_METRO_TRAINS_NEED_GRID_HELPTEXT              :Metro mod. Electric engines of human players (rail types with catenary) pull only on track joined with a piece of track within 8 tiles of a substation that has power. Without power they lose traction and roll to a stop. Vent shafts always need the grid.
 STR_CONFIG_SETTING_METRO_MAGLEV_NEEDS_GRID                      :Maglev trains need the power grid: {STRING2}
-STR_CONFIG_SETTING_METRO_MAGLEV_NEEDS_GRID_HELPTEXT             :Metro mod. Maglev trains run only near a substation with power, as electric engines do. Off in old saves that have maglev trains already.
+STR_CONFIG_SETTING_METRO_MAGLEV_NEEDS_GRID_HELPTEXT             :Metro mod. Maglev trains run only on track that a substation with power feeds, as electric engines do. Off in old saves that have maglev trains already.
 STR_CONFIG_SETTING_METRO_TRAMS_NEED_GRID                        :Trams need the power grid: {STRING2}
-STR_CONFIG_SETTING_METRO_TRAMS_NEED_GRID_HELPTEXT               :Metro mod. Trams run only near a substation with power, as electric engines do. Off in old saves that have trams already.
+STR_CONFIG_SETTING_METRO_TRAMS_NEED_GRID_HELPTEXT               :Metro mod. Trams run only on track that a substation with power feeds, as electric engines do. Off in old saves that have trams already.
 STR_METRO_POWER_ROW_PLANT_PLACE                                 :{BLACK}{STRING}: {CURRENCY_LONG}, up to {NUM} kW (by place)
 STR_METRO_POWER_HYDRO                                           :Hydroelectric dam
 STR_METRO_POWER_EFFECT_HYDRO                                    :{BLACK}A dam where a river runs down a slope, needs no fuel. The more water above it, the more power.
@@ -2717,7 +2717,7 @@ STR_METRO_POWER_PLACE_HYDRO                                     :{BLACK}A dam he
 STR_METRO_POWER_PLACE_NO_DAM                                    :{BLACK}A dam needs a slope with a river running down
 STR_METRO_POWER_PLACE_OUTPUT                                    :{BLACK}This place gives {NUM} kW of {NUM}
 STR_METRO_POWER_ERR_DAM                                         :{WHITE}... a dam goes on a slope with a river running down
-STR_METRO_POWER_SUBSTATION_REDUCED                              :{ORANGE}Not enough power, traction {NUM}%{BLACK}: demand {NUM} kW, electric trains around: {NUM}
+STR_METRO_POWER_SUBSTATION_REDUCED                              :{ORANGE}Not enough power, traction {NUM}%{BLACK}: demand {NUM} kW, electric trains fed: {NUM}
 STR_METRO_POWER_BATTERY_LINE                                    :{BLACK}Battery: charge {NUM}%, gives up to {NUM} kW
 STR_METRO_POWER_BATTERY_BUTTON                                  :{BLACK}Battery
 STR_METRO_POWER_BATTERY_TOOLTIP                                 :{BLACK}Add a battery to the substation: {CURRENCY_LONG}{}Stores spare power and gives it back in a shortage: up to {NUM} kW for {NUM} days. Available from {NUM}
@@ -2736,7 +2736,7 @@ STR_METRO_POWER_STATUS_NONE                                     : (no power)
 STR_METRO_POWER_STATUS_SHORT                                    : (power {NUM}%)
 STR_METRO_POWER_TOOLBAR_CAPTION                                 :{WHITE}Power grid
 STR_METRO_POWER_TOOLBAR_LIST_TOOLTIP                            :{BLACK}Click a tool, then the map
-STR_METRO_POWER_TOOLBAR_HINT                                    :{BLACK}Drag power lines along a straight line. A pylon goes up at most every 3 tiles, between them the wires pass over roads, tracks, water and houses. Plants, substations and vent shafts join a network when a line or another grid building touches them, as does a vanilla coal power station. A substation feeds electric trains and vent shafts 8 tiles around it. Click a grid building for its network.
+STR_METRO_POWER_TOOLBAR_HINT                                    :{BLACK}Drag power lines along a straight line. A pylon goes up at most every 3 tiles, between them the wires pass over roads, tracks, water and houses. Plants, substations and vent shafts join a network when a line or another grid building touches them, as does a vanilla coal power station. A substation feeds vent shafts 8 tiles around it, and the whole of every electric railway or tram line that comes within 8 tiles. Click a grid building for its network.
 STR_METRO_POWER_ROW_LINE                                        :{BLACK}Power line: {CURRENCY_LONG} per tile
 STR_METRO_POWER_ROW_LINE_REMOVE                                 :{BLACK}Remove power line
 STR_METRO_POWER_ROW_LOCKED                                      :{SILVER}{STRING}: from {NUM}
@@ -2749,7 +2749,7 @@ STR_METRO_POWER_NUCLEAR                                         :Nuclear power p
 STR_METRO_POWER_SOLAR                                           :Solar power plant
 STR_METRO_POWER_WIND                                            :Wind farm
 STR_METRO_POWER_VENT                                            :Vent shaft
-STR_METRO_POWER_EFFECT_SUBSTATION                               :{BLACK}Feeds electric trains and vent shafts 8 tiles around it.
+STR_METRO_POWER_EFFECT_SUBSTATION                               :{BLACK}Feeds the whole of every electric railway and tram line that comes within 8 tiles, and vent shafts 8 tiles around it.
 STR_METRO_POWER_EFFECT_GAS                                      :{BLACK}Burns oil delivered to a station next to it. Without oil the output falls to zero within a month.
 STR_METRO_POWER_EFFECT_NUCLEAR                                  :{BLACK}Needs no fuel, but its upkeep is expensive.
 STR_METRO_POWER_EFFECT_SOLAR                                    :{BLACK}Weak, needs no fuel.
@@ -2757,8 +2757,8 @@ STR_METRO_POWER_EFFECT_WIND                                     :{BLACK}Needs no
 STR_METRO_POWER_EFFECT_VENT                                     :{BLACK}Ventilates the deep metro (level -3) 8 tiles around it. Needs a substation nearby; from 1970 an emergency diesel runs it in a blackout.
 STR_METRO_POWER_CAPTION                                         :{WHITE}{STRING}
 STR_METRO_POWER_FUEL_STOCK                                      :{BLACK}{STRING} in stock: {NUM}; output now {NUM} kW
-STR_METRO_POWER_SUBSTATION_ON                                   :{GREEN}Powered{BLACK}: demand {NUM} kW, electric trains around: {NUM}
-STR_METRO_POWER_SUBSTATION_OFF                                  :{RED}No power{BLACK}: demand {NUM} kW, electric trains around: {NUM}
+STR_METRO_POWER_SUBSTATION_ON                                   :{GREEN}Powered{BLACK}: demand {NUM} kW, electric trains fed: {NUM}
+STR_METRO_POWER_SUBSTATION_OFF                                  :{RED}No power{BLACK}: demand {NUM} kW, electric trains fed: {NUM}
 STR_METRO_POWER_VENT_GRID                                       :{GREEN}Working on the grid{BLACK} ({NUM} kW)
 STR_METRO_POWER_VENT_DIESEL                                     :{YELLOW}Working on the emergency diesel{BLACK} ({NUM} kW from the grid are missing)
 STR_METRO_POWER_VENT_OFF                                        :{RED}Not working: no power{BLACK} (needs {NUM} kW)

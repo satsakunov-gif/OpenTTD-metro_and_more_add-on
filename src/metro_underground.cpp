@@ -1714,9 +1714,10 @@ bool ConMetroUnderground(std::span<std::string_view> argv)
 		auto start = ParseConsoleTile(argv[2], argv[3]);
 		CompanyID company = GetConsoleCompany();
 		if (!start.has_value() || company == CompanyID::Invalid()) return false;
+		const RailType rt = argv.size() > 4 && argv[4] == "electric" ? RAILTYPE_ELECTRIC : RAILTYPE_RAIL;
 		const Engine *engine = nullptr;
 		for (const Engine *e : Engine::IterateType(VehicleType::Train)) {
-			if (IsEngineBuildable(e->index, VehicleType::Train, company) && e->VehInfo<RailVehicleInfo>().power != 0 && e->VehInfo<RailVehicleInfo>().railtypes.Test(RAILTYPE_RAIL)) {
+			if (IsEngineBuildable(e->index, VehicleType::Train, company) && e->VehInfo<RailVehicleInfo>().power != 0 && e->VehInfo<RailVehicleInfo>().railtypes.Test(rt) && (rt == RAILTYPE_RAIL || !e->VehInfo<RailVehicleInfo>().railtypes.Test(RAILTYPE_RAIL))) {
 				engine = e;
 				break;
 			}
@@ -1732,8 +1733,8 @@ bool ConMetroUnderground(std::span<std::string_view> argv)
 			bool free = true;
 			for (int i = -1; i <= 16 && free; i++) free = IsTileType(t(i), TileType::Clear) && GetTileSlope(t(i)) == SLOPE_FLAT && GetTileZ(t(i)) == GetTileZ(x0);
 			if (!free) continue;
-			CommandCost ret = Command<Commands::BuildRailDepot>::Do(exec, t(-1), RAILTYPE_RAIL, DiagDirection::SW);
-			if (ret.Succeeded()) ret = Command<Commands::BuildRailLong>::Do(exec, t(4), t(0), RAILTYPE_RAIL, TRACK_X, BuildRailTrackFlags{}, true);
+			CommandCost ret = Command<Commands::BuildRailDepot>::Do(exec, t(-1), rt, DiagDirection::SW);
+			if (ret.Succeeded()) ret = Command<Commands::BuildRailLong>::Do(exec, t(4), t(0), rt, TRACK_X, BuildRailTrackFlags{}, true);
 			if (ret.Succeeded()) ret = Command<Commands::MetroBuildTransformer>::Do(exec, t(5), DiagDirection::NE);
 			if (ret.Succeeded()) ret = Command<Commands::MetroBuildUndergroundTrack>::Do(exec, t(16), t(6), 1, TRACK_X, false);
 			std::optional<VehicleID> vehicle;

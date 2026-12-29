@@ -2385,11 +2385,11 @@ STR_CONFIG_SETTING_METRO_MAYOR_LOYALTY_LOYAL                    :Лояльны�
 STR_CONFIG_SETTING_METRO_MAYOR_LOYALTY_NORMAL                   :Обычные
 STR_CONFIG_SETTING_METRO_MAYOR_LOYALTY_STRICT                   :Строгие
 STR_CONFIG_SETTING_METRO_TRAINS_NEED_GRID                       :Электровозам нужна электросеть: {STRING}
-STR_CONFIG_SETTING_METRO_TRAINS_NEED_GRID_HELPTEXT              :Мод «Метро». Электровозы игрока (пути с контактной сетью) тянут только в радиусе 8 тайлов от подстанции, получающей энергию от электростанций. Без питания они теряют тягу и катятся до остановки. Вентшахтам сеть нужна всегда.
+STR_CONFIG_SETTING_METRO_TRAINS_NEED_GRID_HELPTEXT              :Мод «Метро». Электровозы игрока (пути с контактной сетью) тянут только на путях, соединённых с участком в радиусе 8 тайлов от подстанции под током. Без питания они теряют тягу и катятся до остановки. Вентшахтам сеть нужна всегда.
 STR_CONFIG_SETTING_METRO_MAGLEV_NEEDS_GRID                      :Маглеву нужна электросеть: {STRING}
-STR_CONFIG_SETTING_METRO_MAGLEV_NEEDS_GRID_HELPTEXT             :Мод «Метро». Поезда на магнитной подушке едут только рядом с подстанцией под током, как электровозы. В старых сохранениях, где маглев уже ездит, настройка выключена.
+STR_CONFIG_SETTING_METRO_MAGLEV_NEEDS_GRID_HELPTEXT             :Мод «Метро». Поезда на магнитной подушке едут только по путям, которые питает подстанция под током, как электровозы. В старых сохранениях, где маглев уже ездит, настройка выключена.
 STR_CONFIG_SETTING_METRO_TRAMS_NEED_GRID                        :Трамваям нужна электросеть: {STRING}
-STR_CONFIG_SETTING_METRO_TRAMS_NEED_GRID_HELPTEXT               :Мод «Метро». Трамваи едут только рядом с подстанцией под током, как электровозы. В старых сохранениях, где трамваи уже есть, выключено.
+STR_CONFIG_SETTING_METRO_TRAMS_NEED_GRID_HELPTEXT               :Мод «Метро». Трамваи едут только по путям, которые питает подстанция под током, как электровозы. В старых сохранениях, где трамваи уже есть, выключено.
 STR_METRO_POWER_ROW_PLANT_PLACE                                 :{BLACK}{STRING}: {CURRENCY_LONG}, до {NUM} кВт (по месту)
 STR_METRO_POWER_HYDRO                                           :Гидроэлектростанция
 STR_METRO_POWER_EFFECT_HYDRO                                    :{BLACK}Дамба на склоне реки, топливо не нужно. Чем больше воды выше дамбы, тем больше ток.
@@ -2398,7 +2398,7 @@ STR_METRO_POWER_PLACE_HYDRO                                     :{BLACK}Дамб
 STR_METRO_POWER_PLACE_NO_DAM                                    :{BLACK}Дамбе нужен склон, по которому течёт река
 STR_METRO_POWER_PLACE_OUTPUT                                    :{BLACK}Это место даёт {NUM} кВт из {NUM}
 STR_METRO_POWER_ERR_DAM                                         :{WHITE}... дамба ставится на склон, по которому течёт река
-STR_METRO_POWER_SUBSTATION_REDUCED                              :{ORANGE}Тока не хватает, тяга {NUM} %{BLACK}: потребление {NUM} кВт, электровозов рядом: {NUM}
+STR_METRO_POWER_SUBSTATION_REDUCED                              :{ORANGE}Тока не хватает, тяга {NUM} %{BLACK}: потребление {NUM} кВт, питает поездов: {NUM}
 STR_METRO_POWER_BATTERY_LINE                                    :{BLACK}Батарея: заряд {NUM} %, отдаёт до {NUM} кВт
 STR_METRO_POWER_BATTERY_BUTTON                                  :{BLACK}Батарея
 STR_METRO_POWER_BATTERY_TOOLTIP                                 :{BLACK}Поставить батарею на подстанцию: {CURRENCY_LONG}{}Копит лишний ток и отдаёт его, когда не хватает: до {NUM} кВт, на {NUM} дней. Доступна с {NUM} года
@@ -2417,7 +2417,7 @@ STR_METRO_POWER_STATUS_NONE                                     : (нет ток
 STR_METRO_POWER_STATUS_SHORT                                    : (ток {NUM} %)
 STR_METRO_POWER_TOOLBAR_CAPTION                                 :{WHITE}Электросеть
 STR_METRO_POWER_TOOLBAR_LIST_TOOLTIP                            :{BLACK}Выберите инструмент, затем кликните по карте
-STR_METRO_POWER_TOOLBAR_HINT                                    :{BLACK}ЛЭП тянется прямой линией. Опора ставится не реже чем через 3 тайла, между опорами провода идут над дорогами, путями, водой и домами. Станции, подстанции и вентшахты входят в сеть, если их касается ЛЭП или другая постройка сети; так же подключается ванильная угольная электростанция. Подстанция питает электровозы и вентшахты в радиусе 8 тайлов. Клик по постройке сети — окно сети.
+STR_METRO_POWER_TOOLBAR_HINT                                    :{BLACK}ЛЭП тянется прямой линией. Опора ставится не реже чем через 3 тайла, между опорами провода идут над дорогами, путями, водой и домами. Станции, подстанции и вентшахты входят в сеть, если их касается ЛЭП или другая постройка сети; так же подключается ванильная угольная электростанция. Подстанция питает вентшахты в радиусе 8 тайлов и целиком все электрические пути и трамвайные линии, которые заходят в этот радиус. Клик по постройке сети — окно сети.
 STR_METRO_POWER_ROW_LINE                                        :{BLACK}ЛЭП: {CURRENCY_LONG} за тайл
 STR_METRO_POWER_ROW_LINE_REMOVE                                 :{BLACK}Убрать ЛЭП
 STR_METRO_POWER_ROW_LOCKED                                      :{SILVER}{STRING}: с {NUM} года
@@ -2430,7 +2430,7 @@ STR_METRO_POWER_NUCLEAR                                         :Атомная 
 STR_METRO_POWER_SOLAR                                           :Солнечная электростанция
 STR_METRO_POWER_WIND                                            :Ветряная электростанция
 STR_METRO_POWER_VENT                                            :Вентшахта
-STR_METRO_POWER_EFFECT_SUBSTATION                               :{BLACK}Питает электровозы и вентшахты в радиусе 8 тайлов.
+STR_METRO_POWER_EFFECT_SUBSTATION                               :{BLACK}Питает целиком все электрические пути и трамвайные линии, которые заходят в радиус 8 тайлов, и вентшахты в этом радиусе.
 STR_METRO_POWER_EFFECT_GAS                                      :{BLACK}Сжигает нефть, привезённую на соседнюю станцию. Без нефти мощность за месяц падает до нуля.
 STR_METRO_POWER_EFFECT_NUCLEAR                                  :{BLACK}Топливо не нужно, но содержание дорогое.
 STR_METRO_POWER_EFFECT_SOLAR                                    :{BLACK}Слабая, топливо не нужно.
@@ -2438,8 +2438,8 @@ STR_METRO_POWER_EFFECT_WIND                                     :{BLACK}Топл
 STR_METRO_POWER_EFFECT_VENT                                     :{BLACK}Проветривает глубокое метро (слой −3) в радиусе 8 тайлов. Нужна подстанция рядом; с 1970 года при блэкауте работает аварийный дизель.
 STR_METRO_POWER_CAPTION                                         :{WHITE}{STRING}
 STR_METRO_POWER_FUEL_STOCK                                      :{BLACK}{STRING} на складе: {NUM}; мощность сейчас {NUM} кВт
-STR_METRO_POWER_SUBSTATION_ON                                   :{GREEN}Под напряжением{BLACK}: потребление {NUM} кВт, электровозов рядом: {NUM}
-STR_METRO_POWER_SUBSTATION_OFF                                  :{RED}Без питания{BLACK}: потребление {NUM} кВт, электровозов рядом: {NUM}
+STR_METRO_POWER_SUBSTATION_ON                                   :{GREEN}Под напряжением{BLACK}: потребление {NUM} кВт, питает поездов: {NUM}
+STR_METRO_POWER_SUBSTATION_OFF                                  :{RED}Без питания{BLACK}: потребление {NUM} кВт, питает поездов: {NUM}
 STR_METRO_POWER_VENT_GRID                                       :{GREEN}Работает от сети{BLACK} ({NUM} кВт)
 STR_METRO_POWER_VENT_DIESEL                                     :{YELLOW}Работает на аварийном дизеле{BLACK} (из сети не хватает {NUM} кВт)
 STR_METRO_POWER_VENT_OFF                                        :{RED}Не работает: нет питания{BLACK} (нужно {NUM} кВт)
