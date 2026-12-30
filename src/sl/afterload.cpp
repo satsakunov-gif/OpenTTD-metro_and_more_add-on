@@ -4746,6 +4746,8 @@ bool AfterLoadGame()
 	MetroTramsAfterLoad();
 	MetroTrainsAfterLoad();
 	if (!SlXvIsFeaturePresent(XSLFI_METRO_UNDERGROUND, 4)) MetroUndergroundAfterLoadRailTypes();
+	extern void MetroDropLostPlatforms(); // metro_underground.cpp
+	MetroDropLostPlatforms(); // Left behind by demolished stations in older versions.
 	MetroOverlayAfterLoadTrains();
 
 	return true;

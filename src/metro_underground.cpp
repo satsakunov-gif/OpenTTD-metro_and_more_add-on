@@ -425,6 +425,23 @@ std::vector<std::pair<TileIndex, TrackBits>> MetroGetLinePieces(TileIndex start,
 	return pieces;
 }
 
+/** Forget the platforms whose station is gone: demolishing one tile of a station takes all of its tiles. */
+extern void MetroDropLostPlatforms(); // Also used by afterload.cpp.
+void MetroDropLostPlatforms()
+{
+	assert(!IsMetroOverlayActive());
+	for (auto it = _metro_underground.begin(); it != _metro_underground.end();) {
+		const TileIndex t{static_cast<uint32_t>(it->first >> 2)};
+		if (it->second.depot == METRO_UNDERGROUND_PLATFORM) MetroOverlayDropIfClear(t);
+		if (it->second.depot != METRO_UNDERGROUND_PLATFORM || IsMetroOverlayTile(t)) {
+			++it;
+			continue;
+		}
+		it = _metro_underground.erase(it);
+		MarkTileDirtyByTile(t);
+	}
+}
+
 /**
  * Build or remove underground track on a layer: one piece on one tile, or a line along X, Y or a diagonal.
  * @param flags type of operation
@@ -483,11 +500,7 @@ CommandCost CmdMetroBuildUndergroundTrack(DoCommandFlags flags, TileIndex tile, 
 				}
 				cost.AddCost(ret.GetCost());
 				done = true;
-				if (flags.Test(DoCommandFlag::Execute)) {
-					MetroOverlayDropIfClear(t);
-					_metro_underground.erase(it);
-					MarkTileDirtyByTile(t);
-				}
+				if (flags.Test(DoCommandFlag::Execute)) MetroDropLostPlatforms();
 				continue;
 			}
 			if (Owner{it->second.owner} != _current_company) {
