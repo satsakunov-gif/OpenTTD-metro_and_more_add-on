@@ -1420,6 +1420,7 @@ static bool GrowTownWithBridge(const Town *t, const TileIndex tile, const DiagDi
 
 	if (!IsValidTile(bridge_tile) || !IsValidTile(bridge_tile + delta)) return false;
 	if (!MayTownModifyRoad(bridge_tile) || !MayTownModifyRoad(bridge_tile + delta)) return false;
+	if (HasMetroPowerLine(tile) || HasMetroPowerLine(bridge_tile)) return false; // Metro mod: a ramp would take down the pylon.
 
 	/* Make sure the road can be continued past the bridge. At this point, bridge_tile holds the end tile of the bridge. */
 	if (!CanRoadContinueIntoNextTile(t, bridge_tile, bridge_dir)) return false;
@@ -1531,6 +1532,7 @@ static bool GrowTownWithTunnel(const Town *t, const TileIndex tile, const DiagDi
 
 	/* Make sure the road can be continued past the tunnel. At this point, tunnel_tile holds the end tile of the tunnel. */
 	if (!CanRoadContinueIntoNextTile(t, tunnel_tile, tunnel_dir)) return false;
+	if (HasMetroPowerLine(tile) || HasMetroPowerLine(tunnel_tile)) return false; // Metro mod.
 
 	/* Attempt to build the tunnel. Return false if it fails to let the town build a road instead. */
 	RoadType rt = GetTownRoadType();
