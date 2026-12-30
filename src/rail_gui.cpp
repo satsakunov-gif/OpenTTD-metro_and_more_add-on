@@ -1183,7 +1183,7 @@ struct BuildRailToolbarWindow : Window {
 			this->ApplyMetroLevel(true, true);
 			return;
 		}
-		if (widget == WID_RAT_METRO_INFO) return;
+		if (widget == WID_RAT_METRO_INFO || widget == WID_RAT_METRO_LEVEL_LABEL) return; // Only text.
 
 		_remove_button_clicked = false;
 
