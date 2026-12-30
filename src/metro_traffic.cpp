@@ -585,36 +585,6 @@ uint MetroTrafficGetJamPercent(TileIndex tile)
 	return std::min<uint>(slowdown, METRO_JAM_MAX_SLOWDOWN);
 }
 
-/** A car for the cinema camera. */
-static MetroTrafficActor MakeActor(const MetroCar &car)
-{
-	bool jammed = CountCarsOn(car.tile) >= 2 || MetroTrafficGetJamPercent(car.tile) >= METRO_JAM_MAX_SLOWDOWN / 2;
-	return {car.id, false, car.pos.x, car.pos.y, car.in, jammed, car.town};
-}
-
-/** All cars and pedestrians now (only in the towns on screen). */
-std::vector<MetroTrafficActor> MetroTrafficListActors()
-{
-	std::vector<MetroTrafficActor> list;
-	for (const MetroCar &car : _cars) {
-		if (car.id != 0) list.push_back(MakeActor(car));
-	}
-	MetroPeopleListActors(list);
-	return list;
-}
-
-/** The car or pedestrian with the number; false if it is gone. */
-bool MetroTrafficFindActor(uint32_t id, MetroTrafficActor &actor)
-{
-	for (const MetroCar &car : _cars) {
-		if (car.id == id && id != 0) {
-			actor = MakeActor(car);
-			return true;
-		}
-	}
-	return MetroPeopleFindActor(id, actor);
-}
-
 /** Jam in the centre of the town in percent of speed lost, for texts and the requests of the mayor. */
 uint MetroTrafficGetCentreJamPercent(TownID town)
 {

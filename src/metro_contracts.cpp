@@ -521,10 +521,12 @@ struct MetroContractsWindow : Window {
 		if (widget == WID_MCT_DETAILS) {
 			const MetroContract *c = FindContract(this->selected);
 			if (c == nullptr) return;
-			ir.top = DrawString(ir, GetString(STR_METRO_CONTRACT_DETAIL_TITLE, c->title));
+			DrawString(ir, GetString(STR_METRO_CONTRACT_DETAIL_TITLE, c->title));
+			ir.top += line;
 			ir.top = DrawStringMultiLine(ir, GetString(STR_METRO_CONTRACT_DETAIL_TEXT, c->text));
 			ir.top += line / 2;
-			ir.top = DrawString(ir, GetString(STR_METRO_CONTRACT_DETAIL_REWARD, c->reward, c->rating, c->rating));
+			DrawString(ir, GetString(STR_METRO_CONTRACT_DETAIL_REWARD, c->reward, c->rating, c->rating));
+			ir.top += line;
 			DrawString(ir, MetroContractStatus(*c));
 			if (c->text_pending) DrawString(ir.left, ir.right, r.bottom - line - WidgetDimensions::scaled.framerect.bottom, STR_METRO_CONTRACT_PENDING, TextColour::Grey, AlignmentH::End);
 		}

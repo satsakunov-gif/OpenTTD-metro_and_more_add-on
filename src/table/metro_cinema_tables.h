@@ -11,17 +11,12 @@
 #define METRO_CINEMA_TABLES_H
 
 /* All distances are in world pixels: a tile is 16 of them. */
-static constexpr uint METRO_CINEMA_SWITCH_MIN_MS = 10000;  ///< Random mode: a new target after 10..20 seconds.
+static constexpr uint METRO_CINEMA_SWITCH_MIN_MS = 10000;  ///< Auto mode: another vehicle after 10..20 seconds.
 static constexpr uint METRO_CINEMA_SWITCH_MAX_MS = 20000;
-static constexpr int METRO_CINEMA_BEHIND_PX = 24;          ///< "Behind": the camera is 1.5 tiles behind the target along its motion.
-static constexpr int METRO_CINEMA_ORBIT_MIN_PX = 64;       ///< "Orbit": circle of 4..6 tiles around the target.
-static constexpr int METRO_CINEMA_ORBIT_MAX_PX = 96;
-static constexpr uint METRO_CINEMA_ORBIT_PERIOD_MS = 24000; ///< One full circle of the orbit.
-static constexpr uint METRO_CINEMA_ORBIT_BREATH_MS = 9000;  ///< The orbit radius swings between min and max in this time.
+static constexpr int METRO_CINEMA_BEHIND_PX = 24;          ///< The camera is 1.5 tiles behind the target along its motion.
 static constexpr double METRO_CINEMA_SMOOTH_MS = 450.0;     ///< Time constant of the camera catching up with its aim.
 static constexpr int METRO_CINEMA_JUMP_PX = 64 * 16;        ///< A new target farther than 64 tiles: cut instead of gliding.
 static constexpr uint METRO_CINEMA_HINT_MS = 5000;          ///< The key hint stays this long on the full screen view.
-static constexpr uint METRO_CINEMA_FAST_TRAINS = 5;         ///< Random mode picks among this many fastest trains.
 
 /** Direction (#Direction order N, NE, E, SE, S, SW, W, NW) as a step in world x and y. */
 static constexpr int8_t _metro_cinema_dir_vec[8][2] = {

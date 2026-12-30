@@ -2777,25 +2777,20 @@ STR_METRO_HEAT_MIGRATION_IN                                     :приезжа�
 STR_METRO_HEAT_MIGRATION_IN_MUCH                                :приезжают, больше 1%
 STR_METRO_ORDER_SHOW_ROUTE_ON_MAP                               :Показать маршрут на карте
 STR_METRO_CINEMA_CAPTION                                        :{WHITE}Кинокамера
-STR_METRO_CINEMA_BEHIND                                         :Сзади (1)
-STR_METRO_CINEMA_BEHIND_TOOLTIP                                 :{BLACK}Камера идёт за целью по ходу движения
-STR_METRO_CINEMA_ORBIT                                          :Облёт (2)
-STR_METRO_CINEMA_ORBIT_TOOLTIP                                  :{BLACK}Камера кружит вокруг цели
-STR_METRO_CINEMA_RANDOM                                         :Случайный (3)
-STR_METRO_CINEMA_RANDOM_TOOLTIP                                 :{BLACK}Каждые 10–20 секунд новая интересная цель: быстрые и подземные поезда, машинки в пробках, толпа у стадиона, самолёты на взлёте
-STR_METRO_CINEMA_NEXT                                           :Следующая цель
-STR_METRO_CINEMA_NEXT_TOOLTIP                                   :{BLACK}Сразу перейти к другой интересной цели
+STR_METRO_CINEMA_FOLLOW                                         :Следить (1)
+STR_METRO_CINEMA_FOLLOW_TOOLTIP                                 :{BLACK}Камера остаётся с этим транспортом
+STR_METRO_CINEMA_AUTO                                           :Авто (2)
+STR_METRO_CINEMA_AUTO_TOOLTIP                                   :{BLACK}Каждые 10–20 секунд камера сама переходит к другому случайному транспорту вашей компании
+STR_METRO_CINEMA_NEXT                                           :Следующий
+STR_METRO_CINEMA_NEXT_TOOLTIP                                   :{BLACK}Сразу перейти к другому случайному транспорту вашей компании
+STR_METRO_CINEMA_HINT                                           :{WHITE}Esc — выход · H — интерфейс · 1 следить · 2 авто
+STR_METRO_CINEMA_TARGET_NONE                                    :У вашей компании нет транспорта в пути
+STR_METRO_CINEMA_VEHICLE_TOOLTIP                                :{BLACK}Кинокамера: плавно следовать за этим транспортом (Ctrl+K — случайный транспорт вашей компании)
 STR_METRO_CINEMA_HIDE                                           :Скрыть интерфейс (H)
 STR_METRO_CINEMA_HIDE_TOOLTIP                                   :{BLACK}Вид на весь экран поверх всех окон; H возвращает интерфейс, Esc — выход из кинокамеры
 STR_METRO_CINEMA_EXIT                                           :Выход (Esc)
 STR_METRO_CINEMA_EXIT_TOOLTIP                                   :{BLACK}Выключить кинокамеру
-STR_METRO_CINEMA_HINT                                           :{WHITE}Esc — выход · H — интерфейс · 1 сзади · 2 облёт · 3 случайный
 STR_METRO_CINEMA_TARGET_VEHICLE                                 :Камера: {VEHICLE}
-STR_METRO_CINEMA_TARGET_CAR                                     :Камера: машинка, {TOWN}
-STR_METRO_CINEMA_TARGET_PEDESTRIAN                              :Камера: пешеход, {TOWN}
-STR_METRO_CINEMA_TARGET_STADIUM                                 :День матча: стадион, {TOWN}
-STR_METRO_CINEMA_TARGET_NONE                                    :Ищу, за кем следить...
-STR_METRO_CINEMA_VEHICLE_TOOLTIP                                :{BLACK}Кинокамера: плавно следовать за этим транспортом (Ctrl+K — случайные цели)
 STR_METRO_CONTRACT_CAPTION                                      :{WHITE}Госконтракты
 STR_METRO_CONTRACT_LIST_TOOLTIP                                 :{BLACK}Предложения и контракты городов: щелчок — выбрать
 STR_METRO_CONTRACT_NONE                                         :{BLACK}Предложений пока нет. Активные города от 5000 жителей предлагают контракт раз в 1–2 года.
@@ -2857,57 +2852,52 @@ STR_METRO_ELECTION_NEWS_OTHER_WON                               :{BIG_FONT}{BLAC
 STR_METRO_AI_MAYOR_NAMED                                        :{BLACK}Мэр: {RAW_STRING} — {STRING}
 STR_METRO_DISPATCH_CAPTION                                      :{WHITE}Диспетчер
 STR_METRO_DISPATCH_CAPTION_VEHICLE                              :{WHITE}Диспетчер: {VEHICLE}
-STR_METRO_DISPATCH_SPEED                                        :{BLACK}Скорость {VELOCITY}, цель {YELLOW}{VELOCITY}{BLACK}, максимум {VELOCITY}
-STR_METRO_DISPATCH_SPEED_FREE                                   :{BLACK}Скорость {VELOCITY}, без ограничения (максимум {VELOCITY})
+STR_METRO_DISPATCH_SPEED                                        :{BLACK}Скорость {YELLOW}{VELOCITY}{BLACK}, максимум {VELOCITY}
 STR_METRO_DISPATCH_NEXT_STATION                                 :{BLACK}Следующая станция: {STATION}
-STR_METRO_DISPATCH_AT_STATION                                   :{BLACK}На станции: {STATION}
-STR_METRO_DISPATCH_NO_STATION                                   :{BLACK}Следующая станция: —
+STR_METRO_DISPATCH_AT_STATION                                   :{BLACK}На станции: {YELLOW}{STATION}
+STR_METRO_DISPATCH_NO_STATION                                   :{BLACK}Станция: —
+STR_METRO_DISPATCH_STATUS_ORDERS                                :{BLACK}Едет по приказам
+STR_METRO_DISPATCH_STATUS_NO_ORDERS                             :{BLACK}Нет приказов
+STR_METRO_DISPATCH_STATUS_STANDING                              :{BLACK}Стоит — держите W, A, S или D
+STR_METRO_DISPATCH_STATUS_DRIVING                               :{BLACK}Едет
+STR_METRO_DISPATCH_STATUS_BRAKING                               :{BLACK}Тормозит
+STR_METRO_DISPATCH_STATUS_TURNING                               :{BLACK}Разворачивается
+STR_METRO_DISPATCH_STATUS_LOADING                               :{BLACK}Погрузка, заполнено {NUM}%
+STR_METRO_DISPATCH_STATUS_UNLOADING                             :{BLACK}Разгрузка, заполнено {NUM}%
+STR_METRO_DISPATCH_STATUS_WILL_LOAD                             :{BLACK}Погрузится на следующей станции
+STR_METRO_DISPATCH_STATUS_WILL_UNLOAD                           :{BLACK}Разгрузится на следующей станции
+STR_METRO_DISPATCH_STATUS_TAKEOFF                               :{BLACK}Взлетает
+STR_METRO_DISPATCH_STATUS_LANDING                               :{BLACK}Летит на посадку: {STATION}
+STR_METRO_DISPATCH_STATUS_CRASHED                               :{RED}Авария
 STR_METRO_DISPATCH_SIGNAL_NONE                                  :{BLACK}Сигнал впереди: нет
 STR_METRO_DISPATCH_SIGNAL_GREEN                                 :{BLACK}Сигнал впереди: {GREEN}зелёный
 STR_METRO_DISPATCH_SIGNAL_RED                                   :{BLACK}Сигнал впереди: {RED}красный{BLACK} (проезд — штраф {CURRENCY_LONG})
-STR_METRO_DISPATCH_TURN                                         :{BLACK}На следующей развилке: {STRING}
-STR_METRO_DISPATCH_TURN_AUTO                                    :по маршруту
-STR_METRO_DISPATCH_TURN_LEFT                                    :налево
-STR_METRO_DISPATCH_TURN_STRAIGHT                                :прямо
-STR_METRO_DISPATCH_TURN_RIGHT                                   :направо
-STR_METRO_DISPATCH_COURSE_AUTO                                  :{BLACK}Курс: по маршруту
-STR_METRO_DISPATCH_COURSE                                       :{BLACK}Курс: {STRING}
-STR_METRO_DISPATCH_DIR_N                                        :север
-STR_METRO_DISPATCH_DIR_NE                                       :северо-восток
-STR_METRO_DISPATCH_DIR_E                                        :восток
-STR_METRO_DISPATCH_DIR_SE                                       :юго-восток
-STR_METRO_DISPATCH_DIR_S                                        :юг
-STR_METRO_DISPATCH_DIR_SW                                       :юго-запад
-STR_METRO_DISPATCH_DIR_W                                        :запад
-STR_METRO_DISPATCH_DIR_NW                                       :северо-запад
+STR_METRO_DISPATCH_STATUS_RED                                   :{BLACK}Ждёт у красного сигнала
+STR_METRO_DISPATCH_STATUS_ONE_WAY                               :{BLACK}Ждёт: сигнал встречного пути
+STR_METRO_DISPATCH_STATUS_WAY_TAKEN                             :{BLACK}Ждёт: на пути другой поезд
+STR_METRO_DISPATCH_STATUS_TRACK_END                             :{BLACK}Путь здесь кончается
+STR_METRO_DISPATCH_STATUS_NO_POWER                              :{BLACK}Стоит: нет тока от сети
+STR_METRO_DISPATCH_SIGNAL_ONE_WAY                               :{BLACK}Сигнал: {RED}встречный{BLACK} (штраф {CURRENCY_LONG})
 STR_METRO_DISPATCH_FINES                                        :{RED}Проездов на красный: {NUM}, штрафы {CURRENCY_LONG}
-STR_METRO_DISPATCH_KEYS                                         :{GRAY}W/S — скорость, пробел — стоп, F — без ограничения, A/E/D — налево/прямо/направо, Q — по маршруту, R — на красный, Esc — выход
-STR_METRO_DISPATCH_KEYS_SHIP                                    :{GRAY}W/S — скорость, пробел — стоп, F — без ограничения, A/D — курс, Q — по маршруту, Esc — выход
-STR_METRO_DISPATCH_KEYS_AIR                                     :{GRAY}W/S — скорость в полёте, F — без ограничения, T — взлёт, L — посадка, Esc — выход
-STR_METRO_DISPATCH_FASTER                                       :Быстрее (W)
-STR_METRO_DISPATCH_FASTER_TOOLTIP                               :{BLACK}Целевая скорость +10 км/ч
-STR_METRO_DISPATCH_SLOWER                                       :Медленнее (S)
-STR_METRO_DISPATCH_SLOWER_TOOLTIP                               :{BLACK}Целевая скорость −10 км/ч
-STR_METRO_DISPATCH_HALT                                         :Стоп (пробел)
-STR_METRO_DISPATCH_HALT_TOOLTIP                                 :{BLACK}Затормозить до остановки
+STR_METRO_DISPATCH_AUTOPILOT                                    :Автопилот (F)
+STR_METRO_DISPATCH_AUTOPILOT_TOOLTIP                            :{BLACK}Транспорт сам едет по приказам
 STR_METRO_DISPATCH_FREE                                         :Свободно (F)
-STR_METRO_DISPATCH_FREE_TOOLTIP                                 :{BLACK}Снять ограничение скорости
-STR_METRO_DISPATCH_LEFT                                         :Налево (A)
-STR_METRO_DISPATCH_STRAIGHT                                     :Прямо (E)
-STR_METRO_DISPATCH_RIGHT                                        :Направо (D)
-STR_METRO_DISPATCH_TURN_TOOLTIP                                 :{BLACK}Выбор на следующей развилке (стрелка или поворот); у кораблей A/D поворачивают курс
-STR_METRO_DISPATCH_AUTO                                         :По маршруту (Q)
-STR_METRO_DISPATCH_AUTO_TOOLTIP                                 :{BLACK}Вернуть выбор пути игре
+STR_METRO_DISPATCH_FREE_TOOLTIP                                 :{BLACK}Вести вручную клавишами W, A, S и D, приказы ждут
+STR_METRO_DISPATCH_W                                            :W
+STR_METRO_DISPATCH_A                                            :A
+STR_METRO_DISPATCH_S                                            :S
+STR_METRO_DISPATCH_D                                            :D
+STR_METRO_DISPATCH_WASD_TOOLTIP                                 :{BLACK}Держите клавишу или кнопку: транспорт едет в эту сторону экрана и разгоняется до максимума. Отпустите — тормозит. Две клавиши дают направления между ними. Обратное направление разворачивает
+STR_METRO_DISPATCH_LOAD                                         :Загрузить (L)
+STR_METRO_DISPATCH_LOAD_TOOLTIP                                 :{BLACK}Загрузиться на этой станции или на следующей по пути. Самолёт садится в ближайшем аэропорту
+STR_METRO_DISPATCH_UNLOAD                                       :Разгрузить (U)
+STR_METRO_DISPATCH_UNLOAD_TOOLTIP                               :{BLACK}Выгрузить всё на этой станции или на следующей по пути. Самолёт садится в ближайшем аэропорту
 STR_METRO_DISPATCH_RED                                          :На красный (R)
 STR_METRO_DISPATCH_RED_TOOLTIP                                  :{BLACK}Поезд проезжает красный сигнал впереди — штраф 10 кусков пути
-STR_METRO_DISPATCH_TAKEOFF                                      :Взлёт (T)
-STR_METRO_DISPATCH_TAKEOFF_TOOLTIP                              :{BLACK}Самолёт покидает аэропорт сейчас
-STR_METRO_DISPATCH_LAND                                         :Посадка (L)
-STR_METRO_DISPATCH_LAND_TOOLTIP                                 :{BLACK}Сесть в ближайшем ангаре
 STR_METRO_DISPATCH_EXIT                                         :Выход (Esc)
 STR_METRO_DISPATCH_EXIT_TOOLTIP                                 :{BLACK}Вернуть управление игре
 STR_METRO_DISPATCH_ERR                                          :{WHITE}Диспетчер не может это сделать...
-STR_METRO_DISPATCH_ERR_NOT_AT_AIRPORT                           :{WHITE}Самолёт не стоит в аэропорту
+STR_METRO_DISPATCH_ERR_NO_AIRPORT                               :{WHITE}Нет аэропорта, где этот самолёт может сесть
 STR_METRO_DISPATCH_VEHICLE_TOOLTIP                              :{BLACK}Диспетчер: ручное управление этим транспортом
 
 STR_METRO_DISPATCH_ERR_NETWORK                                  :{WHITE}Недоступно в сетевой игре

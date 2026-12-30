@@ -450,7 +450,8 @@ static bool CheckShipStayInDepot(Ship *v)
 	}
 
 	/* Don't leave depot if no destination set */
-	if (v->dest_tile == INVALID_TILE) return true;
+	if (MetroDispatchStaysInDepot(v)) return true; // Metro mod: no direction key is held.
+	if (v->dest_tile == INVALID_TILE && !MetroDispatchIsFree(v)) return true;
 
 	/* Don't leave depot if another vehicle is already entering/leaving */
 	/* This helps avoid CPU load if many ships are set to start at the same time */
@@ -509,6 +510,8 @@ static uint ShipAccelerate(Vehicle *v)
 
 	speed = std::min<uint>(v->cur_speed + v->acceleration, Ship::From(v)->GetEffectiveMaxSpeed());
 	speed = std::min<uint>(speed, v->current_order.GetMaxSpeed() * 2);
+	const uint metro_limit = MetroDispatchAdjustSpeed(v, INT_MAX); // Metro mod: driven by hand it brakes as fast as it accelerates.
+	if (speed > metro_limit) speed = std::max<uint>(metro_limit, v->cur_speed > v->acceleration ? v->cur_speed - v->acceleration : 0);
 
 	if (v->breakdown_ctr == 1 && v->breakdown_type == BREAKDOWN_LOW_POWER && v->cur_speed > (v->breakdown_severity * ShipVehInfo(v->engine_type)->max_speed) >> 8) {
 		if ((v->tick_counter & 0x7) == 0 && v->cur_speed > 0) {
@@ -891,6 +894,15 @@ static void ShipController(Ship *v)
 
 	if (v->current_order.IsType(OT_LOADING)) return;
 
+	/* Metro mod: driven by hand. */
+	if (MetroDispatchTakeReverse(v)) return ReverseShip(v);
+	if (StationID station = MetroDispatchTakeStation(v); station != StationID::Invalid()) {
+		v->last_station_visited = station;
+		ShipArrivesAt(v, Station::Get(station));
+		v->BeginLoading();
+		return;
+	}
+
 	if (CheckShipStayInDepot(v)) return;
 
 	v->ShowVisualEffect(UINT_MAX);
@@ -986,12 +998,13 @@ static void ShipController(Ship *v)
 				}
 			} else {
 				/* New tile */
-				if (!IsValidTile(gp.new_tile)) return ReverseShip(v);
+				if (!IsValidTile(gp.new_tile)) return MetroDispatchHoldsShip(v) ? UpdateShipSpeed(v, 0) : ReverseShip(v);
 
 				const DiagDirection diagdir = DiagdirBetweenTiles(gp.old_tile, gp.new_tile);
 				dbg_assert(diagdir != DiagDirection::Invalid);
 				const TrackBits tracks = GetAvailShipTracks(gp.new_tile, diagdir);
 				if (tracks == TRACK_BIT_NONE) {
+					if (MetroDispatchHoldsShip(v)) return UpdateShipSpeed(v, 0); // Metro mod: by hand it waits at the shore.
 					Trackdir trackdir = INVALID_TRACKDIR;
 					CheckReverseShip(v, &trackdir);
 					if (trackdir == INVALID_TRACKDIR) return ReverseShip(v);

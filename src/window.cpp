@@ -8,6 +8,7 @@
 /** @file window.cpp Windowing system, widgets and events. */
 
 #include "stdafx.h"
+#include "metro_dispatcher.h"
 #include "company_func.h"
 #include "gfx_func.h"
 #include "console_func.h"
@@ -2915,6 +2916,8 @@ void HandleKeypress(uint keycode, char32_t key)
 			if (_focused_window->HandleEditBoxKey(_focused_window->nested_focus->GetIndex(), key, keycode) == EventState::Handled) return;
 		}
 	}
+
+	if (MetroDispatchHandleKey(static_cast<uint16_t>(keycode))) return; // Metro mod: driving by hand.
 
 	/* Call the event, start with the uppermost window, but ignore the toolbar. */
 	for (Window *w : Window::IterateFromFront()) {

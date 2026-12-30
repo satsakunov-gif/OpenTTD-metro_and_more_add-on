@@ -995,29 +995,8 @@ void MetroPeopleDrawTile(const TileInfo *ti)
 }
 
 /* ---------------------------------------------------------------------------------------------- */
-/* Cinema camera, tooltip, console                                                                */
+/* Tooltip, console                                                                               */
 /* ---------------------------------------------------------------------------------------------- */
-
-static MetroTrafficActor MakeActor(const MetroPerson &p)
-{
-	return {p.id, true, p.x, p.y, p.dir, false, p.town};
-}
-
-/** Add the people on the streets. */
-void MetroPeopleListActors(std::vector<MetroTrafficActor> &list)
-{
-	for (const MetroPerson &p : _people) {
-		if (p.layer == 0 && IsVisibleState(p)) list.push_back(MakeActor(p));
-	}
-}
-
-bool MetroPeopleFindActor(uint32_t id, MetroTrafficActor &actor)
-{
-	auto it = std::ranges::find(_people, id, &MetroPerson::id);
-	if (it == _people.end() || it->layer != 0 || !IsVisibleState(*it)) return false;
-	actor = MakeActor(*it);
-	return true;
-}
 
 static std::string DescribePerson(const MetroPerson &p)
 {

@@ -6,29 +6,22 @@
  */
 
 /**
- * @file metro_cinema.cpp Metro mod: cinema camera (stage 9, decisions of the user).
+ * @file metro_cinema.cpp Metro mod: cinema camera (decisions of the user).
  *
- * The camera smoothly follows a vehicle, a private car or a pedestrian of the towns. Modes: "behind" (the camera trails
- * the target along its motion), "orbit" (it circles the target 4..6 tiles away) and "random" (every 10..20 seconds a
- * new interesting target: a fast train, an underground train, a car in a jam, the crowd at a stadium on match day, an
- * aircraft taking off or landing; each with behind or orbit). It starts from the "Cinema" button of a vehicle window
- * (that vehicle) or Ctrl+K (random). H hides the interface (a full screen view over all windows), Esc ends it.
- * Everything is on the user interface side: nothing is saved and the game is not touched. Numbers:
+ * The camera smoothly follows a vehicle, trailing it along its motion. Modes: "follow" (one vehicle) and "auto" (every
+ * 10..20 seconds the camera goes by itself to another random vehicle of the player). It starts from the "Cinema" button of
+ * a vehicle window (that vehicle) or Ctrl+K (auto). H hides the interface (a full screen view over all windows), Esc ends
+ * it. Everything is on the user interface side: nothing is saved and the game is not touched. Numbers:
  * table/metro_cinema_tables.h.
  */
 
 #include "stdafx.h"
 #include "metro_cinema.h"
-#include "metro_city.h"
 #include "metro_overlay.h"
-#include "metro_traffic.h"
 #include "metro_underground.h"
-#include "aircraft.h"
-#include "airport.h"
 #include "train.h"
-#include "town.h"
 #include "vehicle_base.h"
-#include "landscape.h"
+#include "company_func.h"
 #include "console_func.h"
 #include "console_type.h"
 #include "gfx_func.h"
@@ -48,33 +41,16 @@
 
 /** Mode of the camera. */
 enum class CinemaMode : uint8_t {
-	Behind,
-	Orbit,
-	Random,
-};
-
-/** What the camera follows. */
-enum class CinemaTarget : uint8_t {
-	None,
-	Vehicle,
-	Car,
-	Pedestrian,
-	Point, ///< A fixed tile (the stadium on match day).
+	Follow, ///< One vehicle.
+	Auto,   ///< Another random vehicle of the player every now and then.
 };
 
 static bool _cinema_active = false;
-static CinemaMode _cinema_mode = CinemaMode::Random;
-static CinemaMode _cinema_shot = CinemaMode::Behind;   ///< Behind or orbit of the current target in the random mode.
-static CinemaTarget _cinema_target = CinemaTarget::None;
-static VehicleID _cinema_vehicle = VehicleID::Invalid();
-static uint32_t _cinema_actor = 0;
-static TileIndex _cinema_point = INVALID_TILE;
-static uint16_t _cinema_town = 0;                       ///< Town of a car, pedestrian or stadium.
+static CinemaMode _cinema_mode = CinemaMode::Auto;
+static VehicleID _cinema_vehicle = VehicleID::Invalid(); ///< What the camera follows.
 static double _cam_x = 0, _cam_y = 0, _cam_z = 0;       ///< Where the camera looks now (world pixels).
 static bool _cam_valid = false;
-static double _orbit_phase = 0;                         ///< Angle of the orbit, radians.
-static uint32_t _orbit_time = 0;                        ///< For the breathing radius.
-static int32_t _switch_ms = 0;                          ///< Random mode: time left on the current target.
+static int32_t _switch_ms = 0;                          ///< Auto mode: time left on the current vehicle.
 static bool _cinema_hidden = false;                     ///< The interface is hidden (full screen view).
 static uint32_t _hint_ms = 0;                           ///< Time left to show the key hint on the full screen view.
 static bool _cinema_turned_underground = false;         ///< The camera switched the underground view on.
@@ -88,131 +64,25 @@ bool MetroCinemaIsActive()
 /* Targets                                                                                        */
 /* ---------------------------------------------------------------------------------------------- */
 
-/** Position of the target in world pixels and its direction of motion; false if it is gone. */
-static bool GetTargetPosition(double &x, double &y, double &z, int &dx, int &dy)
+/** The vehicle the camera follows, or nullptr if it is gone. */
+static const Vehicle *GetTarget()
 {
-	dx = dy = 0;
-	switch (_cinema_target) {
-		case CinemaTarget::Vehicle: {
-			const Vehicle *v = Vehicle::GetIfValid(_cinema_vehicle);
-			if (v == nullptr || v->vehstatus.Test(VehState::Crashed)) return false;
-			const Vehicle *front = v->GetMovingFront();
-			x = front->x_pos;
-			y = front->y_pos;
-			z = front->z_pos;
-			uint d = to_underlying(front->direction) & 7;
-			dx = _metro_cinema_dir_vec[d][0];
-			dy = _metro_cinema_dir_vec[d][1];
-			return true;
-		}
-		case CinemaTarget::Car:
-		case CinemaTarget::Pedestrian: {
-			MetroTrafficActor actor;
-			if (!MetroTrafficFindActor(_cinema_actor, actor)) return false;
-			x = actor.x;
-			y = actor.y;
-			z = GetSlopePixelZ(actor.x, actor.y);
-			TileIndexDiffC d = TileIndexDiffCByDiagDir(actor.dir);
-			dx = d.x;
-			dy = d.y;
-			return true;
-		}
-		case CinemaTarget::Point:
-			if (_cinema_point == INVALID_TILE) return false;
-			if (MetroCityGetMatchDayStadium(TownID(_cinema_town)) == INVALID_TILE && _cinema_mode == CinemaMode::Random) return false; // The match is over.
-			x = TileX(_cinema_point) * TILE_SIZE + TILE_SIZE;
-			y = TileY(_cinema_point) * TILE_SIZE + TILE_SIZE;
-			z = TilePixelHeight(_cinema_point);
-			return true;
-		default:
-			return false;
-	}
+	const Vehicle *v = Vehicle::GetIfValid(_cinema_vehicle);
+	return v != nullptr && v->IsPrimaryVehicle() && !v->vehstatus.Test(VehState::Crashed) ? v : nullptr;
 }
 
-static bool IsMoving(const Vehicle *v)
-{
-	return v->IsPrimaryVehicle() && !v->vehstatus.Any({VehState::Hidden, VehState::Stopped, VehState::Crashed}) && v->cur_speed > 0;
-}
-
-/** Choose a new interesting target for the random mode; false if there is nothing to follow at all. */
+/** Choose another random vehicle of the player, one that moves if there is any; false if the player has none outside the depots. */
 static bool PickRandomTarget()
 {
-	std::vector<const Vehicle *> fast, underground, aircraft, any;
+	std::vector<VehicleID> moving, standing;
 	for (const Vehicle *v : Vehicle::Iterate()) {
-		if (!IsMoving(v)) continue;
-		any.push_back(v);
-		if (v->type == VehicleType::Train) {
-			if (MetroIsVehicleUnderground(v)) {
-				underground.push_back(v);
-			} else {
-				fast.push_back(v);
-			}
-		}
-		if (v->type == VehicleType::Aircraft) {
-			uint8_t state = Aircraft::From(v)->state;
-			if (state == TAKEOFF || state == STARTTAKEOFF || state == ENDTAKEOFF || state == LANDING || state == ENDLANDING) aircraft.push_back(v);
-		}
+		if (v->owner != _local_company || !v->IsPrimaryVehicle() || v->vehstatus.Test(VehState::Crashed) || v->IsChainInDepot() || v->index == _cinema_vehicle) continue;
+		(v->cur_speed > 0 && !v->vehstatus.Test(VehState::Stopped) ? moving : standing).push_back(v->index);
 	}
-	std::sort(fast.begin(), fast.end(), [](const Vehicle *a, const Vehicle *b) { return a->cur_speed > b->cur_speed; });
-	if (fast.size() > METRO_CINEMA_FAST_TRAINS) fast.resize(METRO_CINEMA_FAST_TRAINS);
-
-	std::vector<MetroTrafficActor> jammed, walkers;
-	for (const MetroTrafficActor &a : MetroTrafficListActors()) {
-		if (a.pedestrian) {
-			walkers.push_back(a);
-		} else if (a.jammed) {
-			jammed.push_back(a);
-		}
-	}
-	std::vector<std::pair<TileIndex, uint16_t>> stadiums;
-	for (const Town *t : Town::Iterate()) {
-		TileIndex stadium = MetroCityGetMatchDayStadium(t->index);
-		if (stadium != INVALID_TILE) stadiums.emplace_back(stadium, t->index.base());
-	}
-
-	/* A random kind among those that have something, then a random one of it. */
-	enum Kind : uint8_t { Fast, Underground, Jam, Stadium, Plane, Walker, Any, KindEnd };
-	std::vector<Kind> kinds;
-	if (!fast.empty()) kinds.push_back(Fast);
-	if (!underground.empty()) kinds.push_back(Underground);
-	if (!jammed.empty()) kinds.push_back(Jam);
-	if (!stadiums.empty()) kinds.push_back(Stadium);
-	if (!aircraft.empty()) kinds.push_back(Plane);
-	if (!walkers.empty()) kinds.push_back(Walker);
-	if (kinds.empty() && !any.empty()) kinds.push_back(Any);
-	if (kinds.empty()) return false;
-
-	auto pick_vehicle = [](const std::vector<const Vehicle *> &list) {
-		_cinema_target = CinemaTarget::Vehicle;
-		_cinema_vehicle = list[InteractiveRandomRange(static_cast<uint32_t>(list.size()))]->index;
-	};
-	Kind kind = kinds[InteractiveRandomRange(static_cast<uint32_t>(kinds.size()))];
-	switch (kind) {
-		case Fast: pick_vehicle(fast); break;
-		case Underground: pick_vehicle(underground); break;
-		case Plane: pick_vehicle(aircraft); break;
-		case Any: pick_vehicle(any); break;
-		case Jam:
-		case Walker: {
-			const std::vector<MetroTrafficActor> &chosen = kind == Walker ? walkers : jammed;
-			const MetroTrafficActor &a = chosen[InteractiveRandomRange(static_cast<uint32_t>(chosen.size()))];
-			_cinema_target = a.pedestrian ? CinemaTarget::Pedestrian : CinemaTarget::Car;
-			_cinema_actor = a.id;
-			_cinema_town = a.town;
-			break;
-		}
-		case Stadium: {
-			const auto &[tile, town] = stadiums[InteractiveRandomRange(static_cast<uint32_t>(stadiums.size()))];
-			_cinema_target = CinemaTarget::Point;
-			_cinema_point = tile;
-			_cinema_town = town;
-			break;
-		}
-		default: NOT_REACHED();
-	}
-	_cinema_shot = (_cinema_target == CinemaTarget::Point || InteractiveRandomRange(2) == 0) ? CinemaMode::Orbit : CinemaMode::Behind;
 	_switch_ms = static_cast<int32_t>(METRO_CINEMA_SWITCH_MIN_MS + InteractiveRandomRange(METRO_CINEMA_SWITCH_MAX_MS - METRO_CINEMA_SWITCH_MIN_MS + 1));
-	_orbit_phase = InteractiveRandomRange(628) / 100.0;
+	const std::vector<VehicleID> &list = moving.empty() ? standing : moving;
+	if (list.empty()) return GetTarget() != nullptr; // The only one: stay with it.
+	_cinema_vehicle = list[InteractiveRandomRange(static_cast<uint32_t>(list.size()))];
 	SetWindowDirty(WindowClass::MetroCinema, 0);
 	return true;
 }
@@ -220,23 +90,7 @@ static bool PickRandomTarget()
 /** Text of the current target for the panel. */
 static std::string TargetText()
 {
-	switch (_cinema_target) {
-		case CinemaTarget::Vehicle:
-			if (Vehicle::IsValidID(_cinema_vehicle)) return GetString(STR_METRO_CINEMA_TARGET_VEHICLE, _cinema_vehicle);
-			break;
-		case CinemaTarget::Car:
-			if (Town::IsValidID(_cinema_town)) return GetString(STR_METRO_CINEMA_TARGET_CAR, _cinema_town);
-			break;
-		case CinemaTarget::Pedestrian:
-			if (Town::IsValidID(_cinema_town)) return GetString(STR_METRO_CINEMA_TARGET_PEDESTRIAN, _cinema_town);
-			break;
-		case CinemaTarget::Point:
-			if (Town::IsValidID(_cinema_town)) return GetString(STR_METRO_CINEMA_TARGET_STADIUM, _cinema_town);
-			break;
-		default:
-			break;
-	}
-	return GetString(STR_METRO_CINEMA_TARGET_NONE);
+	return GetTarget() != nullptr ? GetString(STR_METRO_CINEMA_TARGET_VEHICLE, _cinema_vehicle) : GetString(STR_METRO_CINEMA_TARGET_NONE);
 }
 
 /* ---------------------------------------------------------------------------------------------- */
@@ -256,11 +110,8 @@ static void AimViewport(Window *w, double x, double y, double z)
 /** Underground trains are seen only in the underground view: switch it on for them and back after. */
 static void UpdateUndergroundView()
 {
-	bool want = false;
-	if (_cinema_target == CinemaTarget::Vehicle) {
-		const Vehicle *v = Vehicle::GetIfValid(_cinema_vehicle);
-		want = v != nullptr && MetroIsVehicleUnderground(v->GetMovingFront());
-	}
+	const Vehicle *v = GetTarget();
+	bool want = v != nullptr && MetroIsVehicleUnderground(v->GetMovingFront());
 	if (want && !_metro_underground_view) {
 		MetroToggleUndergroundView();
 		_cinema_turned_underground = true;
@@ -273,39 +124,19 @@ static void UpdateUndergroundView()
 /** One frame of the camera. */
 static void UpdateCamera(uint delta_ms)
 {
-	if (_cinema_mode == CinemaMode::Random) {
-		_switch_ms -= static_cast<int32_t>(delta_ms);
-		if (_switch_ms <= 0 || _cinema_target == CinemaTarget::None) PickRandomTarget();
-	}
-
-	double x, y, z;
-	int dx, dy;
-	if (!GetTargetPosition(x, y, z, dx, dy)) {
-		/* The target is gone (sold, crashed, a car arrived home): find another one. */
-		if (!PickRandomTarget() || !GetTargetPosition(x, y, z, dx, dy)) {
-			_cinema_target = CinemaTarget::None;
-			return;
-		}
-	}
+	if (_cinema_mode == CinemaMode::Auto) _switch_ms -= static_cast<int32_t>(delta_ms);
+	/* The time is up or the vehicle is gone (sold, crashed): go to another one. */
+	if ((_cinema_mode == CinemaMode::Auto && _switch_ms <= 0) || GetTarget() == nullptr) PickRandomTarget();
+	const Vehicle *v = GetTarget();
+	if (v == nullptr) return;
 	UpdateUndergroundView();
 
-	CinemaMode shot = _cinema_mode == CinemaMode::Random ? _cinema_shot : _cinema_mode;
-	double aim_x = x, aim_y = y;
-	if (shot == CinemaMode::Behind) {
-		double len = std::sqrt(static_cast<double>(dx * dx + dy * dy));
-		if (len > 0) {
-			aim_x -= dx / len * METRO_CINEMA_BEHIND_PX;
-			aim_y -= dy / len * METRO_CINEMA_BEHIND_PX;
-		}
-	} else {
-		_orbit_phase += 2 * M_PI * delta_ms / METRO_CINEMA_ORBIT_PERIOD_MS;
-		if (_orbit_phase > 2 * M_PI) _orbit_phase -= 2 * M_PI;
-		_orbit_time += delta_ms;
-		double breath = 0.5 + 0.5 * std::sin(2 * M_PI * (_orbit_time % METRO_CINEMA_ORBIT_BREATH_MS) / METRO_CINEMA_ORBIT_BREATH_MS);
-		double radius = METRO_CINEMA_ORBIT_MIN_PX + (METRO_CINEMA_ORBIT_MAX_PX - METRO_CINEMA_ORBIT_MIN_PX) * breath;
-		aim_x += std::cos(_orbit_phase) * radius;
-		aim_y += std::sin(_orbit_phase) * radius;
-	}
+	const Vehicle *front = v->GetMovingFront();
+	const int8_t *dir = _metro_cinema_dir_vec[to_underlying(v->type == VehicleType::Train ? Train::From(front)->GetMovingDirection() : front->direction) & 7];
+	double len = std::hypot(dir[0], dir[1]);
+	double aim_x = front->x_pos - dir[0] / len * METRO_CINEMA_BEHIND_PX;
+	double aim_y = front->y_pos - dir[1] / len * METRO_CINEMA_BEHIND_PX;
+	double z = front->z_pos;
 
 	double dist = std::hypot(aim_x - _cam_x, aim_y - _cam_y);
 	if (!_cam_valid || dist > METRO_CINEMA_JUMP_PX) {
@@ -330,11 +161,10 @@ static void UpdateCamera(uint delta_ms)
 
 /** Widgets of the cinema panel. */
 enum MetroCinemaWidgets : WidgetID {
-	WID_MCN_BEHIND, ///< Mode "behind".
-	WID_MCN_ORBIT,  ///< Mode "orbit".
-	WID_MCN_RANDOM, ///< Mode "random".
+	WID_MCN_FOLLOW, ///< Mode "follow".
+	WID_MCN_AUTO,   ///< Mode "auto".
 	WID_MCN_TARGET, ///< What the camera follows.
-	WID_MCN_NEXT,   ///< Another random target.
+	WID_MCN_NEXT,   ///< Another random vehicle.
 	WID_MCN_HIDE,   ///< Hide the interface.
 	WID_MCN_EXIT,   ///< End the cinema.
 };
@@ -352,9 +182,8 @@ static EventState HandleCinemaKey(uint16_t keycode)
 	switch (keycode) {
 		case WKC_ESC: MetroCinemaStop(); return EventState::Handled;
 		case 'H': SetCinemaHidden(!_cinema_hidden); return EventState::Handled;
-		case '1': _cinema_mode = CinemaMode::Behind; break;
-		case '2': _cinema_mode = CinemaMode::Orbit; break;
-		case '3': _cinema_mode = CinemaMode::Random; _switch_ms = 0; break;
+		case '1': _cinema_mode = CinemaMode::Follow; break;
+		case '2': _cinema_mode = CinemaMode::Auto; _switch_ms = 0; break;
 		default: return EventState::NotHandled;
 	}
 	SetWindowDirty(WindowClass::MetroCinema, 0);
@@ -369,9 +198,8 @@ static constexpr std::initializer_list<NWidgetPart> _nested_metro_cinema_widgets
 	EndContainer(),
 	NWidget(WWT_PANEL, Colours::Grey),
 		NWidget(NWID_HORIZONTAL, NWidContainerFlag::EqualSize),
-			NWidget(WWT_TEXTBTN, Colours::Grey, WID_MCN_BEHIND), SetFill(1, 0), SetStringTip(STR_METRO_CINEMA_BEHIND, STR_METRO_CINEMA_BEHIND_TOOLTIP),
-			NWidget(WWT_TEXTBTN, Colours::Grey, WID_MCN_ORBIT), SetFill(1, 0), SetStringTip(STR_METRO_CINEMA_ORBIT, STR_METRO_CINEMA_ORBIT_TOOLTIP),
-			NWidget(WWT_TEXTBTN, Colours::Grey, WID_MCN_RANDOM), SetFill(1, 0), SetStringTip(STR_METRO_CINEMA_RANDOM, STR_METRO_CINEMA_RANDOM_TOOLTIP),
+			NWidget(WWT_TEXTBTN, Colours::Grey, WID_MCN_FOLLOW), SetFill(1, 0), SetStringTip(STR_METRO_CINEMA_FOLLOW, STR_METRO_CINEMA_FOLLOW_TOOLTIP),
+			NWidget(WWT_TEXTBTN, Colours::Grey, WID_MCN_AUTO), SetFill(1, 0), SetStringTip(STR_METRO_CINEMA_AUTO, STR_METRO_CINEMA_AUTO_TOOLTIP),
 		EndContainer(),
 		NWidget(WWT_TEXT, Colours::Invalid, WID_MCN_TARGET), SetMinimalSize(300, 12), SetFill(1, 0), SetPadding(2, 4, 2, 4),
 		NWidget(NWID_HORIZONTAL, NWidContainerFlag::EqualSize),
@@ -397,9 +225,8 @@ struct MetroCinemaWindow : Window {
 
 	void OnPaint() override
 	{
-		this->SetWidgetLoweredState(WID_MCN_BEHIND, _cinema_mode == CinemaMode::Behind);
-		this->SetWidgetLoweredState(WID_MCN_ORBIT, _cinema_mode == CinemaMode::Orbit);
-		this->SetWidgetLoweredState(WID_MCN_RANDOM, _cinema_mode == CinemaMode::Random);
+		this->SetWidgetLoweredState(WID_MCN_FOLLOW, _cinema_mode == CinemaMode::Follow);
+		this->SetWidgetLoweredState(WID_MCN_AUTO, _cinema_mode == CinemaMode::Auto);
 		this->DrawWidgets();
 	}
 
@@ -412,9 +239,8 @@ struct MetroCinemaWindow : Window {
 	void OnClick([[maybe_unused]] Point pt, WidgetID widget, [[maybe_unused]] int click_count) override
 	{
 		switch (widget) {
-			case WID_MCN_BEHIND: HandleCinemaKey('1'); break;
-			case WID_MCN_ORBIT: HandleCinemaKey('2'); break;
-			case WID_MCN_RANDOM: HandleCinemaKey('3'); break;
+			case WID_MCN_FOLLOW: HandleCinemaKey('1'); break;
+			case WID_MCN_AUTO: HandleCinemaKey('2'); break;
 			case WID_MCN_NEXT: PickRandomTarget(); this->SetDirty(); break;
 			case WID_MCN_HIDE: SetCinemaHidden(true); break;
 			case WID_MCN_EXIT: MetroCinemaStop(); break;
@@ -429,14 +255,13 @@ struct MetroCinemaWindow : Window {
 	void OnRealtimeTick(uint delta_ms) override
 	{
 		if (!_cinema_active) return;
-		CinemaTarget before = _cinema_target;
 		VehicleID vehicle = _cinema_vehicle;
 		UpdateCamera(std::min<uint>(delta_ms, 200));
 		if (_hint_ms > 0) {
 			_hint_ms = _hint_ms > delta_ms ? _hint_ms - delta_ms : 0;
 			if (_hint_ms == 0) SetWindowDirty(WindowClass::MetroCinemaView, 0);
 		}
-		if (before != _cinema_target || vehicle != _cinema_vehicle) this->SetWidgetDirty(WID_MCN_TARGET);
+		if (vehicle != _cinema_vehicle) this->SetWidgetDirty(WID_MCN_TARGET);
 	}
 };
 
@@ -525,20 +350,18 @@ static void SetCinemaHidden(bool hidden)
 /* Start and stop                                                                                 */
 /* ---------------------------------------------------------------------------------------------- */
 
-/** Start the cinema camera on a vehicle, or with random targets for an invalid one. */
+/** Start the cinema camera on a vehicle, or with random vehicles of the player for an invalid one. */
 void MetroCinemaStart(VehicleID vehicle)
 {
 	_cinema_active = true;
 	_cam_valid = false;
 	_cinema_hidden = false;
-	_orbit_time = 0;
 	if (Vehicle::IsValidID(vehicle)) {
-		_cinema_mode = CinemaMode::Behind;
-		_cinema_target = CinemaTarget::Vehicle;
+		_cinema_mode = CinemaMode::Follow;
 		_cinema_vehicle = Vehicle::Get(vehicle)->First()->index;
 	} else {
-		_cinema_mode = CinemaMode::Random;
-		_cinema_target = CinemaTarget::None;
+		_cinema_mode = CinemaMode::Auto;
+		_cinema_vehicle = VehicleID::Invalid();
 		_switch_ms = 0;
 	}
 	Window *w = FindWindowById(WindowClass::MetroCinema, 0);
@@ -555,16 +378,16 @@ void MetroCinemaStop()
 	_cinema_active = false;
 	if (_cinema_turned_underground && _metro_underground_view) MetroToggleUndergroundView();
 	_cinema_turned_underground = false;
-	_cinema_target = CinemaTarget::None;
+	_cinema_vehicle = VehicleID::Invalid();
 	CloseWindowById(WindowClass::MetroCinemaView, 0);
 	CloseWindowById(WindowClass::MetroCinema, 0);
 }
 
-/** Console "metro_cinema [start [vehicle] | stop | mode <0-2> | hide | status]". */
+/** Console "metro_cinema [start [vehicle] | stop | mode <0-1> | next | hide | status]". */
 bool ConMetroCinema(std::span<std::string_view> argv)
 {
 	if (argv.size() < 2) {
-		IConsolePrint(CC_HELP, "Metro mod cinema camera. Usage: metro_cinema start [vehicle] | stop | mode <0 behind, 1 orbit, 2 random> | next | hide | status");
+		IConsolePrint(CC_HELP, "Metro mod cinema camera. Usage: metro_cinema start [vehicle] | stop | mode <0 follow, 1 auto> | next | hide | status");
 		return true;
 	}
 	std::string_view cmd = argv[1];
@@ -574,7 +397,7 @@ bool ConMetroCinema(std::span<std::string_view> argv)
 	} else if (cmd == "stop") {
 		MetroCinemaStop();
 	} else if (cmd == "mode" && argv.size() > 2) {
-		HandleCinemaKey(static_cast<uint16_t>('1' + std::min<uint>(ParseInteger<uint>(argv[2]).value_or(2), 2)));
+		HandleCinemaKey(static_cast<uint16_t>('1' + std::min<uint>(ParseInteger<uint>(argv[2]).value_or(1), 1)));
 	} else if (cmd == "next") {
 		PickRandomTarget();
 	} else if (cmd == "hide") {
@@ -583,7 +406,7 @@ bool ConMetroCinema(std::span<std::string_view> argv)
 		/* Advance the camera without a screen (tests): frame <ms>. */
 		if (_cinema_active) UpdateCamera(argv.size() > 2 ? ParseInteger<uint>(argv[2]).value_or(30) : 30);
 	}
-	IConsolePrint(CC_INFO, "cinema: active {}, mode {}, shot {}, target {} '{}', camera ({:.0f}, {:.0f}, {:.0f}), next switch in {} ms, hidden {}, underground view by camera {}",
-			_cinema_active, to_underlying(_cinema_mode), to_underlying(_cinema_shot), to_underlying(_cinema_target), TargetText(), _cam_x / TILE_SIZE, _cam_y / TILE_SIZE, _cam_z, _switch_ms, _cinema_hidden, _cinema_turned_underground);
+	IConsolePrint(CC_INFO, "cinema: active {}, mode {}, vehicle {} '{}', camera ({:.0f}, {:.0f}, {:.0f}), next switch in {} ms, hidden {}, underground view by camera {}",
+			_cinema_active, to_underlying(_cinema_mode), _cinema_vehicle, TargetText(), _cam_x / TILE_SIZE, _cam_y / TILE_SIZE, _cam_z, _switch_ms, _cinema_hidden, _cinema_turned_underground);
 	return true;
 }

@@ -22,6 +22,7 @@
 #include "../core/utf8.hpp"
 #include "../fileio_func.h"
 #include "../framerate_type.h"
+#include "../metro_dispatcher.h"
 #include "../scope.h"
 #include "sdl2_v.h"
 #include <SDL.h>
@@ -1012,6 +1013,12 @@ void VideoDriver_SDL_Base::InputLoop()
 	_dirkeys.Set(DirectionKey::Up, keys[SDL_SCANCODE_UP]);
 	_dirkeys.Set(DirectionKey::Right, keys[SDL_SCANCODE_RIGHT]);
 	_dirkeys.Set(DirectionKey::Down, keys[SDL_SCANCODE_DOWN]);
+
+	/* Metro mod: driving by hand. */
+	MetroDispatchHoldKey('W', keys[SDL_SCANCODE_W]);
+	MetroDispatchHoldKey('A', keys[SDL_SCANCODE_A]);
+	MetroDispatchHoldKey('S', keys[SDL_SCANCODE_S]);
+	MetroDispatchHoldKey('D', keys[SDL_SCANCODE_D]);
 
 	if (old_ctrl_pressed != _ctrl_pressed) HandleCtrlChanged();
 	if (old_shift_pressed != _shift_pressed) HandleShiftChanged();

@@ -10,6 +10,7 @@
 #include "stdafx.h"
 #include "aircraft.h"
 #include "metro_dispatcher.h"
+#include "table/metro_dispatcher_tables.h"
 #include "landscape.h"
 #include "news_func.h"
 #include "newgrf_engine.h"
@@ -1667,7 +1668,7 @@ static void AircraftEventHandler_InHangar(Aircraft *v, const AirportFTAClass *ap
 	if (AirportHasBlock(v, &apc->layout[v->pos], apc)) return;
 
 	/* We are already at the target airport, we need to find a terminal */
-	if (v->current_order.GetDestination() == v->targetairport) {
+	if (v->current_order.GetDestination() == v->targetairport && !MetroDispatchTakesOff(v)) {
 		/* FindFreeTerminal:
 		 * 1. Find a free terminal, 2. Occupy it, 3. Set the vehicle's state to that terminal */
 		if (v->subtype == AIR_HELICOPTER) {
@@ -2217,6 +2218,30 @@ static void AircraftHandleDestTooFar(Aircraft *v, bool too_far)
  * @param loop How many times has this been called during this tick.
  * @return \c true iff another loop can take place, i.e. the vehicle still exists.
  */
+/** Metro mod: one step of an aircraft that is flown by hand. */
+static void AircraftFlyByHand(Aircraft *v)
+{
+	Direction wanted = MetroDispatchFlightDirection(v);
+	if (v->turn_counter != 0) v->turn_counter--;
+	if (wanted != v->direction && v->turn_counter == 0) {
+		v->direction = ChangeDir(v->direction, LimitDirDiff(DirDifference(wanted, v->direction)));
+		v->turn_counter = METRO_DISPATCH_FLIGHT_TURN * _settings_game.vehicle.plane_speed;
+	}
+	v->number_consecutive_turns = 0;
+	v->tile = TileIndex{};
+
+	const int margin = METRO_DISPATCH_FLIGHT_MARGIN * TILE_SIZE;
+	for (int count = UpdateAircraftSpeed(v, SPEED_LIMIT_NONE, false); count > 0; count--) {
+		GetNewVehiclePosResult gp = GetNewVehiclePos(v);
+		/* Don't leave the map: only steps back to its middle are allowed at the edge. */
+		int x = static_cast<int>(gp.x), y = static_cast<int>(gp.y);
+		const int max_x = Map::SizeX() * TILE_SIZE - margin, max_y = Map::SizeY() * TILE_SIZE - margin;
+		if ((x < margin && x < v->x_pos) || (x > max_x && x > v->x_pos)) x = v->x_pos;
+		if ((y < margin && y < v->y_pos) || (y > max_y && y > v->y_pos)) y = v->y_pos;
+		SetAircraftPosition(v, x, y, GetAircraftFlightLevel(v));
+	}
+}
+
 static bool AircraftEventHandler(Aircraft *v, int loop)
 {
 	if (v->vehstatus.Test(VehState::Crashed)) {
@@ -2249,6 +2274,17 @@ static bool AircraftEventHandler(Aircraft *v, int loop)
 		v->PlayLeaveStationSound();
 		return true;
 	}
+
+	/* Metro mod: driven by hand. */
+	if (MetroDispatchTakeStation(v) != StationID::Invalid()) {
+		AircraftEntersTerminal(v);
+		return true;
+	}
+	if (MetroDispatchFliesFree(v)) {
+		AircraftFlyByHand(v);
+		return true;
+	}
+	if (MetroDispatchIsFree(v) && v->state == FLYING && v->current_order.IsType(OT_GOTO_STATION) && v->targetairport != v->current_order.GetDestination()) AircraftNextAirportPos_and_Order(v);
 
 	if (v->state >= ENDTAKEOFF && v->state <= HELIENDLANDING) {
 		/* If we are flying, unconditionally clear the 'dest too far' state. */

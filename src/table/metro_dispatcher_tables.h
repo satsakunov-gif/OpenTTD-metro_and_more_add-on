@@ -10,8 +10,10 @@
 #ifndef METRO_DISPATCHER_TABLES_H
 #define METRO_DISPATCHER_TABLES_H
 
-static constexpr int METRO_DISPATCH_SPEED_STEP = 10;     ///< W / S change the target speed by this many km-ish/h.
 static constexpr uint METRO_DISPATCH_RED_FINE_PIECES = 10; ///< Running a red signal costs this many rail pieces (with inflation).
 static constexpr uint METRO_DISPATCH_SIGNAL_LOOKAHEAD = 16; ///< Tiles searched for the next signal on the panel.
+
+static constexpr uint METRO_DISPATCH_FLIGHT_TURN = 6;       ///< An aircraft flown by hand turns by 45 degrees in this many steps, times the plane speed setting.
+static constexpr int METRO_DISPATCH_FLIGHT_MARGIN = 3;       ///< It stays this many tiles away from the edge of the map.
 
 #endif /* METRO_DISPATCHER_TABLES_H */

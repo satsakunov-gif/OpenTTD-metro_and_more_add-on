@@ -19,8 +19,6 @@ void MetroPeopleReset();
 void MetroPeopleTick();
 void MetroPeopleUpdateView();
 void MetroPeopleDrawTile(const TileInfo *ti);
-void MetroPeopleListActors(std::vector<MetroTrafficActor> &list);
-bool MetroPeopleFindActor(uint32_t id, MetroTrafficActor &actor);
 uint MetroPeopleWanted(const Town *t);
 bool MetroPeopleShowTooltip(Window *w, TileIndex tile);
 void MetroPeopleConsoleStatus();

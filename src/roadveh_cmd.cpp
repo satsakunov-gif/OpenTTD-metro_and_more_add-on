@@ -861,7 +861,7 @@ int RoadVehicle::UpdateSpeed(int max_speed)
 		case AccelerationModel::Realistic: {
 			GroundVehicleAcceleration acceleration = this->GetAcceleration();
 			if (this->overtaking != 0 && traction > 0) acceleration.acceleration += 256;
-			return this->DoUpdateSpeed(acceleration, (this->GetAccelerationStatus() == AS_BRAKE || traction == 0) ? 0 : 4, max_speed, max_speed, false);
+			return this->DoUpdateSpeed(acceleration, (this->GetAccelerationStatus() == AS_BRAKE || traction == 0 || MetroDispatchAdjustSpeed(this, 1) == 0) ? 0 : 4, max_speed, max_speed, false);
 		}
 	}
 }
@@ -1279,6 +1279,12 @@ static Trackdir RoadFindPathToDest(RoadVehicle *v, TileIndex tile, DiagDirection
 		}
 	}
 
+	/* Metro mod: the dispatcher chooses the turn. */
+	if (Trackdir manual = MetroDispatchChooseRoadTrackdir(v, enterdir, ts.trackdirs); manual != INVALID_TRACKDIR) {
+		if (v->cached_path != nullptr) v->cached_path->clear();
+		return FilterRedSignal(manual);
+	}
+
 	if (v->dest_tile == INVALID_TILE) {
 		/* We've got no destination, pick a random track */
 		return FilterRedSignal(static_cast<Trackdir>(PickRandomBit(ts.trackdirs)));
@@ -1291,12 +1297,6 @@ static Trackdir RoadFindPathToDest(RoadVehicle *v, TileIndex tile, DiagDirection
 			v->cached_path->clear();
 		}
 		return FilterRedSignal(static_cast<Trackdir>(FindFirstBit(ts.trackdirs)));
-	}
-
-	/* Metro mod: the dispatcher chooses the turn at this junction. */
-	if (Trackdir manual = MetroDispatchChooseRoadTrackdir(v, enterdir, ts.trackdirs); manual != INVALID_TRACKDIR) {
-		if (v->cached_path != nullptr) v->cached_path->clear();
-		return FilterRedSignal(manual);
 	}
 
 	/* Path cache is out of date, clear it */
@@ -2111,7 +2111,8 @@ again:
 
 			v->last_station_visited = st->index;
 
-			if (IsDriveThroughStopTile(v->tile) || (v->current_order.IsType(OT_GOTO_STATION) && v->current_order.GetDestination() == st->index)) {
+			if (IsDriveThroughStopTile(v->tile) || (v->current_order.IsType(OT_GOTO_STATION) && v->current_order.GetDestination() == st->index) ||
+					(MetroDispatchIsFree(v) && MetroDispatchStopsAtStation(v, st->index))) { // Metro mod: load or unload by hand.
 				RoadVehArrivesAt(v, st);
 				v->BeginLoading();
 				TriggerRoadStopRandomisation(st, v->tile, StationRandomTrigger::VehicleArrives);
@@ -2189,12 +2190,22 @@ static bool RoadVehController(RoadVehicle *v)
 
 	if (v->current_order.IsType(OT_LOADING)) return true;
 
+	/* Metro mod: driven by hand. */
+	MetroDispatchTurnRoadVehicle(v);
+	if (StationID station = MetroDispatchTakeStation(v); station != StationID::Invalid()) {
+		v->last_station_visited = station;
+		RoadVehArrivesAt(v, Station::Get(station));
+		v->BeginLoading();
+		return true;
+	}
+
 	v->HandleWaiting(false, true);
 	if (v->current_order.IsType(OT_WAITING)) return true;
 
 	if (v->IsInDepot()) {
 		/* Check if we should wait here for unbunching. */
 		if (v->IsWaitingForUnbunching()) return true;
+		if (MetroDispatchStaysInDepot(v)) return true; // Metro mod: no direction key is held.
 		if (RoadVehLeaveDepot(v, true)) return true;
 	}
 

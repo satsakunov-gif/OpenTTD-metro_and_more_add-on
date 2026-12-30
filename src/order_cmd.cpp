@@ -8,6 +8,7 @@
 /** @file order_cmd.cpp Handling of orders. */
 
 #include "stdafx.h"
+#include "metro_dispatcher.h"
 #include "debug.h"
 #include "command_func.h"
 #include "metro_overlay.h"
@@ -4227,6 +4228,11 @@ bool UpdateOrderDest(Vehicle *v, const Order *order, int conditional_depth, bool
  */
 bool ProcessOrders(Vehicle *v)
 {
+	if (MetroDispatchIsFree(v)) { // Metro mod: driven by hand, the orders wait.
+		MetroDispatchProcessOrders(v);
+		return false;
+	}
+
 	switch (v->current_order.GetType()) {
 		case OT_GOTO_DEPOT:
 			/* Let a depot order in the orderlist interrupt. */
@@ -4369,6 +4375,7 @@ bool Order::ShouldStopAtStation(StationID last_station_visited, StationID statio
  */
 bool Order::ShouldStopAtStation(const Vehicle *v, StationID station, bool waypoint) const
 {
+	if (MetroDispatchIsFree(v)) return !waypoint && MetroDispatchStopsAtStation(v, station); // Metro mod: driven by hand.
 	return this->ShouldStopAtStation(v->last_station_visited, station, waypoint);
 }
 

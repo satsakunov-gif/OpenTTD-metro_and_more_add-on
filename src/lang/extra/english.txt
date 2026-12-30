@@ -3096,25 +3096,20 @@ STR_METRO_HEAT_MIGRATION_IN                                     :arriving
 STR_METRO_HEAT_MIGRATION_IN_MUCH                                :arriving, over 1%
 STR_METRO_ORDER_SHOW_ROUTE_ON_MAP                               :Show route on the map
 STR_METRO_CINEMA_CAPTION                                        :{WHITE}Cinema camera
-STR_METRO_CINEMA_BEHIND                                         :Behind (1)
-STR_METRO_CINEMA_BEHIND_TOOLTIP                                 :{BLACK}The camera trails the target along its motion
-STR_METRO_CINEMA_ORBIT                                          :Orbit (2)
-STR_METRO_CINEMA_ORBIT_TOOLTIP                                  :{BLACK}The camera circles the target
-STR_METRO_CINEMA_RANDOM                                         :Random (3)
-STR_METRO_CINEMA_RANDOM_TOOLTIP                                 :{BLACK}A new interesting target every 10-20 seconds: fast and underground trains, cars in jams, stadium crowds, aircraft taking off
-STR_METRO_CINEMA_NEXT                                           :Next target
-STR_METRO_CINEMA_NEXT_TOOLTIP                                   :{BLACK}Follow another interesting target now
+STR_METRO_CINEMA_FOLLOW                                         :Follow (1)
+STR_METRO_CINEMA_FOLLOW_TOOLTIP                                 :{BLACK}The camera stays with this vehicle
+STR_METRO_CINEMA_AUTO                                           :Auto (2)
+STR_METRO_CINEMA_AUTO_TOOLTIP                                   :{BLACK}Every 10-20 seconds the camera goes by itself to another random vehicle of your company
+STR_METRO_CINEMA_NEXT                                           :Next vehicle
+STR_METRO_CINEMA_NEXT_TOOLTIP                                   :{BLACK}Go to another random vehicle of your company now
+STR_METRO_CINEMA_HINT                                           :{WHITE}Esc - exit · H - interface · 1 follow · 2 auto
+STR_METRO_CINEMA_TARGET_NONE                                    :Your company has no vehicles on the way
+STR_METRO_CINEMA_VEHICLE_TOOLTIP                                :{BLACK}Cinema camera: follow this vehicle smoothly (Ctrl+K - random vehicles of your company)
 STR_METRO_CINEMA_HIDE                                           :Hide interface (H)
 STR_METRO_CINEMA_HIDE_TOOLTIP                                   :{BLACK}Full screen view over all windows; H brings the interface back, Esc ends the cinema
 STR_METRO_CINEMA_EXIT                                           :Exit (Esc)
 STR_METRO_CINEMA_EXIT_TOOLTIP                                   :{BLACK}End the cinema camera
-STR_METRO_CINEMA_HINT                                           :{WHITE}Esc - exit · H - interface · 1 behind · 2 orbit · 3 random
 STR_METRO_CINEMA_TARGET_VEHICLE                                 :Following: {VEHICLE}
-STR_METRO_CINEMA_TARGET_CAR                                     :Following: a car in {TOWN}
-STR_METRO_CINEMA_TARGET_PEDESTRIAN                              :Following: a pedestrian in {TOWN}
-STR_METRO_CINEMA_TARGET_STADIUM                                 :Match day at the stadium of {TOWN}
-STR_METRO_CINEMA_TARGET_NONE                                    :Looking for something to follow...
-STR_METRO_CINEMA_VEHICLE_TOOLTIP                                :{BLACK}Cinema camera: follow this vehicle smoothly (Ctrl+K - random targets)
 STR_METRO_CONTRACT_CAPTION                                      :{WHITE}Government contracts
 STR_METRO_CONTRACT_LIST_TOOLTIP                                 :{BLACK}Offers and contracts of the towns: click to select
 STR_METRO_CONTRACT_NONE                                         :{BLACK}No offers yet. Active towns of 5000 people offer a contract every 1-2 years.
@@ -3176,57 +3171,52 @@ STR_METRO_ELECTION_NEWS_OTHER_WON                               :{BIG_FONT}{BLAC
 STR_METRO_AI_MAYOR_NAMED                                        :{BLACK}Mayor: {RAW_STRING} - {STRING}
 STR_METRO_DISPATCH_CAPTION                                      :{WHITE}Dispatcher
 STR_METRO_DISPATCH_CAPTION_VEHICLE                              :{WHITE}Dispatcher: {VEHICLE}
-STR_METRO_DISPATCH_SPEED                                        :{BLACK}Speed {VELOCITY}, target {YELLOW}{VELOCITY}{BLACK}, maximum {VELOCITY}
-STR_METRO_DISPATCH_SPEED_FREE                                   :{BLACK}Speed {VELOCITY}, no limit (maximum {VELOCITY})
+STR_METRO_DISPATCH_SPEED                                        :{BLACK}Speed {YELLOW}{VELOCITY}{BLACK}, maximum {VELOCITY}
 STR_METRO_DISPATCH_NEXT_STATION                                 :{BLACK}Next station: {STATION}
-STR_METRO_DISPATCH_AT_STATION                                   :{BLACK}At station: {STATION}
-STR_METRO_DISPATCH_NO_STATION                                   :{BLACK}Next station: -
+STR_METRO_DISPATCH_AT_STATION                                   :{BLACK}At station: {YELLOW}{STATION}
+STR_METRO_DISPATCH_NO_STATION                                   :{BLACK}Station: -
+STR_METRO_DISPATCH_STATUS_ORDERS                                :{BLACK}Follows its orders
+STR_METRO_DISPATCH_STATUS_NO_ORDERS                             :{BLACK}No orders
+STR_METRO_DISPATCH_STATUS_STANDING                              :{BLACK}Standing - hold W, A, S or D to go
+STR_METRO_DISPATCH_STATUS_DRIVING                               :{BLACK}Going
+STR_METRO_DISPATCH_STATUS_BRAKING                               :{BLACK}Braking
+STR_METRO_DISPATCH_STATUS_TURNING                               :{BLACK}Turning back
+STR_METRO_DISPATCH_STATUS_LOADING                               :{BLACK}Loading, {NUM}% full
+STR_METRO_DISPATCH_STATUS_UNLOADING                             :{BLACK}Unloading, {NUM}% full
+STR_METRO_DISPATCH_STATUS_WILL_LOAD                             :{BLACK}Will load at the next station
+STR_METRO_DISPATCH_STATUS_WILL_UNLOAD                           :{BLACK}Will unload at the next station
+STR_METRO_DISPATCH_STATUS_TAKEOFF                               :{BLACK}Taking off
+STR_METRO_DISPATCH_STATUS_LANDING                               :{BLACK}Flies to land at {STATION}
+STR_METRO_DISPATCH_STATUS_CRASHED                               :{RED}Crashed
 STR_METRO_DISPATCH_SIGNAL_NONE                                  :{BLACK}Signal ahead: none
 STR_METRO_DISPATCH_SIGNAL_GREEN                                 :{BLACK}Signal ahead: {GREEN}green
 STR_METRO_DISPATCH_SIGNAL_RED                                   :{BLACK}Signal ahead: {RED}red{BLACK} (running it costs {CURRENCY_LONG})
-STR_METRO_DISPATCH_TURN                                         :{BLACK}At the next junction: {STRING}
-STR_METRO_DISPATCH_TURN_AUTO                                    :by route
-STR_METRO_DISPATCH_TURN_LEFT                                    :left
-STR_METRO_DISPATCH_TURN_STRAIGHT                                :straight
-STR_METRO_DISPATCH_TURN_RIGHT                                   :right
-STR_METRO_DISPATCH_COURSE_AUTO                                  :{BLACK}Course: by route
-STR_METRO_DISPATCH_COURSE                                       :{BLACK}Course: {STRING}
-STR_METRO_DISPATCH_DIR_N                                        :north
-STR_METRO_DISPATCH_DIR_NE                                       :north-east
-STR_METRO_DISPATCH_DIR_E                                        :east
-STR_METRO_DISPATCH_DIR_SE                                       :south-east
-STR_METRO_DISPATCH_DIR_S                                        :south
-STR_METRO_DISPATCH_DIR_SW                                       :south-west
-STR_METRO_DISPATCH_DIR_W                                        :west
-STR_METRO_DISPATCH_DIR_NW                                       :north-west
+STR_METRO_DISPATCH_STATUS_RED                                   :{BLACK}Waiting at the red signal
+STR_METRO_DISPATCH_STATUS_ONE_WAY                               :{BLACK}Waiting: one-way signal ahead
+STR_METRO_DISPATCH_STATUS_WAY_TAKEN                             :{BLACK}Waiting: another train is on the way
+STR_METRO_DISPATCH_STATUS_TRACK_END                             :{BLACK}The track ends here
+STR_METRO_DISPATCH_STATUS_NO_POWER                              :{BLACK}Standing: no power from the grid
+STR_METRO_DISPATCH_SIGNAL_ONE_WAY                               :{BLACK}Signal: {RED}against you{BLACK} (running it: {CURRENCY_LONG})
 STR_METRO_DISPATCH_FINES                                        :{RED}Red signals run: {NUM}, fines {CURRENCY_LONG}
-STR_METRO_DISPATCH_KEYS                                         :{GRAY}W/S speed, space stop, F no limit, A/E/D left/straight/right, Q by route, R run red, Esc exit
-STR_METRO_DISPATCH_KEYS_SHIP                                    :{GRAY}W/S speed, space stop, F no limit, A/D course, Q by route, Esc exit
-STR_METRO_DISPATCH_KEYS_AIR                                     :{GRAY}W/S speed in flight, F no limit, T take off, L land, Esc exit
-STR_METRO_DISPATCH_FASTER                                       :Faster (W)
-STR_METRO_DISPATCH_FASTER_TOOLTIP                               :{BLACK}Target speed +10 km/h
-STR_METRO_DISPATCH_SLOWER                                       :Slower (S)
-STR_METRO_DISPATCH_SLOWER_TOOLTIP                               :{BLACK}Target speed -10 km/h
-STR_METRO_DISPATCH_HALT                                         :Stop (space)
-STR_METRO_DISPATCH_HALT_TOOLTIP                                 :{BLACK}Brake to a halt
+STR_METRO_DISPATCH_AUTOPILOT                                    :Autopilot (F)
+STR_METRO_DISPATCH_AUTOPILOT_TOOLTIP                            :{BLACK}The vehicle follows its orders by itself
 STR_METRO_DISPATCH_FREE                                         :Free (F)
-STR_METRO_DISPATCH_FREE_TOOLTIP                                 :{BLACK}Remove the speed limit
-STR_METRO_DISPATCH_LEFT                                         :Left (A)
-STR_METRO_DISPATCH_STRAIGHT                                     :Straight (E)
-STR_METRO_DISPATCH_RIGHT                                        :Right (D)
-STR_METRO_DISPATCH_TURN_TOOLTIP                                 :{BLACK}Choice at the next junction (switch or turn); ships: A/D turn the course
-STR_METRO_DISPATCH_AUTO                                         :By route (Q)
-STR_METRO_DISPATCH_AUTO_TOOLTIP                                 :{BLACK}Give the choice of the way back to the game
+STR_METRO_DISPATCH_FREE_TOOLTIP                                 :{BLACK}Drive by hand with W, A, S and D, the orders wait
+STR_METRO_DISPATCH_W                                            :W
+STR_METRO_DISPATCH_A                                            :A
+STR_METRO_DISPATCH_S                                            :S
+STR_METRO_DISPATCH_D                                            :D
+STR_METRO_DISPATCH_WASD_TOOLTIP                                 :{BLACK}Hold the key or the button: the vehicle goes in this direction of the screen, up to its maximum speed. Release: it brakes. Two keys give the directions between. The opposite direction turns it back
+STR_METRO_DISPATCH_LOAD                                         :Load (L)
+STR_METRO_DISPATCH_LOAD_TOOLTIP                                 :{BLACK}Load at this station, or at the next one the vehicle comes to. Aircraft land at the nearest airport
+STR_METRO_DISPATCH_UNLOAD                                       :Unload (U)
+STR_METRO_DISPATCH_UNLOAD_TOOLTIP                               :{BLACK}Unload everything at this station, or at the next one the vehicle comes to. Aircraft land at the nearest airport
 STR_METRO_DISPATCH_RED                                          :Run red (R)
 STR_METRO_DISPATCH_RED_TOOLTIP                                  :{BLACK}The train passes the red signal ahead - a fine of 10 rail pieces
-STR_METRO_DISPATCH_TAKEOFF                                      :Take off (T)
-STR_METRO_DISPATCH_TAKEOFF_TOOLTIP                              :{BLACK}The aircraft leaves the airport now
-STR_METRO_DISPATCH_LAND                                         :Land (L)
-STR_METRO_DISPATCH_LAND_TOOLTIP                                 :{BLACK}Land at the nearest hangar
 STR_METRO_DISPATCH_EXIT                                         :Exit (Esc)
 STR_METRO_DISPATCH_EXIT_TOOLTIP                                 :{BLACK}Give the control back to the game
 STR_METRO_DISPATCH_ERR                                          :{WHITE}The dispatcher can't do that...
-STR_METRO_DISPATCH_ERR_NOT_AT_AIRPORT                           :{WHITE}The aircraft is not standing at an airport
+STR_METRO_DISPATCH_ERR_NO_AIRPORT                               :{WHITE}There is no airport this aircraft can land at
 STR_METRO_DISPATCH_VEHICLE_TOOLTIP                              :{BLACK}Dispatcher: control this vehicle by hand
 
 STR_METRO_DISPATCH_ERR_NETWORK                                  :{WHITE}Not available in a network game

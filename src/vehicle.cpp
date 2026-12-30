@@ -8,6 +8,7 @@
 /** @file vehicle.cpp Base implementations of all vehicles. */
 
 #include "stdafx.h"
+#include "metro_dispatcher.h"
 #include "metro_lines.h"
 #include "signal_func.h"
 #include "metro_underground.h"
@@ -3444,7 +3445,9 @@ void Vehicle::BeginLoading()
 	}
 
 	bool no_load_prepare = false;
-	if (this->current_order.IsType(OT_GOTO_STATION) &&
+	if (MetroDispatchIsFree(this)) {
+		MetroDispatchBeginLoading(this); // Metro mod: load or unload by hand.
+	} else if (this->current_order.IsType(OT_GOTO_STATION) &&
 			this->current_order.GetDestination() == this->last_station_visited) {
 		this->DeleteUnreachedImplicitOrders();
 

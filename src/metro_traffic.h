@@ -34,20 +34,6 @@ const std::unordered_map<uint16_t, bool> &MetroTownsInView();
 uint MetroTownMatchCrowd(const Town *t);
 uint32_t MetroNextActorID();
 
-/** A private car or pedestrian, for the cinema camera. */
-struct MetroTrafficActor {
-	uint32_t id = 0;
-	bool pedestrian = false;
-	int x = 0;            ///< World pixels.
-	int y = 0;
-	DiagDirection dir = DiagDirection::Invalid;
-	bool jammed = false;  ///< A car stuck in a jam.
-	uint16_t town = 0;
-};
-
-std::vector<MetroTrafficActor> MetroTrafficListActors();
-bool MetroTrafficFindActor(uint32_t id, MetroTrafficActor &actor);
-
 bool ConMetroTraffic(std::span<std::string_view> argv);
 
 #endif /* METRO_TRAFFIC_H */

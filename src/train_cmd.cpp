@@ -3497,7 +3497,7 @@ static void CheckNextTrainTile(Train *moving_front)
 		case OT_LEAVESTATION:
 		case OT_LOADING:
 			/* Exit if the current order doesn't have a destination, but the train has orders. */
-			if (consist->GetNumOrders() > 0) return;
+			if (consist->GetNumOrders() > 0 && !MetroDispatchIsFree(consist)) return;
 			break;
 
 		default:
@@ -3543,6 +3543,8 @@ static bool CheckTrainStayInDepot(Train *v)
 	for (const Train *u = v; u != nullptr; u = u->Next()) {
 		if (u->track != TRACK_BIT_DEPOT || u->tile != v->tile) return false;
 	}
+
+	if (MetroDispatchStaysInDepot(v)) return true; // Metro mod: no direction key is held.
 
 	/* if the train got no power, then keep it in the depot */
 	if (v->gcache.cached_power == 0) {
@@ -4650,6 +4652,20 @@ static ChooseTrainTrackResult ChooseTrainTrack(Train *consist, const TileIndex t
 	PBSTileInfo   origin = FollowTrainReservation(consist, nullptr, FollowTrainReservationFlag::OkayUnused);
 	PBSTileInfo   res_dest(tile, INVALID_TRACKDIR, false);
 	DiagDirection dest_enterdir = enterdir;
+	if (do_track_reservation && MetroDispatchIsFree(consist)) { // Metro mod: the path follows the direction keys.
+		if (MetroDispatchReservePath(consist, origin.tile, origin.trackdir)) {
+			result_flags |= CTTRF_RESERVATION_MADE;
+			if (changed_signal != INVALID_TRACKDIR) MarkSingleSignalDirty(tile, changed_signal);
+			const Train *moving_front = consist->GetMovingFront();
+			TryReserveRailTrack(moving_front->tile, TrackdirToTrack(moving_front->GetVehicleTrackdir()));
+			if (_settings_game.vehicle.train_braking_model == TBM_REALISTIC) FillTrainReservationLookAhead(consist);
+			res_tracks = GetReservedTrackbits(tile) & DiagdirReachesTracks(enterdir);
+			return { FindFirstTrack(res_tracks != TRACK_BIT_NONE ? res_tracks : tracks), result_flags };
+		}
+		if (mark_stuck) MarkTrainAsStuck(consist);
+		if (changed_signal != INVALID_TRACKDIR) SetSignalStateByTrackdir(tile, changed_signal, SignalState::Red);
+		return { FindFirstTrack(tracks), result_flags };
+	}
 	if (do_track_reservation) {
 		res_dest = ExtendTrainReservation(consist, origin, &tracks, &dest_enterdir, temporary_slot_state);
 		if (res_dest.tile == INVALID_TILE) {
@@ -5043,7 +5059,7 @@ int Train::UpdateSpeed(MaxSpeedInfo max_speed_info)
 		}
 
 		case AccelerationModel::Realistic:
-			return this->DoUpdateSpeed(this->GetAcceleration(), (accel_status == AS_BRAKE || MetroPowerGetTraction(this) == 0) ? 0 : 2,
+			return this->DoUpdateSpeed(this->GetAcceleration(), (accel_status == AS_BRAKE || MetroPowerGetTraction(this) == 0 || MetroDispatchAdjustSpeed(this, 1) == 0) ? 0 : 2,
 					max_speed_info.strict_max_speed, max_speed_info.advisory_max_speed, this->UsingRealisticBraking());
 	}
 }
@@ -6453,7 +6469,7 @@ reverse_train_direction:
 		first->wait_counter = 0;
 		first->cur_speed = 0;
 		first->subspeed = 0;
-		ReverseTrainDirection(first);
+		if (!MetroDispatchIsFree(first)) ReverseTrainDirection(first); // Metro mod: by hand it waits.
 	}
 
 	return false;
@@ -6705,7 +6721,7 @@ static bool TrainApproachingLineEnd(Train *moving_front, bool signal, bool rever
 	if (!signal && x + (moving_front->gcache.cached_veh_length + rounding) / 2 * (IsDiagonalDirection(vdir) ? 1 : 2) >= TILE_SIZE) {
 		/* we are too near the tile end, reverse now */
 		consist->cur_speed = 0;
-		if (reverse) ReverseTrainDirection(consist);
+		if (reverse && !MetroDispatchIsFree(consist)) ReverseTrainDirection(consist); // Metro mod: by hand it waits at the end of the line.
 		return false;
 	}
 
@@ -6877,6 +6893,15 @@ static bool TrainLocoHandler(Train *consist, bool mode)
 		ReverseTrainDirection(consist);
 	}
 
+	if (!mode && MetroDispatchIsFree(consist)) { // Metro mod: driven by hand.
+		MetroDispatchRechoosePath(consist);
+		if (MetroDispatchTakeReverse(consist)) {
+			ReverseTrainDirection(consist);
+		} else if (StationID station = MetroDispatchTakeStation(consist); station != StationID::Invalid()) {
+			TrainEnterStation(consist, station);
+		}
+	}
+
 	/* exit if train is stopped */
 	if (consist->vehstatus.Test(VehState::Stopped) && consist->cur_speed == 0) return true;
 
@@ -6936,7 +6961,7 @@ static bool TrainLocoHandler(Train *consist, bool mode)
 		++consist->wait_counter;
 
 		/* Should we try reversing this tick if still stuck? */
-		bool turn_around = consist->wait_counter % (_settings_game.pf.wait_for_pbs_path * DAY_TICKS) == 0 && _settings_game.pf.reverse_at_signals;
+		bool turn_around = consist->wait_counter % (_settings_game.pf.wait_for_pbs_path * DAY_TICKS) == 0 && _settings_game.pf.reverse_at_signals && !MetroDispatchIsFree(consist);
 
 		if (!turn_around && consist->wait_counter % _settings_game.pf.path_backoff_interval != 0 && consist->force_proceed == TFP_NONE) return true;
 		TryPathReserveResultFlags path_result = TryPathReserveWithResultFlags(consist);

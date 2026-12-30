@@ -23,6 +23,7 @@
 #include "../window_gui.h"
 #include "../window_func.h"
 #include "../framerate_type.h"
+#include "../metro_dispatcher.h"
 #include "../library_loader.h"
 #include "../core/utf8.hpp"
 #include "win32_v.h"
@@ -699,6 +700,8 @@ LRESULT CALLBACK WndProcGdi(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 			uint scancode = GB(lParam, 16, 8);
 			keycode = scancode == 41 ? (uint)WKC_BACKQUOTE : MapWindowsKey(wParam);
 
+			MetroDispatchHoldKey(static_cast<uint>(wParam), true); // Metro mod: driving by hand.
+
 			uint charcode = MapVirtualKey(wParam, MAPVK_VK_TO_CHAR);
 
 			/* No character translation? */
@@ -728,6 +731,10 @@ LRESULT CALLBACK WndProcGdi(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 
 			return 0;
 		}
+
+		case WM_KEYUP: // Metro mod: driving by hand.
+			if (wParam != 0) MetroDispatchHoldKey(static_cast<uint>(wParam), false);
+			break;
 
 		case WM_SYSKEYDOWN: // user presses F10 or Alt, both activating the title-menu
 			switch (wParam) {
@@ -877,6 +884,7 @@ LRESULT CALLBACK WndProcGdi(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 
 		case WM_KILLFOCUS:
 			video_driver->has_focus = false;
+			MetroDispatchHoldKey(0, false); // Metro mod: no key stays held.
 			break;
 
 		case WM_ACTIVATE: {
