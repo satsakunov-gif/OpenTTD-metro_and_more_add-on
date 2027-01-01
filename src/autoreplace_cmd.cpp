@@ -8,6 +8,7 @@
 /** @file autoreplace_cmd.cpp Deals with autoreplace execution but not the setup. */
 
 #include "stdafx.h"
+#include "metro_rings.h"
 #include "company_func.h"
 #include "train.h"
 #include "command_func.h"
@@ -612,6 +613,7 @@ CommandCost CopyHeadSpecificThings(Vehicle *old_head, Vehicle *new_head, DoComma
 		ChangeVehicleViewports(old_head->index, new_head->index);
 		ChangeVehicleViewWindow(old_head->index, new_head->index);
 		ChangeVehicleNews(old_head->index, new_head->index);
+		MetroRingsOnVehicleReplaced(old_head->index, new_head->index); // Metro mod.
 
 		if (old_head->type == VehicleType::Train) {
 			Train::From(new_head)->speed_restriction = Train::From(old_head)->speed_restriction;

@@ -3265,3 +3265,89 @@ STR_METRO_LINES_NO_DATA                                         :{BLACK}The load
 STR_METRO_LINES_ADVICE_FULL                                     :{RED}Bottleneck: {STATION} - {STATION}, {NUM}% full. Add vehicles or make them longer
 STR_METRO_LINES_ADVICE_BUSY                                     :{BLACK}Most crowded: {STATION} - {STATION}, {NUM}% full. There is still some room
 STR_METRO_LINES_ADVICE_FREE                                     :{BLACK}Most crowded: {STATION} - {STATION}, {NUM}% full. There is enough room
+
+STR_METRO_RING_MENU                                             :Rings of towns
+STR_METRO_RING_CAPTION                                          :{WHITE}Rings of towns
+STR_METRO_RING_LIST_TOOLTIP                                     :{BLACK}Your rings: groups of towns and vehicles of any type that you command together
+STR_METRO_RING_NONE                                             :{SILVER}No rings yet. Press "New ring"
+STR_METRO_RING_ROW                                              :{BLACK}{RAW_STRING}
+STR_METRO_RING_NEW                                              :{BLACK}New ring
+STR_METRO_RING_NEW_TOOLTIP                                      :{BLACK}Make a new ring
+STR_METRO_RING_RENAME                                           :{BLACK}Rename
+STR_METRO_RING_RENAME_TOOLTIP                                   :{BLACK}Rename the ring
+STR_METRO_RING_DELETE                                           :{BLACK}Delete
+STR_METRO_RING_DELETE_TOOLTIP                                   :{BLACK}Delete the ring. The towns and vehicles stay as they are
+STR_METRO_RING_DELETE_QUERY                                     :{WHITE}Delete the ring "{RAW_STRING}"? The towns and vehicles stay as they are
+STR_METRO_RING_WRITE                                            :{BLACK}Write to mayors
+STR_METRO_RING_WRITE_TOOLTIP                                    :{BLACK}Write a letter to the mayors of all towns of the ring
+STR_METRO_RING_MEMBERS_TOOLTIP                                  :{BLACK}Towns and vehicles of the ring. Double click: go to the town or open the vehicle
+STR_METRO_RING_EMPTY                                            :{SILVER}Press "Add vehicle" and click a train of the ring: its towns are added too. Then "Collect" adds the other vehicles
+STR_METRO_RING_SUMMARY                                          :{BLACK}Towns: {WHITE}{NUM}{BLACK}, vehicles: {WHITE}{NUM}
+STR_METRO_RING_SUMMARY_DEPOT                                    :{BLACK}In depots: {WHITE}{NUM}{BLACK}, on the way there: {WHITE}{NUM}{BLACK}, others: {WHITE}{NUM}
+STR_METRO_RING_ROW_TOWN                                         :{ORANGE}{TOWN}{BLACK} ({NUM})
+STR_METRO_RING_ROW_VEHICLE                                      :{BLACK}{VEHICLE} - {STRING}
+STR_METRO_RING_STATUS_CRASHED                                   :crashed
+STR_METRO_RING_STATUS_IN_DEPOT                                  :{GREEN}in depot
+STR_METRO_RING_STATUS_STOPPED                                   :{RED}stopped
+STR_METRO_RING_STATUS_TO_DEPOT                                  :{YELLOW}going to depot
+STR_METRO_RING_STATUS_CALLED                                    :{YELLOW}looking for a way to a depot
+STR_METRO_RING_STATUS_RUNNING                                   :running
+STR_METRO_RING_ADD_TOWN                                         :{BLACK}Add town
+STR_METRO_RING_ADD_TOWN_TOOLTIP                                 :{BLACK}Press and click a town on the map
+STR_METRO_RING_ADD_VEHICLE                                      :{BLACK}Add vehicle
+STR_METRO_RING_ADD_VEHICLE_TOOLTIP                              :{BLACK}Press and click a train, road vehicle, ship or aircraft on the map or in a list. The towns of its orders are added too
+STR_METRO_RING_COLLECT                                          :{BLACK}Collect by orders
+STR_METRO_RING_COLLECT_TOOLTIP                                  :{BLACK}Add all vehicles that run only between towns of this ring (at least two of them)
+STR_METRO_RING_REMOVE                                           :{BLACK}Remove
+STR_METRO_RING_REMOVE_TOOLTIP                                   :{BLACK}Take the selected town or vehicle out of the ring
+STR_METRO_RING_TO_DEPOT                                         :{BLACK}All to depot
+STR_METRO_RING_TO_DEPOT_TOOLTIP                                 :{BLACK}Send all vehicles of the ring to the nearest depot or hangar. They stop there. Those that find no way to one yet are called again on their way until they arrive
+STR_METRO_RING_RESUME                                           :{BLACK}All go
+STR_METRO_RING_RESUME_TOOLTIP                                   :{BLACK}Start the vehicles that stand in depots and call back those on the way there
+STR_METRO_RING_NAME_CAPTION                                     :{WHITE}Name of the ring
+STR_METRO_RING_DEFAULT_NAME                                     :Ring {NUM}
+STR_METRO_RING_ERR_EDIT                                         :{WHITE}Can't change the ring...
+STR_METRO_RING_ERR_COLLECT                                      :{WHITE}Can't collect vehicles...
+STR_METRO_RING_ERR_NOTHING_TO_COLLECT                           :{WHITE}... no more vehicles run only between the towns of this ring
+STR_METRO_RING_ERR_TO_DEPOT                                     :{WHITE}Can't send the ring to depots...
+STR_METRO_RING_ERR_NONE_TO_DEPOT                                :{WHITE}... all are in depots or already called
+STR_METRO_RING_ERR_RESUME                                       :{WHITE}Can't start the ring...
+STR_METRO_RING_ERR_NONE_TO_RESUME                               :{WHITE}... no vehicle is in a depot or on the way there
+STR_METRO_LETTER_MENU                                           :Letters to mayors
+STR_METRO_LETTER_CAPTION                                        :{WHITE}Letters to the mayors
+STR_METRO_LETTER_TOWNS_TOOLTIP                                  :{BLACK}Box: send the letter to this mayor too. Name: show the letters
+STR_METRO_LETTER_TICK                                           :{WHITE}{CHECKMARK}
+STR_METRO_LETTER_TOWN                                           :{BLACK}{TOWN}
+STR_METRO_LETTER_TOWN_WAITING                                   :{YELLOW}{TOWN}...
+STR_METRO_LETTER_ALL                                            :{BLACK}All
+STR_METRO_LETTER_ALL_TOOLTIP                                    :{BLACK}Write to all mayors of the list
+STR_METRO_LETTER_NONE                                           :{BLACK}None
+STR_METRO_LETTER_NONE_TOOLTIP                                   :{BLACK}Write only to the mayor whose letters are shown
+STR_METRO_LETTER_RING                                           :{BLACK}Ring
+STR_METRO_LETTER_RING_TOOLTIP                                   :{BLACK}Write to the mayors of a ring
+STR_METRO_LETTER_RINGS                                          :{BLACK}Rings...
+STR_METRO_LETTER_RINGS_TOOLTIP                                  :{BLACK}Open the rings of towns
+STR_METRO_LETTER_WITH                                           :{WHITE}{TOWN}
+STR_METRO_LETTER_NO_LETTERS                                     :{SILVER}No letters yet
+STR_METRO_LETTER_YOU                                            :{BLACK}{DATE_LONG}, you: {WHITE}{RAW_STRING}
+STR_METRO_LETTER_YOU_MANY                                       :{BLACK}{DATE_LONG}, you: {WHITE}{RAW_STRING}{BLACK} (sent to {NUM} mayors)
+STR_METRO_LETTER_MAYOR                                          :{BLACK}{DATE_LONG}, mayor: {ORANGE}{RAW_STRING}
+STR_METRO_LETTER_WAITING                                        :{YELLOW}The mayor is writing an answer...
+STR_METRO_LETTER_FAILED                                         :{RED}No answer: the AI could not be reached. Send the letter again
+STR_METRO_LETTER_NO_AI                                          :{SILVER}The mayors can't answer: no AI key in secrets.cfg
+STR_METRO_LETTER_RATING_UP                                      :{GREEN}Your rating in the town: +{NUM}
+STR_METRO_LETTER_RATING_DOWN                                    :{RED}Your rating in the town: -{NUM}
+STR_METRO_LETTER_HINT                                           :{SILVER}Explain your plans: the mayors remember the letters when they judge you
+STR_METRO_LETTER_DRAFT                                          :{WHITE}{RAW_STRING}
+STR_METRO_LETTER_EDIT_CAPTION                                   :{BLACK}Letter to the mayor
+STR_METRO_LETTER_EDIT_TOOLTIP                                   :{BLACK}Write the letter here. Enter sends it
+STR_METRO_LETTER_SEND_ONE                                       :{BLACK}Send to {TOWN}
+STR_METRO_LETTER_SEND_MANY                                      :{BLACK}Send to {NUM} mayor{P "" s}
+STR_METRO_LETTER_SEND_TOOLTIP                                   :{BLACK}Send the letter. An answer comes in a few seconds and may change your rating a little, at most once in 30 days
+STR_METRO_LETTER_SHOW                                           :{BLACK}Show town
+STR_METRO_LETTER_SHOW_TOOLTIP                                   :{BLACK}Show the town on the map
+STR_METRO_LETTER_ERR_SEND                                       :{WHITE}Can't send the letter...
+STR_METRO_LETTER_NEWS_ONE                                       :{BIG_FONT}{BLACK}The mayor of {TOWN} has answered your letter
+STR_METRO_LETTER_NEWS_ALL                                       :{BIG_FONT}{BLACK}The mayors have answered your letter
+STR_METRO_TOWN_LETTER_BUTTON                                    :Write
+STR_METRO_TOWN_LETTER_TOOLTIP                                   :{BLACK}Write a letter to the mayor: explain your plans or ask a question

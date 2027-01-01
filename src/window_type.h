@@ -939,6 +939,18 @@ enum class WindowClass : uint16_t {
 	 */
 	MetroLines,
 
+	/**
+	 * Metro mod rings of towns and vehicles; %Window numbers:
+	 *   - 0 = #MetroRingsWidgets
+	 */
+	MetroRings,
+
+	/**
+	 * Metro mod letters to the mayors; %Window numbers:
+	 *   - 0 = #MetroLettersWidgets
+	 */
+	MetroLetters,
+
 	End,              ///< End sentinel.
 	Invalid = 0xFFFF, ///< Invalid window.
 };

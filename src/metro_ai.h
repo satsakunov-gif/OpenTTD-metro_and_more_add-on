@@ -88,6 +88,7 @@ enum class MetroAiAnswerKind : uint8_t {
 	YearReport,    ///< id = year.
 	ContractText,  ///< id = contract.
 	ElectionTexts, ///< id = town.
+	LetterReply,   ///< id = letter.
 };
 
 /** Yearly "results of the year" article (saved in the MTYR chunk). */
@@ -118,6 +119,7 @@ bool ConMetroAi(std::span<std::string_view> argv);
 /* For the government contracts and the mayor elections (stage 9). */
 void MetroAiRequestJson(std::string system_prompt, std::string user_prompt, int max_tokens, std::function<void(const std::string *json)> done);
 std::string MetroAiLanguageName();
+std::string MetroAiTownFacts(const Town *t);
 uint8_t MetroAiMayorCount();
 StringID MetroAiMayorName(uint8_t character);
 const char *MetroAiMayorPrompt(uint8_t character);

@@ -2946,3 +2946,89 @@ STR_METRO_LINES_NO_DATA                                         :{BLACK}Загр
 STR_METRO_LINES_ADVICE_FULL                                     :{RED}Узкое место: {STATION} - {STATION}, полон на {NUM}%. Добавьте поездов или удлините их
 STR_METRO_LINES_ADVICE_BUSY                                     :{BLACK}Самый полный участок: {STATION} - {STATION}, {NUM}%. Запас ещё есть
 STR_METRO_LINES_ADVICE_FREE                                     :{BLACK}Самый полный участок: {STATION} - {STATION}, {NUM}%. Места хватает
+
+STR_METRO_RING_MENU                                             :Кольца городов
+STR_METRO_RING_CAPTION                                          :{WHITE}Кольца городов
+STR_METRO_RING_LIST_TOOLTIP                                     :{BLACK}Ваши кольца: группы городов и транспорта любого вида, которыми можно командовать вместе
+STR_METRO_RING_NONE                                             :{SILVER}Колец пока нет. Нажмите «Новое кольцо»
+STR_METRO_RING_ROW                                              :{BLACK}{RAW_STRING}
+STR_METRO_RING_NEW                                              :{BLACK}Новое кольцо
+STR_METRO_RING_NEW_TOOLTIP                                      :{BLACK}Создать новое кольцо
+STR_METRO_RING_RENAME                                           :{BLACK}Имя
+STR_METRO_RING_RENAME_TOOLTIP                                   :{BLACK}Переименовать кольцо
+STR_METRO_RING_DELETE                                           :{BLACK}Удалить
+STR_METRO_RING_DELETE_TOOLTIP                                   :{BLACK}Удалить кольцо. Города и транспорт останутся как есть
+STR_METRO_RING_DELETE_QUERY                                     :{WHITE}Удалить кольцо «{RAW_STRING}»? Города и транспорт останутся как есть
+STR_METRO_RING_WRITE                                            :{BLACK}Письмо мэрам
+STR_METRO_RING_WRITE_TOOLTIP                                    :{BLACK}Написать мэрам всех городов кольца
+STR_METRO_RING_MEMBERS_TOOLTIP                                  :{BLACK}Города и транспорт кольца. Двойной щелчок: показать город или открыть окно транспорта
+STR_METRO_RING_EMPTY                                            :{SILVER}Нажмите «Добавить транспорт» и щёлкните по поезду кольца: его города добавятся сами. Потом «Собрать» добавит остальной транспорт
+STR_METRO_RING_SUMMARY                                          :{BLACK}Городов: {WHITE}{NUM}{BLACK}, транспорта: {WHITE}{NUM}
+STR_METRO_RING_SUMMARY_DEPOT                                    :{BLACK}В депо: {WHITE}{NUM}{BLACK}, едут туда: {WHITE}{NUM}{BLACK}, остальные: {WHITE}{NUM}
+STR_METRO_RING_ROW_TOWN                                         :{ORANGE}{TOWN}{BLACK} ({NUM})
+STR_METRO_RING_ROW_VEHICLE                                      :{BLACK}{VEHICLE} — {STRING}
+STR_METRO_RING_STATUS_CRASHED                                   :авария
+STR_METRO_RING_STATUS_IN_DEPOT                                  :{GREEN}в депо
+STR_METRO_RING_STATUS_STOPPED                                   :{RED}остановлен
+STR_METRO_RING_STATUS_TO_DEPOT                                  :{YELLOW}едет в депо
+STR_METRO_RING_STATUS_CALLED                                    :{YELLOW}ищет путь в депо
+STR_METRO_RING_STATUS_RUNNING                                   :в пути
+STR_METRO_RING_ADD_TOWN                                         :{BLACK}Добавить город
+STR_METRO_RING_ADD_TOWN_TOOLTIP                                 :{BLACK}Нажмите и щёлкните по городу на карте
+STR_METRO_RING_ADD_VEHICLE                                      :{BLACK}Добавить транспорт
+STR_METRO_RING_ADD_VEHICLE_TOOLTIP                              :{BLACK}Нажмите и щёлкните по поезду, автомобилю, кораблю или самолёту на карте или в списке. Города из его приказов тоже добавятся
+STR_METRO_RING_COLLECT                                          :{BLACK}Собрать по приказам
+STR_METRO_RING_COLLECT_TOOLTIP                                  :{BLACK}Добавить весь транспорт, который ездит только между городами кольца (хотя бы двумя)
+STR_METRO_RING_REMOVE                                           :{BLACK}Убрать
+STR_METRO_RING_REMOVE_TOOLTIP                                   :{BLACK}Убрать выбранный город или транспорт из кольца
+STR_METRO_RING_TO_DEPOT                                         :{BLACK}Все в депо
+STR_METRO_RING_TO_DEPOT_TOOLTIP                                 :{BLACK}Отправить весь транспорт кольца в ближайшее депо или ангар. Там он остановится. Кто пока не нашёл путь к депо, едет дальше, и кольцо зовёт его снова, пока не доедет
+STR_METRO_RING_RESUME                                           :{BLACK}Все в путь
+STR_METRO_RING_RESUME_TOOLTIP                                   :{BLACK}Запустить транспорт из депо и вернуть тех, кто туда едет
+STR_METRO_RING_NAME_CAPTION                                     :{WHITE}Название кольца
+STR_METRO_RING_DEFAULT_NAME                                     :Кольцо {NUM}
+STR_METRO_RING_ERR_EDIT                                         :{WHITE}Не удалось изменить кольцо...
+STR_METRO_RING_ERR_COLLECT                                      :{WHITE}Не удалось собрать транспорт...
+STR_METRO_RING_ERR_NOTHING_TO_COLLECT                           :{WHITE}... больше никто не ездит только между городами этого кольца
+STR_METRO_RING_ERR_TO_DEPOT                                     :{WHITE}Не удалось отправить кольцо в депо...
+STR_METRO_RING_ERR_NONE_TO_DEPOT                                :{WHITE}... все уже в депо или вызваны
+STR_METRO_RING_ERR_RESUME                                       :{WHITE}Не удалось запустить кольцо...
+STR_METRO_RING_ERR_NONE_TO_RESUME                               :{WHITE}... никто не стоит в депо и не едет туда
+STR_METRO_LETTER_MENU                                           :Письма мэрам
+STR_METRO_LETTER_CAPTION                                        :{WHITE}Письма мэрам
+STR_METRO_LETTER_TOWNS_TOOLTIP                                  :{BLACK}Квадратик: отправить письмо и этому мэру. Название: показать переписку
+STR_METRO_LETTER_TICK                                           :{WHITE}{CHECKMARK}
+STR_METRO_LETTER_TOWN                                           :{BLACK}{TOWN}
+STR_METRO_LETTER_TOWN_WAITING                                   :{YELLOW}{TOWN}...
+STR_METRO_LETTER_ALL                                            :{BLACK}Все
+STR_METRO_LETTER_ALL_TOOLTIP                                    :{BLACK}Писать всем мэрам из списка
+STR_METRO_LETTER_NONE                                           :{BLACK}Снять
+STR_METRO_LETTER_NONE_TOOLTIP                                   :{BLACK}Писать только тому мэру, чья переписка открыта
+STR_METRO_LETTER_RING                                           :{BLACK}Кольцо
+STR_METRO_LETTER_RING_TOOLTIP                                   :{BLACK}Писать мэрам кольца
+STR_METRO_LETTER_RINGS                                          :{BLACK}Кольца...
+STR_METRO_LETTER_RINGS_TOOLTIP                                  :{BLACK}Открыть кольца городов
+STR_METRO_LETTER_WITH                                           :{WHITE}{TOWN}
+STR_METRO_LETTER_NO_LETTERS                                     :{SILVER}Писем пока нет
+STR_METRO_LETTER_YOU                                            :{BLACK}{DATE_LONG}, вы: {WHITE}{RAW_STRING}
+STR_METRO_LETTER_YOU_MANY                                       :{BLACK}{DATE_LONG}, вы: {WHITE}{RAW_STRING}{BLACK} (мэров: {NUM})
+STR_METRO_LETTER_MAYOR                                          :{BLACK}{DATE_LONG}, мэр: {ORANGE}{RAW_STRING}
+STR_METRO_LETTER_WAITING                                        :{YELLOW}Мэр пишет ответ...
+STR_METRO_LETTER_FAILED                                         :{RED}Ответа нет: ИИ не ответил. Отправьте письмо ещё раз
+STR_METRO_LETTER_NO_AI                                          :{SILVER}Мэры не могут ответить: в secrets.cfg нет ключа ИИ
+STR_METRO_LETTER_RATING_UP                                      :{GREEN}Ваш рейтинг в городе: +{NUM}
+STR_METRO_LETTER_RATING_DOWN                                    :{RED}Ваш рейтинг в городе: -{NUM}
+STR_METRO_LETTER_HINT                                           :{SILVER}Объясните свои планы: мэры помнят письма, когда оценивают вас
+STR_METRO_LETTER_DRAFT                                          :{WHITE}{RAW_STRING}
+STR_METRO_LETTER_EDIT_CAPTION                                   :{BLACK}Письмо мэру
+STR_METRO_LETTER_EDIT_TOOLTIP                                   :{BLACK}Пишите письмо здесь. Enter — отправить
+STR_METRO_LETTER_SEND_ONE                                       :{BLACK}Отправить: {TOWN}
+STR_METRO_LETTER_SEND_MANY                                      :{BLACK}Отправить мэрам: {NUM}
+STR_METRO_LETTER_SEND_TOOLTIP                                   :{BLACK}Отправить письмо. Ответ придёт через несколько секунд и может немного изменить рейтинг, не чаще раза в 30 дней
+STR_METRO_LETTER_SHOW                                           :{BLACK}Показать город
+STR_METRO_LETTER_SHOW_TOOLTIP                                   :{BLACK}Показать город на карте
+STR_METRO_LETTER_ERR_SEND                                       :{WHITE}Не удалось отправить письмо...
+STR_METRO_LETTER_NEWS_ONE                                       :{BIG_FONT}{BLACK}{TOWN}: мэр ответил на ваше письмо
+STR_METRO_LETTER_NEWS_ALL                                       :{BIG_FONT}{BLACK}Мэры ответили на ваше письмо
+STR_METRO_TOWN_LETTER_BUTTON                                    :Написать
+STR_METRO_TOWN_LETTER_TOOLTIP                                   :{BLACK}Написать мэру: объяснить планы или задать вопрос

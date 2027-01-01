@@ -337,6 +337,12 @@ add_files(
     metro_lines.h
     metro_requests.cpp
     metro_requests.h
+    metro_rings.cpp
+    metro_rings.h
+    metro_rings_cmd.h
+    metro_letters.cpp
+    metro_letters.h
+    metro_letters_cmd.h
     metro_ai_cmd.h
     metro_malls.cpp
     metro_malls.h

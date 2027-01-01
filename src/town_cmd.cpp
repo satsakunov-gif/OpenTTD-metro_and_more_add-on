@@ -14,6 +14,7 @@
 #include "metro_sprites.h"
 #include "metro_town.h"
 #include "metro_civic.h"
+#include "metro_rings.h"
 #include "misc/history_type.hpp"
 #include "misc/history_func.hpp"
 #include "road.h"
@@ -137,6 +138,7 @@ Town::~Town()
 	MetroTownOnTownDeleted(this->index);
 	MetroContractsOnTownDeleted(this->index);
 	MetroElectionsOnTownDeleted(this->index);
+	MetroRingsOnTownDeleted(this->index);
 
 	/* Delete town authority window
 	 * and remove from list of sorted towns */

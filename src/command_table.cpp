@@ -31,6 +31,8 @@
 #include "metro_ai_cmd.h"
 #include "metro_contracts_cmd.h"
 #include "metro_dispatcher_cmd.h"
+#include "metro_rings_cmd.h"
+#include "metro_letters_cmd.h"
 #include "misc_cmd.h"
 #include "news_cmd.h"
 #include "object_cmd.h"

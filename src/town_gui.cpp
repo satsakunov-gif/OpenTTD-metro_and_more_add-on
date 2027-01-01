@@ -55,6 +55,7 @@
 
 #include "widgets/town_widget.h"
 #include "metro_civic.h"
+#include "metro_letters.h"
 #include "table/strings.h"
 #include "newgrf_debug.h"
 #include <algorithm>
@@ -795,6 +796,10 @@ public:
 				ShowMetroElectionsWindow(this->town->index);
 				break;
 
+			case WID_TV_METRO_LETTER:
+				ShowMetroLettersWindow({this->town->index.base()});
+				break;
+
 			case WID_TV_METRO_LANDMARKS:
 				MetroCityToggleLandmarks();
 				SetWindowClassesDirty(WindowClass::TownView);
@@ -940,6 +945,7 @@ static constexpr std::initializer_list<NWidgetPart> _nested_town_game_view_widge
 	NWidget(NWID_HORIZONTAL, NWidContainerFlag::EqualSize),
 		NWidget(WWT_PUSHTXTBTN, Colours::Brown, WID_TV_METRO_CONTRACTS), SetMinimalSize(80, 12), SetFill(1, 1), SetResize(1, 0), SetStringTip(STR_METRO_TOWN_CONTRACTS_BUTTON, STR_METRO_TOWN_CONTRACTS_TOOLTIP),
 		NWidget(WWT_PUSHTXTBTN, Colours::Brown, WID_TV_METRO_ELECTIONS), SetMinimalSize(80, 12), SetFill(1, 1), SetResize(1, 0), SetStringTip(STR_METRO_TOWN_ELECTIONS_BUTTON, STR_METRO_TOWN_ELECTIONS_TOOLTIP),
+		NWidget(WWT_PUSHTXTBTN, Colours::Brown, WID_TV_METRO_LETTER), SetMinimalSize(80, 12), SetFill(1, 1), SetResize(1, 0), SetStringTip(STR_METRO_TOWN_LETTER_BUTTON, STR_METRO_TOWN_LETTER_TOOLTIP),
 	EndContainer(),
 };
 

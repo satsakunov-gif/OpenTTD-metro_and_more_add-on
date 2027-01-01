@@ -53,6 +53,7 @@ enum TownViewWidgets : WidgetID {
 	WID_TV_METRO_DISTRICTS, ///< Metro mod: district map.
 	WID_TV_METRO_CONTRACTS, ///< Metro mod: government contracts.
 	WID_TV_METRO_ELECTIONS, ///< Metro mod: mayor elections.
+	WID_TV_METRO_LETTER,    ///< Metro mod: write to the mayor.
 };
 
 /** Widgets of the #FoundTownWindow class. */

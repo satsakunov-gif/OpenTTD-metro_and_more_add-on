@@ -798,6 +798,8 @@ enum class Commands : uint16_t {
 	MetroDispatchControl,                   ///< Metro mod: dispatcher, manual control of a vehicle
 	MetroClearUnderground,                  ///< Metro mod: blow up everything on an underground layer of an area
 	MetroAiAnswer,                          ///< Metro mod: an answer of the AI, sent by the server of a network game to all computers
+	MetroRingEdit,                          ///< Metro mod: edit a ring of towns and vehicles, or command its vehicles
+	MetroLetterSend,                        ///< Metro mod: a letter to one or more mayors
 
 	End,                                    ///< Must ALWAYS be on the end of this list!! (period)
 };

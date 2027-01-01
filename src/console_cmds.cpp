@@ -20,6 +20,8 @@
 #include "metro_cinema.h"
 #include "metro_civic.h"
 #include "metro_dispatcher.h"
+#include "metro_letters.h"
+#include "metro_rings.h"
 #include "metro_sprites.h"
 #include "core/string_consumer.hpp"
 #include "console_internal.h"
@@ -4484,6 +4486,8 @@ void IConsoleStdLibRegister()
 	IConsole::CmdRegister("metro_civic",             ConMetroCivic,       ConHookNoNetwork);
 	IConsole::CmdRegister("metro_dispatch",          ConMetroDispatch,    ConHookNoNetwork);
 	IConsole::CmdRegister("metro_sprites",           ConMetroSprites);
+	IConsole::CmdRegister("metro_letters",           ConMetroLetters,     ConHookNoNetwork);
+	IConsole::CmdRegister("metro_rings",             ConMetroRings,       ConHookNoNetwork);
 	IConsole::CmdRegister("exit",                    ConExit);
 	IConsole::CmdRegister("part",                    ConPart);
 	IConsole::CmdRegister("help",                    ConHelp);

@@ -62,6 +62,7 @@ std::vector<MetroRequestOption> MetroRequestsOptions(const Town *t);
 std::string MetroRequestPrompt(const MetroRequestOption &option);
 std::string MetroRequestDefaultText(const MetroRequestOption &option);
 std::string MetroRequestsHistoryPrompt(const Town *t);
+bool MetroRequestsWithdraw(const Town *t, uint type);
 uint MetroRequestsCountOpen(const Town *t);
 void MetroRequestsClearClosed(const Town *t);
 bool MetroRequestsAdd(const Town *t, uint8_t type, uint32_t target, std::string text);

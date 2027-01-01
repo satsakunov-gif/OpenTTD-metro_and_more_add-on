@@ -31,6 +31,9 @@
 #include "vehicle_func.h"
 #include "water_map.h"
 #include "station_map.h"
+#include "misc_cmd.h"
+#include "thread.h"
+#include "openttd.h"
 #include "command_func.h"
 #include "company_func.h"
 #include "console_func.h"
@@ -938,7 +941,15 @@ bool ConMetroDispatch(std::span<std::string_view> argv)
 	} else if (cmd == "run" && argv.size() > 2) {
 		/* Let the game run without a screen (tests): run <ticks>. */
 		extern void StateGameLoop();
-		for (uint i = ParseInteger<uint>(argv[2]).value_or(0); i > 0; i--) StateGameLoop();
+		Command<Commands::Pause>::Post(PauseMode::SaveLoad, false); // A game saved by hand is loaded with this pause; a script runs before it ends.
+		for (uint i = ParseInteger<uint>(argv[2]).value_or(0); i > 0; i--) {
+			/* After loading the game may wait for the link graph: give it time. */
+			for (uint wait = 0; _pause_mode.Test(PauseMode::LinkGraph) && wait < 20000; wait++) {
+				CSleep(1);
+				StateGameLoop();
+			}
+			StateGameLoop();
+		}
 	} else if (cmd == "list") {
 		for (const Vehicle *v : Vehicle::Iterate()) {
 			if (v->owner == _local_company && v->IsPrimaryVehicle()) IConsolePrint(CC_INFO, "vehicle {} type {} '{}' at ({}, {}), speed {}, orders {}", v->index, to_underlying(v->type), GetString(STR_VEHICLE_NAME, v->index), v->x_pos / static_cast<int>(TILE_SIZE), v->y_pos / static_cast<int>(TILE_SIZE), v->GetDisplaySpeed(), v->GetNumOrders());

@@ -16,6 +16,7 @@
 #include "metro_ai.h"
 #include "metro_city.h"
 #include "metro_civic.h"
+#include "metro_letters.h"
 #include "metro_town.h"
 #include "metro_traffic.h"
 #include "metro_underground.h"
@@ -227,6 +228,12 @@ uint MetroRequestsCountOpen(const Town *t)
 	return static_cast<uint>(std::ranges::count_if(_metro_requests, [&](const MetroTownRequest &r) { return r.town == t->index.base() && r.state == to_underlying(MetroRequestState::Open); }));
 }
 
+/** The mayor takes back an open request. */
+bool MetroRequestsWithdraw(const Town *t, uint type)
+{
+	return std::erase_if(_metro_requests, [&](const MetroTownRequest &r) { return r.town == t->index.base() && r.type == type && r.state == to_underlying(MetroRequestState::Open); }) > 0;
+}
+
 /** A new review: the finished requests have been spoken about. */
 void MetroRequestsClearClosed(const Town *t)
 {
@@ -277,9 +284,11 @@ void MetroRequestsDaily(bool month_start)
 			r.state = to_underlying(MetroRequestState::Done);
 			r.end_date = today;
 			r.rating = static_cast<int16_t>(MetroAiChangeCompanyRating(t, METRO_REQUEST_RATING));
+			MetroChronicleAdd(t, fmt::format("your request was fulfilled by the company: {}", MetroRequestPrompt({type, r.target, r.value})));
 			if (_local_company == MetroPlayerCompany()) AddTileNewsItem(GetEncodedString(STR_METRO_REQUEST_NEWS_DONE, t->index, RequestText(r), r.rating), NewsType::General, t->xy);
 		} else if (today > r.deadline) {
 			r.state = to_underlying(MetroRequestState::Expired);
+			MetroChronicleAdd(t, fmt::format("your request was not fulfilled in time: {}", MetroRequestPrompt({type, r.target, r.value})));
 			r.end_date = today;
 		} else if (r.value == before) {
 			continue;

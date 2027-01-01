@@ -243,7 +243,7 @@ const std::initializer_list<SlxiSubChunkInfo> _sl_xv_sub_chunk_infos = {
 	{ XSLFI_TABLE_STATION_SL,                 XSCF_NULL,                1,   1, "table_station_sl",                 nullptr, nullptr, nullptr          },
 	{ XSLFI_TABLE_LINKGRAPH_SL,               XSCF_NULL,                1,   1, "table_linkgraph_sl",               nullptr, nullptr, nullptr          },
 	{ XSLFI_TABLE_VEHICLE_SL,                 XSCF_NULL,                1,   1, "table_vehicle_sl",                 nullptr, nullptr, nullptr          },
-	{ XSLFI_METRO_AI,                         XSCF_IGNORABLE_ALL,       2,   2, "metro_ai",                         nullptr, nullptr, "MTAI,MTYR,MTRQ,MTLS" },
+	{ XSLFI_METRO_AI,                         XSCF_IGNORABLE_ALL,       3,   3, "metro_ai",                         nullptr, nullptr, "MTAI,MTYR,MTRQ,MTLS,MTLT,MTCH,MTRG,MTRM" },
 	{ XSLFI_METRO_CITY,                       XSCF_NULL,                5,   5, "metro_city",                       nullptr, nullptr, "MTCT,MTFP,MTFR,MTFT" },
 	{ XSLFI_METRO_POWER,                      XSCF_NULL,                5,   5, "metro_power",                      nullptr, nullptr, "MTPL,MTPP,MTPC,MTPR,MTPB" },
 	{ XSLFI_METRO_TOWN,                       XSCF_IGNORABLE_ALL,       1,   1, "metro_town",                       nullptr, nullptr, "MTDS,MTTL"      },

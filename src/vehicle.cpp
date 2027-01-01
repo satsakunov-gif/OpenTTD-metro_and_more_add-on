@@ -9,6 +9,7 @@
 
 #include "stdafx.h"
 #include "metro_dispatcher.h"
+#include "metro_rings.h"
 #include "metro_lines.h"
 #include "signal_func.h"
 #include "metro_underground.h"
@@ -1174,6 +1175,8 @@ void Vehicle::PreDestructor()
 	if (CleaningPool()) return;
 
 	SCOPE_INFO_FMT([this], "Vehicle::PreDestructor: {}", VehicleInfoDumper(this));
+
+	if (!_metro_rings.empty()) MetroRingsOnVehicleDeleted(this->index); // Metro mod.
 
 	if (Station::IsValidID(this->last_station_visited)) {
 		Station *st = Station::Get(this->last_station_visited);

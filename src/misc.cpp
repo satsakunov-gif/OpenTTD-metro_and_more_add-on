@@ -16,6 +16,7 @@
 #include "metro_traffic.h"
 #include "metro_underground.h"
 #include "metro_civic.h"
+#include "metro_rings.h"
 #include "metro_dispatcher.h"
 #include "landscape.h"
 #include "news_func.h"
@@ -250,6 +251,7 @@ void InitializeGame(uint size_x, uint size_y, bool reset_date, bool reset_settin
 	MetroContractsReset();
 	MetroElectionsReset();
 	MetroDispatchReset();
+	MetroRingsReset();
 
 	InitTextEffects();
 	NetworkInitChatMessage();
