@@ -77,6 +77,8 @@ static constexpr int METRO_AI_TOWN_MAX_TOKENS = 2000;  ///< Token limit of a tow
 static constexpr int METRO_AI_YEAR_MAX_TOKENS = 3000;  ///< Token limit of a yearly report answer.
 static constexpr uint8_t METRO_AI_RETRIES = 2;          ///< Retries of a request after a temporary failure.
 static constexpr int METRO_AI_RETRY_PAUSE_SECONDS = 3;  ///< Pause before a retry, multiplied by the attempt number.
+static constexpr uint8_t METRO_AI_BUSY_RETRIES = 40;     ///< Retries while the server is busy with other requests of the same user.
+static constexpr int METRO_AI_BUSY_PAUSE_SECONDS = 15;  ///< Pause before such a retry.
 
 /** Settings from the [metro_ai] group of secrets.cfg. */
 struct MetroAiConfig {
@@ -537,6 +539,7 @@ struct MetroAiJob {
 	uint16_t town = 0;  ///< Town for #Kind::TownReview.
 	int32_t year = 0;   ///< Year for #Kind::YearReport, number of the request for #Kind::Custom.
 	uint8_t attempt = 0; ///< Number of retries already made.
+	uint8_t busy = 0;    ///< How often the server has answered that it is busy (HTTP 429).
 };
 
 /** A request of another part of the mod (contract letters, election candidates): prompts and what to do with the answer. */
@@ -954,9 +957,19 @@ static void FinishRequest(MetroAiCallback &cb)
 		IConsolePrint(CC_ERROR, "[metro_ai] request failed: {}", reason);
 	}
 
+	/* Some servers allow only one request of a user at a time: wait until the other programs of the player are done. */
+	if (failure == MetroAiFailure::Http && cb.error_status == 429 && cb.job.busy < METRO_AI_BUSY_RETRIES) {
+		MetroAiJob job = cb.job;
+		job.busy++;
+		_metro_ai_queue.push_front(job);
+		_metro_ai_retry_after = std::chrono::steady_clock::now() + std::chrono::seconds(METRO_AI_BUSY_PAUSE_SECONDS);
+		IConsolePrint(CC_WARNING, "[metro_ai] the server is busy, asking again in {} seconds ({} of {})", METRO_AI_BUSY_PAUSE_SECONDS, job.busy, METRO_AI_BUSY_RETRIES);
+		return;
+	}
+
 	/* Connections to some servers sometimes hang; retry temporary failures a few times before giving up. */
 	bool temporary = failure == MetroAiFailure::Network || failure == MetroAiFailure::Timeout ||
-			(failure == MetroAiFailure::Http && (cb.error_status == 429 || cb.error_status >= 500));
+			(failure == MetroAiFailure::Http && cb.error_status >= 500);
 	if (temporary && cb.job.attempt < METRO_AI_RETRIES) {
 		MetroAiJob job = cb.job;
 		job.attempt++;
